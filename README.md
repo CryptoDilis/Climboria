@@ -24,6 +24,8 @@ The private CP candidate conserves the 1B ceiling across unmined reserve, player
 
 HUD-03 renders the selected gameplay hero in the merged Player Profile. Desktop keyboard and landscape touch checks used the original game GLBs. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) for evidence and remaining acceptance.
 
+The expanded Game profile candidate includes read-only inspection of owned local backpack stacks. It shows the selected stack and actual quantity.
+
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 
 - Every delivered product must use real production integrations and real provider/backend/on-chain behavior appropriate to its function.
