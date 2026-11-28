@@ -1,7 +1,15 @@
+import { authorizeWorldGrab } from './server-authority-rules.mjs';
+
 // Isolated Game ownership fixture. Personal storage has no economy or public route.
 const ROOM = 'preview-personal-storage-fixture';
 const PREFIX = 'game:private:personal-storage:v1:';
 const stackKey = id => PREFIX + 'stack:' + id;
+const dropKey = id => PREFIX + 'death:' + id;
+const DEATH_CAUSES = new Set(['pvp', 'wildlife', 'fall', 'drowning', 'starvation', 'environment', 'trap', 'intentional']);
+const DEATH_RECOVERY_MS = 90_000;
+const MAX_DEATH_STACK_COUNT = 120;
+const timeOk = n => Number.isSafeInteger(n) && n >= 0;
+const pointOk = p => p && [p.x, p.y, p.z].every(n => Number.isFinite(n) && Math.abs(n) <= 100_000);
 export const STARTING_BACKPACK_SLOTS = 20;
 export const STARTING_STORAGE_SLOTS = 30;
 const BASE_CARRY_GRAMS = 30_000;
@@ -28,10 +36,13 @@ function loadProfile(occupied, grams, capacityGrams) {
 
 export function createPrivatePersonalStorage({
   roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem,
+  clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
   capacityGrams = BASE_CARRY_GRAMS,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
+      typeof clock !== 'function' ||
+      [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
       !int(capacityGrams, 1, 10_000_000)) throw Error('Explicit private personal storage authority required');
 
   let unavailable = false;
@@ -58,6 +69,7 @@ export function createPrivatePersonalStorage({
 
   function profile(record, account) {
     if (record?.version !== 1 || record.accountId !== account ||
+        record.deadBy !== undefined && !idOk(record.deadBy) ||
         !int(record.revision, 0, Number.MAX_SAFE_INTEGER) ||
         !Array.isArray(record.backpack) || record.backpack.length > STARTING_BACKPACK_SLOTS ||
         !Array.isArray(record.vault) || record.vault.length > STARTING_STORAGE_SLOTS) return null;
@@ -145,6 +157,7 @@ export function createPrivatePersonalStorage({
       if (!validTransfer(session, account, intent)) return deny('storage-transfer-denied');
       if (!profile(record, account)) return deny('invalid-storage-state');
       if (record.revision !== intent.revision) return deny('storage-revision-changed');
+      if (record.deadBy) return deny('storage-transfer-denied');
       const from = record[intent.from];
       const stack = from.find(item => item.id === intent.stackId);
       if (!stack || await tx.get(stackKey(stack.id)) !== account) return deny('storage-stack-unavailable');
@@ -166,5 +179,123 @@ export function createPrivatePersonalStorage({
     });
   }
 
-  return Object.freeze({ initialize, inspect, transfer, reviewedForProduction: false });
+  function deathProof(deathId) {
+    const proof = resolveDeath?.(deathId, ROOM);
+    if (proof?.roomId !== ROOM || proof.deathId !== deathId || proof.verified !== true ||
+        proof.actorType !== 'player' || proof.registered !== true || !idOk(proof.accountId) || !DEATH_CAUSES.has(proof.cause) ||
+        !pointOk(proof.position) || !timeOk(proof.atMs) || !Array.isArray(proof.selectedStackIds) ||
+        proof.selectedStackIds.length > MAX_DEATH_STACK_COUNT ||
+        !proof.selectedStackIds.every(idOk) || new Set(proof.selectedStackIds).size !== proof.selectedStackIds.length)
+      return null;
+    return { accountId: proof.accountId, atMs: proof.atMs, cause: proof.cause,
+      position: { x: proof.position.x, y: proof.position.y, z: proof.position.z },
+      ids: [...proof.selectedStackIds] };
+  }
+
+  // Trusted death proof selects carried stacks with the upstream Game drop policy.
+  async function dropOnDeath(deathId) {
+    if (!idOk(deathId)) return deny('invalid-death-loot-intent');
+    return transaction(async tx => {
+      const proof = deathProof(deathId);
+      const timestamp = clock();
+      if (!proof || !timeOk(timestamp) || proof.atMs > timestamp ||
+          !timeOk(proof.atMs + DEATH_RECOVERY_MS)) return deny('death-loot-proof-denied');
+      const key = PREFIX + 'account:' + proof.accountId;
+      const record = await tx.get(key);
+      if (await tx.get(dropKey(deathId)) !== undefined) return deny('death-loot-replay');
+      if (!profile(record, proof.accountId) || record.deadBy ||
+          record.revision === Number.MAX_SAFE_INTEGER) return deny('death-loot-state-denied');
+      const selected = new Set(proof.ids);
+      const dropped = record.backpack.filter(stack => selected.has(stack.id));
+      if (proof.ids.length && dropped.length !== proof.ids.length) return deny('death-loot-stale-ownership');
+      for (const stack of dropped) {
+        if (await tx.get(stackKey(stack.id)) !== proof.accountId) return deny('death-loot-stale-ownership');
+      }
+      const expiresAtMs = proof.atMs + DEATH_RECOVERY_MS;
+      const status = !dropped.length ? 'empty' : timestamp >= expiresAtMs ? 'expired' : 'open';
+      const drop = { version: 1, id: deathId, owner: proof.accountId, position: proof.position,
+        openedAtMs: proof.atMs, expiresAtMs, status, stacks: dropped };
+      await tx.put(key, { ...record, revision: record.revision + 1, deadBy: deathId,
+        backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
+      await tx.put(dropKey(deathId), drop);
+      for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
+      if (JSON.stringify(deathProof(deathId)) !== JSON.stringify(proof)) throw Error('Death proof changed');
+      return { ok: true, deathId, status, expiresAtMs, droppedStacks: dropped.length };
+    });
+  }
+
+  async function respawnAfterDeath(deathId) {
+    if (!idOk(deathId) || !resolveRespawn) return deny('invalid-death-loot-intent');
+    return transaction(async tx => {
+      const drop = await tx.get(dropKey(deathId));
+      const verified = () => {
+        const proof = resolveRespawn(deathId, ROOM);
+        return drop && proof?.roomId === ROOM && proof.accountId === drop.owner &&
+          proof.deathId === deathId && proof.verified === true;
+      };
+      if (!verified()) return deny('death-respawn-denied');
+      const key = PREFIX + 'account:' + drop.owner;
+      const record = await tx.get(key);
+      if (!profile(record, drop.owner) || record.deadBy !== deathId ||
+          record.revision === Number.MAX_SAFE_INTEGER || !verified()) return deny('death-respawn-denied');
+      const { deadBy, ...next } = record;
+      await tx.put(key, { ...next, revision: record.revision + 1 });
+      if (!verified()) throw Error('Respawn proof changed');
+      return { ok: true, revision: record.revision + 1 };
+    });
+  }
+
+  async function claimDeathDrop(session, deathId, intentId, revision) {
+    if (!resolveDeathClaim || !clearDeathLootPath || !idOk(session) || !idOk(deathId) ||
+        !idOk(intentId) || !int(revision, 0, Number.MAX_SAFE_INTEGER - 1)) return deny('invalid-death-loot-intent');
+    return transaction(async tx => {
+      const account = owner(session);
+      if (!account) return deny('storage-owner-unverified');
+      const drop = await tx.get(dropKey(deathId));
+      const timestamp = clock();
+      if (drop?.version !== 1 || drop.id !== deathId || drop.status !== 'open' ||
+          !pointOk(drop.position) || !timeOk(drop.openedAtMs) ||
+          drop.expiresAtMs !== drop.openedAtMs + DEATH_RECOVERY_MS ||
+          !timeOk(timestamp) || timestamp < drop.openedAtMs) return deny('death-loot-unavailable');
+      if (timestamp >= drop.expiresAtMs) {
+        await tx.put(dropKey(deathId), { ...drop, status: 'expired' });
+        return deny('death-loot-expired');
+      }
+      const verified = () => {
+        const now = clock(), actor = resolveDeathClaim(session, intentId, ROOM);
+        return owner(session) === account && timeOk(now) && now >= timestamp && now < drop.expiresAtMs &&
+          actor?.roomId === ROOM && actor.serverId === session && actor.accountId === account &&
+          actor.deathId === deathId && actor.intentId === intentId && actor.revision === revision &&
+          actor.safeMovement === true && timeOk(actor.observedAtMs) && actor.observedAtMs <= now &&
+          now - actor.observedAtMs <= 1_000 &&
+          authorizeWorldGrab({ actor, nowMs: now, drop: { ...drop, roomId: ROOM, type: 'world_drop',
+            binding: 'unbound', authoritative: true, claimed: false, paid: false, onChain: false,
+            protectedUntilMs: 0 } }).ok &&
+          clearDeathLootPath(actor.position, drop.position, ROOM) === true;
+      };
+      if (!verified()) return deny('death-loot-claim-denied');
+      const key = PREFIX + 'account:' + account;
+      const receipt = key + ':death-receipt:' + intentId;
+      const record = await tx.get(key);
+      if (await tx.get(receipt) !== undefined) return deny('death-loot-replay');
+      if (!profile(record, account) || revision !== record.revision || record.deadBy ||
+          !Array.isArray(drop.stacks) || !drop.stacks.length || !verified()) return deny('death-loot-claim-denied');
+      const next = { ...record, revision: revision + 1, backpack: [...record.backpack, ...drop.stacks] };
+      const view = profile(next, account);
+      if (!view || view.backpack.grams > view.backpack.capacityGrams) return deny('storage-destination-full');
+      for (const stack of drop.stacks) {
+        if (await tx.get(stackKey(stack.id)) !== 'drop:' + deathId) return deny('death-loot-stale-ownership');
+      }
+      if (!verified()) return deny('death-loot-claim-denied');
+      await tx.put(key, next);
+      await tx.put(dropKey(deathId), { ...drop, status: 'claimed', claimedBy: account });
+      await tx.put(receipt, { deathId, revision: next.revision });
+      for (const stack of drop.stacks) await tx.put(stackKey(stack.id), account);
+      if (!verified()) throw Error('Death claim proof changed');
+      return view;
+    });
+  }
+
+  return Object.freeze({ initialize, inspect, transfer, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+    reviewedForProduction: false });
 }

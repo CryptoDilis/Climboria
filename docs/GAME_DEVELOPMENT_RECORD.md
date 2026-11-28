@@ -15,6 +15,8 @@
 
 ## Private inventory and Personal Storage Vault — 2026-11-28 PHT
 
+- Private death and shared recovery follow-up binds a trusted registered player death, upstream selected carried stacks and grounded location into one transaction. It locks personal vault transfers during the recorded death and preserves previously stored items. Claims reuse the existing world-grab range rule plus authoritative path confirmation and atomic ownership transfer. Observed 90-second expiry is durable through rollback. Ten focused tests passed including shared single claim, blocked path, vault lock, verified respawn, and reversal on revoked death authority. Actual cause binding, upstream randomized selection and protected acceptance remain open.
+
 - Private access follow-up implements the proposed 60-second combat quiet period and 10-second stationary transfer channel. Sanctuary requires verified location. Movement, attack, damage, account change, death, expired proof, disconnect and rollback invalidate the intent. Eight tests passed, including a shared vault transfer rolled back when actor authority reports death during the transaction. Timing is configurable and needs protected real-room acceptance.
 
 - Implements one versioned owner row with a 20-slot weighted backpack and a separate 30-slot vault. Stack ownership is globally unique within the fixture ledger. Whole-stack movement and the receipt commit together. Sanctuary, Expedition Menu and Profile use the same account row. Entry, revision, stack, direction, alive state, combat state and movement safety are bound to the authority proof. Remote entry also requires a completed channel.
