@@ -4,6 +4,10 @@
 **Launch scope:** Jarrell’s Peak only. The ten previously proposed normal expeditions are deferred until after token launch and a budget review.
 **Important:** This file distinguishes design rules from implementation. A written rule does not prove the feature is live, persistent, secure, or production-ready.
 
+## Fishing contact
+
+Cast from solid ground within five metres of a fishing spot. Jumping, swimming or leaving the spot cancels the cast. Return to the bank or dock and cast again to resume fishing.
+
 ## 1. Future regular expeditions (deferred): death and respawn
 
 The following are design rules for any future regular expeditions, not current launch promises:

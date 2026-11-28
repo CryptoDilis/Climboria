@@ -113,6 +113,25 @@ try {
   await guestProbe.waitForFunction(()=>window.__climboriaJarrellsPeak.player.fishSource===null);
   if(await guestProbe.evaluate(()=>window.__smokeFishingEvents!==1||
     window.__climboriaJarrellsPeak.player.fishingSpot!==null)) errors.push('Leaving the fishing spot still awarded a catch');
+  const fishingContact=await guestProbe.evaluate(()=>{
+    const world=window.__climboriaJarrellsPeak;
+    const spot=world.fishingSpots.find(({x,z})=>world.chests.every(chest=>
+      chest.open||Math.hypot(chest.x-x,chest.z-z)>=4));
+    if(!spot)throw new Error('No clear fishing spot for smoke');
+    const {x,z}=spot,y=world.groundAt(x,z)+1.75;
+    Object.assign(world.player,{x,z,y:y+3,mode:'walk',swim:false,vy:1,moveTarget:null,jumpState:'rise'});
+    world.interact();
+    const airborneDenied=world.player.fish===0;
+    Object.assign(world.player,{y,vy:0,jumpState:'grounded'});
+    world.interact();
+    const groundedAllowed=world.player.fish>0;
+    Object.assign(world.player,{y:y+3,vy:1,jumpState:'rise'});
+    return {airborneDenied,groundedAllowed};
+  });
+  await guestProbe.waitForFunction(()=>window.__climboriaJarrellsPeak.player.fishSource===null);
+  if(!fishingContact.airborneDenied||!fishingContact.groundedAllowed||
+    await guestProbe.evaluate(()=>window.__smokeFishingEvents!==1))
+   errors.push('Fishing requires a grounded cast and cancels on takeoff: '+JSON.stringify(fishingContact));
   await guestProbe.evaluate(()=>{
     const world=window.__climboriaJarrellsPeak;
     const camp=world.POI.camp;

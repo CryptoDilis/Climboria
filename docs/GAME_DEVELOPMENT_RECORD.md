@@ -1,5 +1,9 @@
 # Climboria Game Development Record
 
+## R0.3 grounded fishing cast — 2026-11-29 PHT
+
+The playable `game/play.html` reuses ground-contact validation when a player casts or waits for a catch. Leaving the spot, jumping, or entering swim mode clears the cast before inventory changes or catch events. `.github/scripts/game-smoke.mjs` exercises midair denial, a valid grounded cast, and cancellation on takeoff. `docs/GAME_MECHANICS_README.md` records the player rule. Fishing completion remains local gameplay. Server-verified activity evidence is still required for CP earning. Chromium desktop and landscape touch passed swimming and airborne rejection, cancellation on takeoff, and a valid catch after landing. The 550-test Game suite passed locally. Hosted CI and physical-device verification remain open.
+
 ## Authenticated CP Player Profile integration — 2026-11-29 PHT
 
 - CP-PROVISION-01 implements an operator-only Cloudflare Queue consumer and internal ledger initialization in the actual Game Worker. It requires an explicitly named private queue and one-time approved operation identifier. Public HTTP requests cannot provision. A valid replay preserves existing totals and balances; incomplete state fails closed and storage outages retry. Local workerd running the repository Worker delivered a real queue message and persisted the initialized invariant in SQLite. Twenty-nine gateway/ledger tests passed. Production provisioning remains an operator release task.
