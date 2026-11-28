@@ -2,6 +2,9 @@
 
 Owner-approved additions: 2026-11-27 PHT. Status: APPROVED BACKLOG, NOT IMPLEMENTED by this record. Game-only scope. This is the detailed P4 expansion linked from the canonical root README master checklist; retain all existing Game development records, world-expansion requirements, bugs, and release gates.
 
+## Active economy correction (2026-11-28 PHT)
+The [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) and latest owner order supersede conflicting historical reward, fee and equipment proposals. CP is the primary gameplay currency, fixed global maximum 1B, no automatic CLIMB or Treasury-funded gameplay distributions. CLIMB is marketplace settlement and issuer-funded KOS only; CP KOS is also issuer-funded. NPCs cannot earn CP or claim bounties. No financial activation. Prior proposals remain historical, not active requirements.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |
@@ -166,7 +169,7 @@ Phase 03 shoreline follow-up adds sampled-bed clearance to diving and deep-to-sh
 
 - [ ] R6.1 Optional rotating daily adventures and weekly expeditions/challenges, no mandatory streaks, no lost progression for absence.
 - [ ] R6.2 Seasonal activities, artifact/lore collections, permanent personal milestones and community exploration challenges.
-- [ ] R6.3 All-Time/Weekly Top Gainers only with verified scoring, published eligibility and funded reward rules where applicable; no summit ranking or badge redesign.
+- [ ] R6.3 All-Time/Weekly Top Gainers with verified nonfinancial scoring, CP eligibility and no automatic CLIMB or Treasury-funded payouts; no summit ranking or badge redesign.
 - [ ] R6.4 Playtest repeat visits and satisfaction, review content freshness, performance, fairness and opt-out; avoid coercive engagement or crypto speculation.
 
 ## R7 — Base-powered economy (long-term / existing security gates)
@@ -207,7 +210,7 @@ KOS means Kill on Sight within fictional game PvP only. A player may post a fund
 
 All items pending. Extend existing R1–R9 systems; do not duplicate inventory, NPC, progression, contracts or world event authorities. Browser-first, no traditional character level, no magic, no pay-to-win. R5A remains the next owner-directed priority after completion and verification of the current Game task.
 
-- [ ] R10.1 Player Job Board: interactable board and responsive UI for player-created gathering, crafting, fishing, escort, exploration and rescue jobs. Define deliverables, quantity/quality, deadline, acceptance, completion evidence, cancellation and dispute handling. Start with nonfinancial tasks/items under reviewed inventory authority. Future issuer-funded CLIMB jobs require prefunding, atomic settlement/refund, anti-collusion/replay checks and existing Base/security/compliance gates; no arbitrary wallet debit or unapproved fees. No job completion based solely on client claims.
+- [ ] R10.1 Player Job Board: interactable board and responsive UI for player-created gathering, crafting, fishing, escort, exploration and rescue jobs. Define deliverables, quantity/quality, deadline, acceptance, completion evidence, cancellation and dispute handling. Start with nonfinancial tasks/items under reviewed inventory authority. Historical CLIMB jobs are superseded; no automatic or direct CLIMB job payout. Future CP job transfers require separate approval and authoritative accounting; no arbitrary wallet debit or unapproved fees. No job completion based solely on client claims.
 - [ ] R10.2 Merchant caravans: autonomous NPC merchants with valid routes between camps/regions, varied inventory and weather-aware travel/rest. Reuse R5A decision/navigation and R2 wandering merchant systems. Bounded active actors, shared authoritative state where multiplayer is active, no fake human presence or artificial real-token market activity. Start with nonfinancial inventory and test actual travel, interaction and mobile performance.
 - [ ] R10.3 Backpack weight/carrying capacity: item weight, capacity and graduated encumbrance affecting running, climbing, swimming and stamina; clear UI and safe inventory management, no item destruction on capacity changes. Craft improved backpacks/lightweight gear through R3 mastery/enhancements; balanced caps, accessible defaults, no pay-to-win. Server validates inventory weight and movement effects; test transitions, reconnect and exploit cases.
 - [ ] R10.4 Equipment inspection: optional player-controlled visibility of equipped weapons, armor, accessories, backpack, footwear, enhancement, durability and chosen specialization; integrate R8.6 item provenance without exposing private identity or wallet linkage. Inspect only permitted data, respect block/privacy settings, no exact location tracking or global character level.
