@@ -60,3 +60,10 @@ Acceptance: inspect existing actual Game UI before edits; test desktop and narro
 
 ## Master execution order reconciliation — 2026-11-28 PHT
 HUD-01–07 are now the immediate implementation priority. Owner-only Reward Vault funding/allocation requires finalized deposits, private randomized reachable chest placement, unique reservations, verified eligible human claims, independent finality, no paid entry or Luck+ odds boosts and no NPC claims. No real custody, funding, payout or production activation approved. The UI implementation exposes unavailable states rather than simulated balances. Latest fee destinations above supersede every earlier conflicting fee statement.
+
+
+## Verified implementation checkpoint
+
+The playable HUD baseline and selected-hero Player Profile are merged. The baseline [#1154](https://github.com/CryptoDilis/Climboria/pull/1154) passed 16 exact checks and its [deployed read-only readiness](https://github.com/CryptoDilis/Climboria/actions/runs/46155060271) passed. The profile [#1160](https://github.com/CryptoDilis/Climboria/pull/1160) passed 12 exact checks, including desktop and mobile gameplay. The private CP reserve and player-funded escrow [#1162](https://github.com/CryptoDilis/Climboria/pull/1162) passed six exact checks and has no public binding.
+
+Production CP earning, bounty settlement and Reward Vault figures remain unavailable. The Reward Vault is public and read-only, while Treasury Vault remains internal. The approved 2% completed-sale fee remains split equally between the two funds. Only an owner-authorized, independently funded treasure allocation may seed cryptocurrency rewards. Continue from the exact [master integration checkpoint](GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht).

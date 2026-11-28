@@ -1,0 +1,72 @@
+// Game catalog and approved initial enhancement terms. No ownership or purchase authority.
+export const MODERN_RARITIES = Object.freeze([
+  'Standard', 'Improved', 'Advanced', 'Elite', 'Prototype', 'Signature', 'Masterwork',
+]);
+export const MAX_GEAR_ENHANCEMENT = 15;
+
+const weapons = [
+  ['Butterfly Knife', 22, 'very fast', 300],
+  ['Ice Pick', 28, 'fast', 400],
+  ['Brass Knuckles', 18, 'very fast', 400],
+  ['Combat Knife', 30, 'fast', 500],
+  ['Escrima Sticks', 25, 'very fast', 800],
+  ['Security Baton', 32, 'fast', 900],
+  ['Tactical Baton', 38, 'medium', 1200],
+  ['Rope Whip', 24, 'fast', 700],
+  ['Baseball Bat', 45, 'medium', 1100],
+  ['Aluminum Bat', 52, 'medium', 1300],
+  ['Crowbar', 48, 'medium', 2000],
+  ['Claw Hammer', 35, 'medium', 800],
+  ['Pipe Wrench', 55, 'slow', 2500],
+  ['Heavy Hammer', 65, 'very slow', 4000],
+].map(([name, damage, speed, weightGrams]) => ({ name, kind: 'weapon', damage, speed, weightGrams }));
+
+const shields = [
+  ['Riot Shield', 35, 3000],
+  ['Tactical Shield', 55, 6000],
+  ['Heavy Tactical Shield', 75, 10_000],
+].map(([name, blockPercent, weightGrams]) => ({ name, kind: 'shield', blockPercent, weightGrams }));
+
+const clothing = [
+  ['Baseball Cap', 'head'], ['Beanie', 'head'], ['Tactical Helmet', 'head'], ['Climbing Helmet', 'head'],
+  ['T-Shirt', 'upper-body'], ['Longsleeve Shirt', 'upper-body'], ['Hoodie', 'upper-body'],
+  ['Expedition Jacket', 'upper-body'], ['Tactical Vest', 'upper-body'],
+  ['Cargo Pants', 'lower-body'], ['Tactical Pants', 'lower-body'], ['Shorts', 'lower-body'], ['Joggers', 'lower-body'],
+  ['Tactical Gloves', 'hands'], ['Work Gloves', 'hands'], ['Trail Shoes', 'feet'], ['Expedition Boots', 'feet'],
+].map(([name, slot]) => ({ name, kind: 'clothing', slot }));
+
+const accessories = [
+  ['Lucky Ring', 'ring'], ['Silver Necklace', 'necklace'], ['Gold Bracelet', 'bracelet'],
+  ['Tactical Watch', 'other'], ['Dog Tag', 'necklace'], ['Sports Wristband', 'bracelet'],
+  ['Lucky Pendant', 'necklace'], ['Survival Bracelet', 'bracelet'], ['Premium Sunglasses', 'other'], ['Utility Belt', 'other'],
+].map(([name, slot]) => ({ name, kind: 'accessory', slot }));
+
+const materials = [
+  'Scrap Metal', 'Iron Ore', 'Copper Ore', 'Steel Plate', 'Aluminum Alloy',
+  'Cotton Fiber', 'Nylon Fabric', 'Leather', 'Rubber', 'Carbon Fiber', 'Reinforced Polymer',
+  'Silver', 'Gold', 'Industrial Adhesive', 'Synthetic Rope',
+].map(name => ({ name, kind: 'material' }));
+
+export const MODERN_ITEMS = Object.freeze([...weapons, ...shields, ...clothing, ...accessories, ...materials]
+  .map(item => Object.freeze({ id: item.name.toLowerCase().replaceAll(' ', '-'), ...item })));
+const byId = new Map(MODERN_ITEMS.map(item => [item.id, item]));
+export function modernItem(id) {
+  return byId.get(id) ?? null;
+}
+
+const primaryStatBonus = Object.freeze([0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 43, 51, 60, 70, 85]);
+const cpCost = Object.freeze([10, 10, 10, 25, 25, 50, 50, 100, 100, 250, 500, 1000, 2500, 5000, 10000]);
+const chance = Object.freeze([10000, 10000, 10000, 9000, 9000, 7500, 7500, 5500, 5500, 4000, 3000, 2000, 1000, 500, 100]);
+function validLevel(level) {
+  return Number.isSafeInteger(level) && level >= 0 && level <= MAX_GEAR_ENHANCEMENT;
+}
+
+export function enhancementBonus(level) {
+  return validLevel(level) ? primaryStatBonus[level] : null;
+}
+
+export function enhancementTerms(currentLevel) {
+  if (!validLevel(currentLevel) || currentLevel === MAX_GEAR_ENHANCEMENT) return null;
+  return { level: currentLevel + 1, costCp: cpCost[currentLevel], chanceBasisPoints: chance[currentLevel],
+    primaryStatBonusPercent: primaryStatBonus[currentLevel + 1] };
+}
