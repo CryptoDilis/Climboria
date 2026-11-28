@@ -112,9 +112,15 @@ contract V4DaoAuthorizationLocalTest {
         vm.expectRevert();gate.record(x,1,0);vm.etch(address(asset),code);
         gate.record(x,1,0);require(gate.spent()==10);
     }
+    function testCastMajorityNotAbsoluteElectorateMajority() public {
+        V4DaoAuthorizationLocal.Request memory x=request(1,10);bytes32 id=propose(x);
+        cast(id,A,true);cast(id,B,false);
+        ready();(bool passed,)=source.result(id);require(passed);
+        gate.record(x,1,0);require(gate.spent()==10);
+    }
     function testFuzz_VoteWeightAndBudget(uint256 raw,bool support) public {
         V4DaoAuthorizationLocal.Request memory x=request(1,1+raw%CAP);bytes32 id=propose(x);
-        cast(id,A,true);cast(id,B,support);ready();
+        cast(id,A,true);cast(id,B,support);cast(id,C,support);ready();
         if(support){gate.record(x,1,0);require(gate.spent()==x.amount);}
         else{vm.expectRevert();gate.record(x,1,0);require(gate.spent()==0);}
         require(gate.spent()<=gate.ALLOCATION());
