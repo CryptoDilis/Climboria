@@ -287,6 +287,8 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Playable Chromium with the original Jarrell GLB measured 90,000 ms from the test clock. It passed carried-stock removal, Sanctuary respawn, map marker, scoped rehydration, four-metre recovery, expiry, historic v1 deadline preservation and v2 rejection of an overlong deadline. Exact GitHub CI and authoritative shared ownership/cause integration remain open.
 - Recovery observes the Game's 20 distinct starting slots. A full backpack leaves the bag and stock intact. An already-carried legacy bag may restore its own slot count without increasing that allowance. The updated original-GLB browser run verified denial with all 20 slots occupied and a successful claim after freeing space.
 
+- Private access follow-up implements the proposed 60-second combat quiet period and 10-second stationary transfer channel. Sanctuary requires verified location. Movement, attack, damage, account change, death, expired proof, disconnect and rollback invalidate the intent. Eight tests passed, including a shared vault transfer rolled back when actor authority reports death during the transaction. Timing is configurable and needs protected real-room acceptance.
+
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 
 - The recovery cue and pickup now use the same exact four-meter range. At 4.25 meters the direction cue remains visible and pickup is rejected. At exactly four meters the recovery prompt appears and pickup succeeds.
