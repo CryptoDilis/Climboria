@@ -82,7 +82,7 @@ try {
    errors.push('Guest cave discovery persisted a local journal entry');
   await guestProbe.evaluate(()=>{
     const {player,inventory}=window.__climboriaJarrellsPeak;
-    inventory.splice(0,inventory.length,...Array.from({length:50},(_,index)=>({name:'Capacity fixture '+index,qty:1})));
+    inventory.splice(0,inventory.length,...Array.from({length:20},(_,index)=>({name:'Capacity fixture '+index,qty:1})));
     window.__smokeFishingEvents=0;
     addEventListener('climboria:fish',()=>window.__smokeFishingEvents++);
     Object.assign(player,{fish:.001,fishSource:'open_sea',fishingSpot:{x:player.x,z:player.z}});
@@ -92,7 +92,7 @@ try {
     events:window.__smokeFishingEvents,
     units:window.__climboriaJarrellsPeak.inventory.reduce((sum,item)=>sum+item.qty,0),
   }));
-  if(blockedCatch.events!==0||blockedCatch.units!==50) errors.push('Full backpack reported an unawarded catch: '+JSON.stringify(blockedCatch));
+  if(blockedCatch.events!==0||blockedCatch.units!==20) errors.push('Full backpack reported an unawarded catch: '+JSON.stringify(blockedCatch));
   await guestProbe.evaluate(()=>{
     const {player,inventory}=window.__climboriaJarrellsPeak;
     const seaFish=['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)'];
@@ -105,7 +105,7 @@ try {
     slots:window.__climboriaJarrellsPeak.inventory.length,
     units:window.__climboriaJarrellsPeak.inventory.reduce((sum,item)=>sum+item.qty,0),
   }));
-  if(stackedCatch.events!==1||stackedCatch.slots!==50||stackedCatch.units!==51) errors.push('Fishing failed to extend an existing stack: '+JSON.stringify(stackedCatch));
+  if(stackedCatch.events!==1||stackedCatch.slots!==20||stackedCatch.units!==21) errors.push('Fishing failed to extend an existing stack: '+JSON.stringify(stackedCatch));
   await guestProbe.evaluate(()=>{
     const {player}=window.__climboriaJarrellsPeak;
     Object.assign(player,{fish:.001,fishSource:'open_sea',fishingSpot:{x:player.x+5,z:player.z}});
@@ -1016,9 +1016,13 @@ try {
   if (!hudUi.playerName || !hudUi.statusBars || !hudUi.bag || !hudUi.worldMap || !hudUi.hero || hudUi.bottomControlDock) errors.push('Adventure HUD/inventory/map/hero state is incorrect or an unwanted bottom control dock is present: ' + JSON.stringify(hudUi));
   if (await page.locator('#world-map-panel').isHidden()) errors.push('Persistent minimap is not visible by default');
   const settingsButton=page.locator('#expedition-settings-toggle');
-  const settingsBox=await settingsButton.boundingBox();
+  const utilityButton=page.locator('#game-utility-toggle');
+  const settingsBox=await utilityButton.boundingBox();
   const mapBox=await page.locator('#world-map-panel').boundingBox();
-  if(!settingsBox||!mapBox||settingsBox.x+settingsBox.width>mapBox.x+2||settingsBox.x+settingsBox.width<mapBox.x-60) errors.push('Settings gear is not positioned beside the minimap: '+JSON.stringify({settingsBox,mapBox}));
+  if(!settingsBox||!mapBox||settingsBox.x+settingsBox.width>mapBox.x+2||settingsBox.x+settingsBox.width<mapBox.x-60) errors.push('Utility menu is not positioned beside the minimap: '+JSON.stringify({settingsBox,mapBox}));
+  if(await settingsButton.isVisible())errors.push('Collapsed utility menu exposes settings');
+  await utilityButton.click();
+  if(!await settingsButton.isVisible())errors.push('Expanded utility menu hides settings');
   await settingsButton.click();
   if(await page.locator('#expedition-settings-panel').evaluate(el=>getComputedStyle(el).display)==='none') errors.push('Settings gear did not open its panel');
   if(await page.locator('#time-cycle-control,#weather-cycle-control').count()!==0)
@@ -1031,6 +1035,13 @@ try {
   await page.locator('#climboria-music-volume').evaluate(el=>{el.value='24';el.dispatchEvent(new Event('input',{bubbles:true}))});
   if(await page.locator('#climboriaInventoryPanel').evaluate(el=>getComputedStyle(el).display)!=='none') errors.push('Soundtrack volume interaction unexpectedly opened inventory');
   await page.locator('#expedition-settings-close').click();
+  await utilityButton.click();
+  await page.locator('[data-game-info="rewards"]').click();
+  if(!await page.locator('#game-info-panel').isVisible()||!(await page.locator('#game-info-content').textContent()).includes('Available in Vault')||!(await page.locator('#game-info-content').textContent()).includes('Unavailable')) errors.push('Reward Vault must expose honest unavailable states');
+  await page.locator('#game-info-close').click();
+  if(await page.locator('#game-info-panel').isVisible())errors.push('Reward Vault panel did not close');
+  if(await page.locator('#player-rank').count())errors.push('Retired character title returned');
+  if(!await page.locator('#player-card #status-card').count())errors.push('Vitals are not part of unified player card');
   const groundCheck=await page.evaluate(()=>{const w=window.__climboriaJarrellsPeak,p=w?.player;return {groundFn:typeof w?.groundAt==='function',ground:Number.isFinite(w?.groundAt(p?.x??0,p?.z??0)),feet:p?.y-1.75,terrain:w?.groundAt(p?.x??0,p?.z??0)}});
   if(!groundCheck.groundFn||!groundCheck.ground||!Number.isFinite(groundCheck.feet)) errors.push('Terrain/player ground sampling diagnostic unavailable: '+JSON.stringify(groundCheck));
   const menu=await browser.newPage({viewport:{width:1365,height:900}});
@@ -1062,8 +1073,8 @@ try {
     slots:grid.children.length,
     columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
   }));
-  if(desktopBackpack.slots!==50||desktopBackpack.columns!==10) errors.push('Desktop backpack layout is invalid: '+JSON.stringify(desktopBackpack));
-  if (!(await page.locator('#climboriaInventoryPanel').getByText('BACKPACK · 50 SLOTS').count())) errors.push('50-slot backpack heading missing');
+  if(desktopBackpack.slots!==20||desktopBackpack.columns!==10) errors.push('Desktop backpack layout is invalid: '+JSON.stringify(desktopBackpack));
+  if (!(await page.locator('#climboriaInventoryPanel').getByText('BACKPACK · 20 SLOTS').count())) errors.push('20-slot backpack heading missing');
   await page.locator('#climboriaInventoryPanel button').filter({hasText:'CLOSE'}).dispatchEvent('click');
   // CLOSE sets the inline display synchronously; a single browser task checks
   // actual closure without requestAnimationFrame starvation under software WebGL.
@@ -1431,7 +1442,7 @@ try {
   await mobile.waitForFunction(() => (window.__climboriaRenderState?.frames ?? 0) >= 2, undefined, { timeout: 15000 });
   await mobile.keyboard.press('w');
   await mobile.waitForFunction(() => window.__climboriaJarrellsPeak?.player?.mode === 'walk', undefined, { timeout: 10000 });
-  await mobile.locator('#player-card').tap();
+  await mobile.locator('#player-profile-toggle').tap();
   const mobileBackpack = await mobile.locator('.inventory-backpack-grid').evaluate(grid=>{
     const panel=grid.closest('#climboriaInventoryPanel');
     const close=panel.querySelector('button');
@@ -1445,7 +1456,7 @@ try {
       closeVisible:closeBounds.top>=panelBounds.top&&closeBounds.bottom<=panelBounds.bottom,
     };
   });
-  if(mobileBackpack.slots!==50||mobileBackpack.columns!==5||!mobileBackpack.scrolled||!mobileBackpack.closeVisible)
+  if(mobileBackpack.slots!==20||mobileBackpack.columns!==5||!mobileBackpack.scrolled||!mobileBackpack.closeVisible)
     errors.push('Mobile backpack layout is invalid: '+JSON.stringify(mobileBackpack));
   await mobile.locator('#climboriaInventoryPanel').getByRole('button',{name:'CLOSE'}).tap();
   await mobile.locator('#climboriaInventoryPanel').waitFor({state:'hidden'});
@@ -1500,7 +1511,7 @@ try {
       playerVisible: (()=>{const e=document.querySelector('#player-card'),c=e&&getComputedStyle(e);return !!e&&c.visibility!=='hidden'&&Number(c.opacity)>.8})(),
       statusVisible: (()=>{const e=document.querySelector('#status-card'),c=e&&getComputedStyle(e);return !!e&&c.visibility!=='hidden'&&Number(c.opacity)>.8})(),
       worldMap: !!document.querySelector('#world-map') && getComputedStyle(document.querySelector('#world-map-panel')).display !== 'none' && getComputedStyle(document.querySelector('#world-map-panel')).visibility !== 'hidden',
-      settingsVisible: (()=>{const e=document.querySelector('#expedition-settings-toggle'),c=e&&getComputedStyle(e);return !!e&&c.visibility!=='hidden'&&c.display!=='none'})(),
+      settingsVisible: (()=>{const e=document.querySelector('#game-utility-toggle'),c=e&&getComputedStyle(e);return !!e&&c.visibility!=='hidden'&&c.display!=='none'})(),
       hero: document.documentElement.dataset.climboriaHero === 'adventurer',
       bag: !!document.querySelector('#player-card'),
       viewport: document.documentElement.clientWidth,
