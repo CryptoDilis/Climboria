@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const play = readFileSync(new URL('../play.html', import.meta.url), 'utf8');
-const start = play.indexOf('function canReachCampSite(');
+const start = play.indexOf('function isGroundedForInteraction(');
 const end = play.indexOf('function interact()', start);
 assert.ok(start >= 0 && end > start);
 
@@ -24,7 +24,7 @@ function campfireFixture() {
   MOB: false,
  };
  return { ...context, ...runInNewContext(roof+play.slice(start, end) +
-  '\n({ canReachCampfire, setExpeditionFire, setExpeditionShelter, updateExpeditionCamp, underShelterRoof })', context) };
+  '\n({ canReachCampfire, canReachTreasureChest, setExpeditionFire, setExpeditionShelter, updateExpeditionCamp, underShelterRoof })', context) };
 }
 
 test('only a lit fire burns fuel while gameplay is visible and expiry hides its flame and light', () => {
@@ -58,7 +58,11 @@ test('campfire interaction requires ground and yields its prompt to chest and de
  f.P.swim = true;
  assert.equal(f.canReachCampfire(), false);
  f.P.swim = false;
- f.chests.push({ x: 0, z: 0, open: false });
+ const chest = { x: 0, z: 0, open: false, g: { position: { y: -8 } } };
+ f.chests.push(chest);
+ f.updateExpeditionCamp(0);
+ assert.equal(f.campfirePrompt.hidden, false);
+ chest.g.position.y=0;
  f.updateExpeditionCamp(0);
  assert.equal(f.campfirePrompt.hidden, true);
  f.chests[0].open = true;
@@ -89,4 +93,18 @@ test('rain beneath the canvas roof is clipped within its deployed footprint', ()
  assert.equal(f.underShelterRoof(10,3,0),false);
  assert.equal(f.underShelterRoof(10,1.75,2),false);
  assert.equal(f.underShelterRoof(11.6,1.75,0),false);
+});
+
+test('a claimable chest requires a dry grounded player within horizontal and vertical reach', () => {
+ const f=campfireFixture();
+ const chest={x:0,z:0,open:false,g:{position:{y:0}}};
+ assert.equal(f.canReachTreasureChest(chest),true);
+ f.P.y=2.5;
+ assert.equal(f.canReachTreasureChest(chest),false);
+ f.P.y=1.75;f.P.swim=true;
+ assert.equal(f.canReachTreasureChest(chest),false);
+ f.P.swim=false;chest.x=4;
+ assert.equal(f.canReachTreasureChest(chest),false);
+ chest.x=0;chest.g.position.y=-2.5;
+ assert.equal(f.canReachTreasureChest(chest),false);
 });

@@ -3164,9 +3164,15 @@ campfirePrompt.id='expedition-campfire-prompt';
 campfirePrompt.setAttribute('role','status');
 campfirePrompt.hidden=true;
 document.body.appendChild(campfirePrompt);
+function isGroundedForInteraction(){
+ return P.mode==='walk'&&!P.swim&&Math.abs(P.y-groundAt(P.x,P.z)-1.75)<.6;
+}
 function canReachCampSite(site){
- return P.mode==='walk'&&!P.swim&&Math.hypot(P.x-site.x,P.z-site.z)<FACILITY_USE_RANGE&&
-  Math.abs(P.y-groundAt(P.x,P.z)-1.75)<.6;
+ return Math.hypot(P.x-site.x,P.z-site.z)<FACILITY_USE_RANGE&&isGroundedForInteraction();
+}
+function canReachTreasureChest(chest){
+ return !chest.open&&Math.hypot(P.x-chest.x,P.z-chest.z)<4&&
+  Math.abs(P.y-1.75-chest.g.position.y)<2.5&&isGroundedForInteraction();
 }
 function canReachCampfire(){return canReachCampSite(POI.camp)}
 function setExpeditionShelter(deployed){
@@ -3191,7 +3197,7 @@ function updateExpeditionCamp(dt){
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  campfirePrompt.hidden=(!nearFire&&!nearShelter)||deathLootPrompt.style.display==='block'||
-  chests.some(c=>!c.open&&Math.hypot(c.x-P.x,c.z-P.z)<4);
+  chests.some(canReachTreasureChest);
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
  const action=nearShelter?use+(shelter.tent.visible?' · Pack shelter':' · Pitch shelter'):
@@ -3205,7 +3211,7 @@ function underShelterRoof(x,y,z){
 }
 function interact(){if(P.mode!='walk')return;
  if(recoverDeathLoot())return;
- for(const c of chests)if(!c.open&&Math.hypot(c.x-P.x,c.z-P.z)<4){
+ for(const c of chests)if(canReachTreasureChest(c)){
   const reward=c.reward;
   if(!addInventoryItem(reward.item,1))return;
   c.open=true;
@@ -3439,9 +3445,20 @@ function geodeChestLifecycleAudit(){
  if(!c)return {ok:false,reason:'geode chest missing'};
  const saved={...P},before=inventory.reduce((n,item)=>n+(item.qty||1),0);
  try{
-  P.mode='walk';P.x=c.x;P.z=c.z;P.y=caveG.position.y+1.75;
+  P.mode='walk';P.swim=false;P.x=c.x;P.z=c.z;P.y=groundAt(c.x,c.z)+1.75;
   c.open=false;c.g.visible=true;
-  const savedItems=inventory.slice(),closedTimer=c.t;
+  const savedItems=inventory.slice(),closedTimer=c.t,standingY=P.y;
+  const chestUntouched=()=>!c.open&&c.g.visible&&c.t===closedTimer&&
+   inventory.length===savedItems.length&&inventory.every((item,i)=>item===savedItems[i])&&
+   inventory.reduce((n,item)=>n+(item.qty||1),0)===before;
+  P.y=standingY+8;
+  interact();
+  const wrongHeightDenied=chestUntouched();
+  P.y=standingY;P.swim=true;
+  interact();
+  const swimmingDenied=chestUntouched();
+  P.swim=false;
+  if(!wrongHeightDenied||!swimmingDenied)return {ok:false,wrongHeightDenied,swimmingDenied};
   const filled=Array.from({length:50},(_,i)=>({name:'Smoke filler '+i,qty:1}));
   let fullBackpackPreserved;
   try{
@@ -3459,7 +3476,7 @@ function geodeChestLifecycleAudit(){
   gameTick(.02,{x:P.x,y:P.y,z:P.z});
   const floor=groundAt(c.x,c.z);
   const respawned=!c.open&&c.g.visible&&Math.abs(c.g.position.y-floor)<=.02;
-  return {ok:fullBackpackPreserved&&opened&&rewarded&&respawned,fullBackpackPreserved,opened,rewarded,respawned,timer,inventoryBefore:before,inventoryAfter:after,visible:c.g.visible,open:c.open,floorY:floor,chestY:c.g.position.y};
+  return {ok:fullBackpackPreserved&&opened&&rewarded&&respawned,wrongHeightDenied,swimmingDenied,fullBackpackPreserved,opened,rewarded,respawned,timer,inventoryBefore:before,inventoryAfter:after,visible:c.g.visible,open:c.open,floorY:floor,chestY:c.g.position.y};
  }finally{Object.assign(P,saved)}
 }
 function positionAtMountainCliffForSmoke(){

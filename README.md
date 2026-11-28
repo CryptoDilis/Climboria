@@ -10,6 +10,8 @@
 4. **P4 — FULLY LIVE GAME.** Deliver the actual playable Climboria game, not a demo: real gameplay/world systems, desktop and mobile controls, persistence and multiplayer/economy features only where genuinely implemented and verified. Do not substitute screenshots, static previews, mocked rewards, or fake multiplayer for working gameplay.
 5. **P5 — LIVE LAUNCHPAD (LAST).** Only after P1–P4, complete the real Launchpad lifecycle: project/token creation, metadata, authority and supply policy, fee routing, wallet signing, on-chain launch, bonding curve, liquidity migration/pool, LP ownership/lock, confirmation, explorer evidence, failure recovery and production monitoring.
 
+Game chest interaction now checks walking terrain contact and the chest’s actual elevation in the candidate. The geode chamber browser check covered denial while swimming and above the chest, then a normal claim and respawn. See [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
+
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 
 - Every delivered product must use real production integrations and real provider/backend/on-chain behavior appropriate to its function.

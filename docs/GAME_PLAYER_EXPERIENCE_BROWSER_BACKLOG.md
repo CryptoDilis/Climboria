@@ -2,6 +2,8 @@
 
 Owner-approved additions: 2026-11-27 PHT. Status: APPROVED BACKLOG, NOT IMPLEMENTED by this record. Game-only scope. This is the detailed P4 expansion linked from the canonical root README master checklist; retain all existing Game development records, world-expansion requirements, bugs, and release gates.
 
+- [ ] Verify local chest elevation and swim denial in exact CI. Chromium passed the actual Geode Chest lifecycle including denied attempts, full backpack, grounded pickup, and cave-floor respawn.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

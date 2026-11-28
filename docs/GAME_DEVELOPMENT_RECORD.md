@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Local chest reachability — 2026-11-28 PHT
+
+- Ported the Game-only reachability direction from #1143 to current main. Local chest pickup requires a dry walking player on the sampled terrain within four horizontal metres and less than 2.5 metres of the chest’s ground elevation. The campsite prompt yields only to an actually reachable chest.
+- All 507 Game Node tests passed, including the corrected campsite fixture and dry ground, swim and range cases. Playable Chromium with the original Jarrell GLB ran the real geode interaction: above-floor and swimming attempts preserved chest and stock, a full backpack preserved the chest, then one grounded claim added one item and the chest respawned at floor height. Exact GitHub CI, authorized shared ownership and physical device checks remain open.
+
 ## Phase 06 private crafting and meal interaction — 2026-11-28 PHT
 
 - Main-based reconciliation of #1105 atomic crafted meal and #1112 read-only panel on `babce42aeb2c96800e130b08a3420aa989e4486a`. Adds optional Craft and Eat actions with revision-bound intents, one pending action per rendered generation, account scope checks, authoritative snapshot refresh and no automatic retry of uncertain outcomes. Without adapters the panel stays read-only.
