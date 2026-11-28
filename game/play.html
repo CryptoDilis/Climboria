@@ -284,10 +284,11 @@ body.free #game-utility{display:block}
 #game-utility-actions button{display:block!important;position:static!important;width:100%!important;height:auto!important;min-height:34px;padding:7px 9px!important;text-align:left;border:0;border-radius:6px;background:#162436;color:#f4ecd8;font:600 13px system-ui!important;cursor:pointer;box-shadow:none!important;margin:2px 0;white-space:normal}
 #game-utility-actions #climboria-world-chat-toggle{display:block!important}
 #game-utility-actions #climboria-world-chat-toggle[data-chat-unavailable=true]{display:none!important}
-#game-chat-unavailable{display:block;padding:8px;color:#aab6c4}
+#game-chat-unavailable[hidden]{display:none!important}#game-chat-unavailable{display:block;padding:8px;color:#aab6c4}
 #game-info-panel{position:fixed;z-index:1800;top:50%;left:50%;transform:translate(-50%,-50%);width:min(500px,calc(100vw - 24px));max-height:82dvh;overflow:auto;background:linear-gradient(145deg,#142235,#080e18);border:1px solid #b89658;border-radius:12px;padding:16px;color:#f4ecd8;font:14px/1.5 system-ui;box-shadow:0 12px 40px #000b}
 .game-info-header{display:flex;justify-content:space-between;align-items:center;gap:12px}.game-info-header h2{font-size:20px;color:#ffe3a3;margin:0}.game-info-header button{background:#253448;color:#ffe3a3;border:1px solid #b89658;border-radius:6px;padding:8px;cursor:pointer}.game-info-panel a{color:#ffe3a3}.game-info-panel dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.game-info-panel dt{color:#c6d2df}.game-info-panel dd{margin:0;text-align:right}.game-info-panel p{color:#d2dbe6}
 #climboria-world-chat-panel{left:max(2px,env(safe-area-inset-left))!important;bottom:max(2px,env(safe-area-inset-bottom))!important;top:auto!important}
+.profile-overview{display:flex;align-items:center;gap:12px;margin:12px 0}.profile-overview h2{font-size:20px;margin:0;color:#ffe3a3}.profile-section{margin:14px 0}.profile-section h3{font-size:14px;color:#e8c77f;margin:8px 0}.profile-section dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 12px;margin:0}.profile-section dt{color:#c8d3de}.profile-section dd{margin:0;text-align:right;overflow-wrap:anywhere}.profile-section dt,.profile-section dd{font-size:13px}.inventory-backpack-grid small,.inventory-backpack-grid span,.inventory-backpack-grid b{font-size:11px!important}
 #climboriaInventoryPanel{z-index:1800!important;touch-action:pan-y;background:linear-gradient(145deg,#142235,#080e18)!important}
 #game-utility button:focus-visible,#player-profile-toggle:focus-visible,#game-info-panel button:focus-visible{outline:2px solid #ffe3a3;outline-offset:2px}
 @media(max-width:900px) and (orientation:landscape){#player-card{width:156px;padding:6px!important}#player-name{font-size:12px!important}#player-card #status-card{font-size:10px!important}#game-utility{width:58px}#game-utility-toggle{min-height:32px;font-size:11px;gap:2px}#game-utility-toggle svg{width:15px}#game-utility-actions button{min-height:36px}}
@@ -2258,26 +2259,36 @@ loadDeathLootBag();
 const invPanel=css(document.createElement('section'),'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);right:auto;z-index:1002;width:min(620px,calc(100vw - 28px));max-height:82vh;overflow:auto;padding:14px 16px;background:rgba(8,13,20,.94);border:1px solid #d8b46b88;border-radius:12px;box-shadow:0 12px 40px #000b;color:#f4ecd8;font:13px/1.5 system-ui;display:none;backdrop-filter:blur(12px)');
 invPanel.id='climboriaInventoryPanel';
 const invToggle={addEventListener:()=>{}};
+const STARTING_BAG_SLOTS=20;
+function visibleBagSlots(){return Math.max(STARTING_BAG_SLOTS,inventory.length)}
  const saveInventory=()=>{try{localStorage.setItem(inventoryStorageKey,JSON.stringify(inventory))}catch(_){}};
 function renderInventory(){
  invPanel.replaceChildren();
- const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';head.textContent='CHARACTER · EQUIPMENT & INVENTORY';
+ const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';head.textContent='PLAYER PROFILE';
  const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>{invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')});head.append(close);invPanel.append(head);
+ const overview=document.createElement('section');overview.className='profile-overview';const portrait=document.createElement('img');portrait.src='../climboria-favicon.png';portrait.alt='Character profile emblem';portrait.width=48;portrait.height=48;const name=document.createElement('h2');name.textContent=savedHeroName;overview.append(portrait,name);invPanel.append(overview);
+ function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
+ profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
+
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
-  [['HEAD','Accessory'],['NECK','Accessory'],['CHEST','Armor'],['BACK','Accessory'],['HANDS','Gloves'],['LEGS','Armor'],['FEET','Boots'],['WEAPON','Weapon']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Empty · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
-  const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · 50 SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
+  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
+  const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · '+visibleBagSlots()+' SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
   const bag=document.createElement('div');bag.className='inventory-backpack-grid';
-  const slots=Array.from({length:50},()=>null);
-  inventory.slice(0,50).forEach((item,i)=>slots[i]=item);
+  const slots=Array.from({length:visibleBagSlots()},()=>null);
+  inventory.forEach((item,i)=>slots[i]=item);
   slots.forEach((item,i)=>{const cell=document.createElement('div');cell.style.cssText='aspect-ratio:1;min-width:0;border:1px solid #9b7b4c88;border-radius:6px;background:linear-gradient(145deg,#17232b,#090e13);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;overflow:hidden';const num=document.createElement('small');num.textContent=String(i+1).padStart(2,'0');num.style.cssText='font-size:8px;color:#8f9aa2;align-self:flex-start';cell.append(num);if(item){const name=document.createElement('span');name.textContent=item.name;name.title=item.name;name.style.cssText='font-size:9px;color:#f4ecd8;text-align:center;overflow-wrap:anywhere;line-height:1.1';const qty=document.createElement('b');qty.textContent='×'+item.qty;qty.style.cssText='font-size:9px;color:#e8c77f';cell.append(name,qty)}else{const empty=document.createElement('span');empty.textContent='—';empty.style.cssText='font-size:12px;color:#53606a';cell.append(empty)}bag.append(cell)});invPanel.append(bag);
-  const note=document.createElement('p');note.textContent=inventory.length+' / 50 backpack slots used';note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
+  const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
+ profileRows('Inventory capacity',[['Starting slots','20'],['Carrying weight','Unavailable'],['Maximum carrying capacity','Unavailable'],['Encumbrance','Unavailable'],['Bag upgrade','Unavailable — CP service not connected']]);
+ profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],['Stored items / current capacity','Unavailable'],['Deposit / withdrawal / expansion','Unavailable — persistent authority not connected']]);
+ profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ profileRows('Attributes',['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance','Cut Resistance','Pierce Resistance','Movement Speed','Carrying Capacity','Stamina Recovery','Luck','Hunger / Hydration / Fatigue / Temperature'].map(label=>[label,'Unavailable']));
 }
 function addInventoryItem(name,qty=1){
  const item=inventory.find(x=>x.name===name);
  if(item)item.qty+=qty;
- else if(inventory.length<50)inventory.push({name,qty});
- else{toast('Backpack full · 50/50 slots');return false}
+ else if(inventory.length<STARTING_BAG_SLOTS)inventory.push({name,qty});
+ else{toast('Backpack full · no free slots');return false}
  return true;
 }
 function publishInventory(){saveInventory();renderInventory();emit('inventory',{items:inventory.map(x=>({...x}))})}
@@ -3333,6 +3344,7 @@ function gameTick(dt,cp){
  const hp=Math.max(0,Math.min(P.maxHp,Math.round(P.hp??500))),st=Math.max(0,Math.min(P.maxStamina,Math.round(P.stamina??200)));
  document.getElementById('health-value').textContent=hp+' / '+P.maxHp;document.getElementById('health-fill').style.width=(hp/P.maxHp*100)+'%';
  document.getElementById('stamina-value').textContent=st+' / '+P.maxStamina;document.getElementById('stamina-fill').style.width=(st/P.maxStamina*100)+'%';document.getElementById('damage-value').textContent=P.damage;document.getElementById('damage-fill').style.width=(P.damage*5)+'%';
+ if(invPanel.style.display!=='none'){for(const [id,value] of [['profile-health',hp+' / '+P.maxHp],['profile-stamina',st+' / '+P.maxStamina],['profile-damage',String(P.damage)]]){const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value}}
  // The terrain map is a static relief image; redraw it only when opened/toggled.
  // Recomputing 240x240 height + multi-octave noise samples every frame stalls gameplay.
 
@@ -4998,7 +5010,7 @@ initChunks();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="/game-save.js?v=20261119-game-resume-2"></script>
-<script src="./multiplayer/client-presence.js?v=20261128-game-reconnect-1"></script>
+<script src="/game-save.js?v=20261128-game-utility-1"></script>
+<script src="./multiplayer/client-presence.js?v=20261128-game-utility-1"></script>
 </body>
 </html>
