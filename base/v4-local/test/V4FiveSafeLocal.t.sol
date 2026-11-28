@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity 0.8.19;
+import {Safe} from "safe-contracts/Safe.sol";
+import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
+import {Enum} from "safe-contracts/common/Enum.sol";
+import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
+import {V4FiveSafeLocal} from "../src/V4FiveSafeLocal.sol";
+import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
+import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
+import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
+import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "../src/V4DaoAuthorizationLocal.sol";
+import {V4SharedEvidenceLocal} from "../src/V4SharedEvidenceLocal.sol";
+import {FiveVaultGenesisFixture} from "./V4FiveVaultLocal.t.sol";
+interface VmFiveSafe {
+    function chainId(uint256) external;
+    function warp(uint256) external;
+    function addr(uint256) external returns(address);
+    function sign(uint256,bytes32) external returns(uint8,bytes32,bytes32);
+    function prank(address) external;
+    function expectRevert() external;
+    function etch(address,bytes calldata) external;
+}
+contract V4FiveSafeLocalTest {
+    VmFiveSafe constant vm=VmFiveSafe(address(uint160(uint256(keccak256("hevm cheat code")))));
+    uint256 constant START=100 days;
+    address constant MARKETING=address(0x100001);
+    address constant PAYEE=address(0x100002);
+    address constant REVIEWER=address(0x100003);
+    address constant A=address(0x100004);
+    address constant B=address(0x100005);
+    uint256[3] keys=[uint256(0x12345),uint256(0x23456),uint256(0x34567)];
+    Safe wallet;V4FiveSafeLocal guard;FiveVaultGenesisFixture token;
+    V4VoteSourceLocal source;V4MilestoneLocal milestone;V4DaoAuthorizationLocal dao;
+    function setUp() public {
+        vm.chainId(31337);vm.warp(START);
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[j],keys[i])=(keys[j],keys[i]);
+        address[] memory voters=new address[](2);voters[0]=A;voters[1]=B;
+        uint256[] memory weights=new uint256[](2);weights[0]=1;weights[1]=1;
+        source=new V4VoteSourceLocal(voters,weights,2,1 days);
+        Safe singleton=new Safe();wallet=Safe(payable(address(new SafeProxy(address(singleton)))));
+        guard=new V4FiveSafeLocal(wallet,address(singleton),REVIEWER,source);
+        address[] memory owners=new address[](5);
+        for(uint256 i;i<3;++i)owners[i]=vm.addr(keys[i]);owners[3]=address(0x104);owners[4]=address(0x105);
+        V4LocalGuardBootstrap bootstrap=new V4LocalGuardBootstrap();
+        wallet.setup(owners,3,address(bootstrap),abi.encodeCall(bootstrap.install,(address(guard))),address(0),address(0),0,payable(address(0)));
+        token=new FiveVaultGenesisFixture(IV4DistributionControl(address(guard)),MARKETING);
+        bytes memory data=abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,START,START+1 hours));
+        reject(data,2);quorum(data);
+        milestone=V4GovernancePaymentLocal(guard.vault(5)).milestone();
+        dao=V4GovernancePaymentLocal(guard.vault(6)).dao();
+    }
+    function sigs(bytes memory data,uint256 n) private returns(bytes memory out){
+        bytes32 h=wallet.getTransactionHash(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+        for(uint256 i;i<n;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],h);out=abi.encodePacked(out,r,s,v);}
+    }
+    function exec(bytes memory data,bytes memory signatures) private returns(bool){
+        return wallet.execTransaction(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures);
+    }
+    function quorum(bytes memory data) private {require(exec(data,sigs(data,3)));}
+    function reject(bytes memory data,uint256 n) private {bytes memory signatures=sigs(data,n);vm.expectRevert();exec(data,signatures);}
+    function mreq(uint256 n) private pure returns(V4MilestoneLocal.Request memory){
+        return V4MilestoneLocal.Request(bytes32(n+100),bytes32(n),PAYEE,10,1,0,START+10 days,bytes32(n+200));
+    }
+    function dreq(uint256 n) private pure returns(V4DaoAuthorizationLocal.Request memory){
+        return V4DaoAuthorizationLocal.Request(PAYEE,20,bytes32(n),1,0,START+10 days,bytes32(n+300));
+    }
+    function approve(V4MilestoneLocal.Request memory x) private {vm.prank(REVIEWER);milestone.approve(x);}
+    function vote(V4DaoAuthorizationLocal.Request memory x) private {
+        bytes32 id=dao.digest(x);vm.prank(A);source.propose(id);vm.prank(A);source.vote(id,true);vm.prank(B);source.vote(id,true);
+    }
+    function sched(uint256 p,bytes32 id) private view returns(bytes memory){
+        return abi.encodeCall(guard.schedule,(p,id,1,block.timestamp,block.timestamp+1 hours));
+    }
+    function md(V4MilestoneLocal.Request memory x) private view returns(bytes memory){
+        return abi.encodeCall(guard.payMilestone,(x,block.timestamp,block.timestamp+1 hours));
+    }
+    function dd(V4DaoAuthorizationLocal.Request memory x) private view returns(bytes memory){
+        return abi.encodeCall(guard.payDao,(x,block.timestamp,block.timestamp+1 hours));
+    }
+    function testTwoSeparateQuorumsAndDelay() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);vm.warp(START+2 days);
+        reject(md(x),3);reject(sched(5,milestone.digest(x)),2);quorum(sched(5,milestone.digest(x)));
+        vm.warp(START+4 days-1);reject(md(x),3);
+        vm.warp(START+4 days);reject(md(x),2);quorum(md(x));
+        require(token.balanceOf(PAYEE)==10);reject(md(x),3);
+    }
+    function testDaoVoteAndSecondQuorum() public {
+        V4DaoAuthorizationLocal.Request memory x=dreq(1);
+        quorum(sched(6,dao.digest(x)));vm.warp(START+2 days);reject(dd(x),3);
+        vote(x);vm.warp(START+5 days);reject(dd(x),2);quorum(dd(x));
+        require(token.balanceOf(PAYEE)==20&&dao.spent()==20);
+    }
+    function testCancellationTerminalAndRebindDenied() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);bytes32 id=milestone.digest(x);
+        quorum(sched(5,id));quorum(abi.encodeCall(guard.cancel,(5,id,1,START,START+1 hours)));
+        reject(sched(5,id),3);vm.warp(START+3 days);reject(md(x),3);
+        reject(abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,block.timestamp,block.timestamp+1 hours)),3);
+        require(milestone.spent()==0);
+    }
+    function testSharedEvidenceWithActualSafeDistribution() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);quorum(sched(5,milestone.digest(x)));
+        bytes32 salt=bytes32(uint256(999));
+        quorum(abi.encodeCall(guard.proposeDistribution,(1,PAYEE,5,x.evidence,0,salt,0,1,START,START+1 hours)));
+        address v=guard.vault(1);
+        bytes32 id=keccak256(abi.encode(block.chainid,v,address(token),uint256(1),PAYEE,uint256(5),x.evidence,uint256(0),salt,uint256(0)));
+        vm.warp(START+3 days);V4DistributionLocal(v).execute(id);reject(md(x),3);
+        require(token.balanceOf(PAYEE)==5&&milestone.spent()==0);
+    }
+    function testFailedPaymentRestoresScheduleAndEvidence() public {
+        V4DaoAuthorizationLocal.Request memory x=dreq(1);vote(x);bytes32 id=dao.digest(x);quorum(sched(6,id));
+        address v=guard.vault(6);uint256 balance=token.balanceOf(v);
+        vm.prank(v);require(token.transfer(address(this),balance));
+        vm.warp(START+3 days);reject(dd(x),3);
+        (,,uint8 state)=guard.schedules(keccak256(abi.encode(uint256(6),id)));
+        (address paid,)=guard.registry().consumed(x.evidence);
+        require(state==1&&paid==address(0)&&dao.spent()==0);
+        require(token.transfer(v,balance));quorum(dd(x));require(token.balanceOf(PAYEE)==20);
+    }
+    function testSiblingCodeMutationBlocksPayment() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);quorum(sched(5,milestone.digest(x)));
+        vm.warp(START+3 days);address v=guard.vault(2);bytes memory original=v.code;
+        vm.etch(v,hex"60006000f3");reject(md(x),3);vm.etch(v,original);quorum(md(x));
+        require(token.balanceOf(PAYEE)==10);
+    }
+}
