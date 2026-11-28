@@ -1080,6 +1080,19 @@ try {
   await profileDialog.waitFor({state:'hidden'});
   if(!await profileToggle.evaluate(button=>document.activeElement===button))
     errors.push('Player profile did not return keyboard focus to the character card');
+  await page.evaluate(()=>window.__climboriaJarrellsPeak.inventory.unshift({name:'Smoke owned item',qty:3}));
+  try{
+    await profileToggle.click();
+    const item=profileDialog.getByRole('button',{name:'Smoke owned item, quantity 3'});
+    await item.focus();
+    await page.keyboard.press('Enter');
+    if(!await item.evaluate(button=>button.getAttribute('aria-pressed')==='true')||
+       !await profileDialog.getByRole('region',{name:'Smoke owned item'}).getByText('Local backpack quantity: 3').isVisible())
+      errors.push('Player profile did not inspect an existing local backpack item');
+  }finally{
+    await page.evaluate(()=>window.__climboriaJarrellsPeak.inventory.shift());
+    await page.keyboard.press('Escape');
+  }
   const groundCheck=await page.evaluate(()=>{const w=window.__climboriaJarrellsPeak,p=w?.player;return {groundFn:typeof w?.groundAt==='function',ground:Number.isFinite(w?.groundAt(p?.x??0,p?.z??0)),feet:p?.y-1.75,terrain:w?.groundAt(p?.x??0,p?.z??0)}});
   if(!groundCheck.groundFn||!groundCheck.ground||!Number.isFinite(groundCheck.feet)) errors.push('Terrain/player ground sampling diagnostic unavailable: '+JSON.stringify(groundCheck));
   const menu=await browser.newPage({viewport:{width:1365,height:900}});
