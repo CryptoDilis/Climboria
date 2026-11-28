@@ -17,6 +17,10 @@
 
 ## Economy correction and CP authority — 2026-11-28 PHT
 
+- #1154 merged as bba672a009d4101a4bb0daf53222d5f09c77e41f after all 16 exact-head checks passed, including [desktop and mobile gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46153674313) and [private CP](https://github.com/CryptoDilis/Climboria/actions/runs/46153674289). Public Reward Vault still displays unavailable without a verified source.
+- Private CP follow-up adds player-funded bounty lock, proof-bound payout and issuer refunds within the existing CP transaction. Global state migrates legacy v1 on write. Reserve plus liquid player balances plus escrow is 1B. A kill receipt cannot be reused across bounties. Missing initialization marker fails closed. SQLite close/reopen and seven additional tests passed, including concurrent claims, rollback and ambiguous commits. Fresh exact CI required.
+- The escrow proof boundary needs a trusted combat result, verified human recipient and anti-abuse adjudication from a future adapter. There is no public Bounty Board, CLIMB settlement, NFT-backed CP or real-account activation. Next verify native CI, then connect the approved private kill eligibility and inventory authority before attempting a protected browser flow.
+
 - Owner's mandatory correction: no automatic official CLIMB smart-contract/gameplay issuance, official reserve allocation or Treasury-funded gameplay payouts. CP is the primary earnable currency (immutable 1B design ceiling); CLIMB is marketplace settlement and exclusively issuer-funded CLIMB KOS, with CP KOS also player-funded. No NPC CP earnings or bounty claims. Historical entries below are not active authority where inconsistent. No Base contracts, treasury infrastructure or release gate changes.
 - PR [#1154](https://github.com/CryptoDilis/Climboria/pull/1154) owner specification f51ad53dab897cf3497cd75229d6f6d4952875c5, correction d14d410677473fd1844b5b7113eaa681b90160bf. Game backlog 7fa0d875dd12ceb8b4df6119e823cc23a34b8d35 / 258b8c6bf8acbc9da1a3885a19f97ac0a2de70bf; mechanics 42481e4d92b568ffe11e7beb67d08d71c227f8f9; GAME_CONCEPT.md 46ac97933661fa880a03a63fab81fa57c58b4707 / 737d9a0638d1d32a40d464bdebf45b208ab42397; world checklist e9102613af65eb5ce4f0f5638f40717cb0b0bec0; formatted concept 8cdbc7ca40b64b37b2025a3b7e379acbd073c000; game menu 3f2777f0a316519163ea70f69c992e09ab0f3c9a / 2458cea60dfa9b6e315c6021076ea1a685e2b56e; optional wallet 04ccd6bcb12afc41b525f2b794bf744134b1b551. Existing gameplay play.html targeted audit found no official CLIMB payout path; old Base reward services remain out of scope. No exhaustive runtime or all-branch absence claim.
 - A/CP: game/multiplayer/private-cp-economy.mjs 81099c20ed381aaca1457234d1deac23a0610b48 implements explicitly initialized private ledger with cap, reserve/circulating aggregate, registered human proof, approved basis-point reward bands, trusted stable roll, receipt-based replay denial, atomic earn/spend and ordinary spend recycling, per-receipt history and supply view. No production binding, no client-selected award, no public balance or NFT backing, no KOS or service item delivery yet. Whole CP units are initial implementation choice; need review of complete durable aggregate/account reconciliation, global completion authority, cryptographically secure server roll and trusted costs, missing-state/backup detection, real SQLite tests, and atomic inventory coupling before any public use. This database implementation is not proof of infrastructure-superuser-proof immutability. Test file 1c35bc8b6ae21690f1a7813ebf6b2a60c80fca96; dedicated native CI workflow af67089dcc489ec76ef78234139ec6627be1aa57, pending. Five tests cover cap, initialization, proof and NPC denial, roll boundary, concurrent replay, spend conservation, rollback/ambiguous commit, corruption and restart; not claimed passed until exact CI.
@@ -52,11 +56,27 @@
 - Local workerd verified concurrent refuel requests, then restarted its SQLite Durable Object and checked persisted stock, an active renewed fire, replay rejection and fuel expiry. The outer Worker still returns 404.
 - The authenticated room-to-world station binding remains separate. The playable Expedition Camp hearth has a local fuel budget, and real inventory release remains subject to the existing acceptance gates.
 
+## Phase 05 mastery panel with the consolidated ledger — 2026-11-28 PHT
+
+- Reconciled the existing private read-only panel with the merged Living World ledger. Native Chromium verified the desktop and narrow layouts and rendered all ten skill ranks directly from the actual private ledger after one verified climbing activity. The existing stale-scope and malformed-data tests remain.
+- Twelve focused Node tests passed. Fresh CI exercises the real ledger projection beside the existing fixture and layout checks. Authenticated World station and player-facing panel integration remain separate work.
+
 ## Phase 05 private mastery inspection candidate — 2026-11-28 PHT
 
 - Add a private, read-only, owner-bound projection of all ten persisted skills and their derived ranks. It does not provision progress, take a client-selected account, or grant credit. Every asynchronous storage read rechecks the room-resolved owner; malformed records and ambiguous storage fail closed.
 - Add regression coverage for fresh ledger instances, independent accounts and untouched skills, session revocation/reassignment, corrupt records and storage failure. Ensure the server-authority workflow triggers on mastery source/test edits. Exact candidate CI pending; no production endpoint or player UI is authorized by this change.
 - Next verify exact CI, then integrate a reviewed private player-facing projection with real activity authority. Physical and registered-player acceptance remain external gates; continue independent Game tasks while pending.
+
+## Phase 05 private mastery presentation candidate — 2026-11-28 PHT
+
+- Stacked on exact #1098. Added a private read-only DOM panel for all ten independent ranks using a supplied authenticated snapshot reader. Fixed labels, strict payload validation and textContent avoid accepting arbitrary markup; no global level or client-side credit. Refresh clears earlier results, generation/scope checks discard late responses, and the host must call clear on session changes and dispose on teardown. No public route, gameplay wiring, auth credentials or local storage changes.
+- Three focused JavaScript harness scenarios passed (DOM fixture): ten skills, malformed/duplicate data, overlapping requests, account switch/logout, rejected request and disposal. Exact Node and actual browser acceptance pending. Next bind only to reviewed private authenticated host and test actual browser desktop/mobile layout; do not enable publicly or mark rank gameplay acceptance complete.
+
+- Added scoped high-contrast private panel CSS and Chromium CI acceptance at 1200×800 and 360×640. Tests ten actual rendered rows, readable 16px text, responsive column layout, no horizontal overflow, and logout during a pending snapshot. The route is intercepted in the browser test only; public gameplay does not load the panel or its stylesheet. Fresh exact-head browser CI pending.
+
+- Prior exact candidate `c231ce53a04f5781a5dd661697742833ac67c623` passed all five CI workflows, including Chromium panel acceptance. Reconciled with main `a995e50f2787e32e5f1b5a577967c65155b8bebc` retaining equipment panel acceptance and every existing record; fresh combined CI required.
+
+- Exact prior head `92f2c94e0aeed451c1aed9353d25affb847599a0` passed 7/7 CI workflows; reconciled with latest main `69b2cd05decc9d8c34917813867fef604abf1d49` without dropping existing Game records or equipment acceptance. Fresh CI required.
 
 ## Phase 03 hero preview gestures — 2026-11-28 PHT
 
@@ -107,6 +127,12 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Next verify exact combined heads and merge when all checks pass. Exercise batched network delivery into actual browser peer projection with fresh authenticated tickets and trusted resume. Measure real mobile frame times and real registered two-account reconnect. Public room capacity, NPC population increases and financial release remain gated.
 
 ---
+
+## Phase 05 private crafted repairs with the shared fuel balance — 2026-11-28 PHT
+
+- Reconciles #1106 with the merged craft, meal and campfire refuel paths. Earlier v1/v2 and fuel-aware v3 records remain readable. The crafted repair adds a separate v4 counter while preserving conserved fuel, ingredient, equipment and meal balances.
+- A verified private workbench may consume an earned kit and repair only the authenticated owner's equipment, with both inventory and maintenance revisions checked in the same transaction. Nine focused Node tests passed, including one account that refuels, repairs, then refuels again. The local workerd/SQLite restart verified both crafted item effects and the conserved campfire fuel path.
+- Authenticated Game station binding and production inventory acceptance remain separate work.
 
 ## Phase 03 keyboard button activation — 2026-11-28 PHT
 
@@ -269,6 +295,12 @@ returns HTTP 404.
 - A chest stays closed and keeps its original timer when its reward needs a slot in a full backpack. The next successful interaction grants the item and starts the usual respawn timer.
 - Fishing reports a catch and emits the catch event only after adding the item. An existing stack can still grow in a full backpack.
 - Local Chromium verified a blocked chest, a successful retry, chest respawn, and both blocked and stackable catches. All 433 scoped Game tests passed locally.
+
+## Phase 06 regional event receipt clock — 2026-11-28 PHT
+
+- Each accepted private event participation receipt stores the clock of its transaction alongside the account receipt. A subsequent clock rollback within the same event slot now fails closed, including on another instance. The existing slot expiry and one-receipt rule still apply.
+- Legacy receipt records remain readable. Snapshot polling keeps its existing write budget because the additional checkpoint is stored in the receipt transaction. Tests cover same-slot rollback, legacy migration, existing expiry and concurrent receipts.
+- This secures the private state ahead of authenticated world and event location integration.
 
 ## Phase 06 playable Expedition Camp fire — 2026-11-28 PHT
 
