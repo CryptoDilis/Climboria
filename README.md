@@ -12,7 +12,7 @@
 
 ## P4 Game-only active owner direction — 2026-11-28 PHT
 
-The Game gear catalog candidate uses the approved modern roster and known starting stats. Marketplace trading and equipment ownership remain unavailable until the approved services are connected.
+The deployed Game gear catalog uses the approved modern roster and known starting stats. Marketplace trading and equipment ownership remain unavailable until the approved services are connected.
 
 The [Master Game integration checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht) tracks the merged premium HUD baseline, private CP escrow, exact verification and the active Game PR queue.
 
