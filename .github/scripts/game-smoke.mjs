@@ -1144,8 +1144,8 @@ try {
   // CLOSE sets the inline display synchronously; a single browser task checks
   // actual closure without requestAnimationFrame starvation under software WebGL.
   if(!(await page.locator('#climboriaInventoryPanel').evaluate(panel =>
-    panel.style.display==='none' && getComputedStyle(panel).display==='none')))
-    errors.push('Inventory CLOSE did not hide its field panel');
+    panel.style.display==='none' && getComputedStyle(panel).display==='none' && panel.childElementCount===0)))
+    errors.push('Inventory CLOSE did not hide and clear its field panel');
   await page.keyboard.press('f');
   await page.keyboard.press('3');
   const controls = await page.evaluate(() => ({

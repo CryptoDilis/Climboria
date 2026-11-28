@@ -123,6 +123,10 @@
 
 - Exact prior head `92f2c94e0aeed451c1aed9353d25affb847599a0` passed 7/7 CI workflows; reconciled with latest main `69b2cd05decc9d8c34917813867fef604abf1d49` without dropping existing Game records or equipment acceptance. Fresh CI required.
 
+## HUD-03 defer closed Player Profile rendering — 2026-11-29 PHT
+
+`game/play.html` skips Profile DOM work while the panel is closed. Closing removes the stale view. Reopening builds the view from the current inventory and starts its existing authenticated read. The Game browser smoke checks that closing clears the Profile subtree. Inventory updates still persist while the panel is closed. Chromium desktop and landscape touch verified a catch earned with the Profile closed, fresh inventory on open and reopen, and focus return after dismissal.
+
 ## Phase 03 hero preview gestures — 2026-11-28 PHT
 
 - Hero creation preview now rotates only from the captured primary pointer. Pinching stops rotation, uses touches that began on the canvas, and resets its zoom baseline on cancellation. Closing the editor also clears gesture state.
