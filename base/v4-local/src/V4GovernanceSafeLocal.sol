@@ -15,6 +15,8 @@ contract V4GovernanceSafeLocal is V4LocalEpochGuard {
     bytes32 public immutable sourceHash;
     V4MilestoneLocal public milestone;
     V4DaoAuthorizationLocal public dao;
+    bytes32 public milestoneHash;
+    bytes32 public daoHash;
     mapping(address=>uint256) public context;
     mapping(bytes32=>bool) public evidenceUsed;
     mapping(bytes32=>bool) public daoCancelled;
@@ -24,6 +26,7 @@ contract V4GovernanceSafeLocal is V4LocalEpochGuard {
     }
     function _pins() private view {
         if(asset.codehash!=assetHash||address(source).codehash!=sourceHash||reviewer.code.length!=0)revert InvalidConfig();
+        if(address(milestone)!=address(0)&&(address(milestone).codehash!=milestoneHash||address(dao).codehash!=daoHash))revert InvalidConfig();
     }
     function _signed(uint256 from,uint256 until) private view {
         validateConfig();_pins();_authorizationWindow(from,until);
@@ -37,6 +40,7 @@ contract V4GovernanceSafeLocal is V4LocalEpochGuard {
         if(pending.digest!=0)revert Forbidden();
         milestone=new V4MilestoneLocal(address(this),reviewer,mcap);
         dao=new V4DaoAuthorizationLocal(source,asset,address(this),dcap);
+        milestoneHash=address(milestone).codehash;daoHash=address(dao).codehash;
     }
     function _recipient(address a,uint256 e,uint256 c) private view {
         if(address(milestone)==address(0)||e!=epoch||c!=context[a]||c%2!=0||wallet.isOwner(a)||
