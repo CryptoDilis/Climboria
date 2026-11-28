@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivatePersonalStorage } from './private-personal-storage.mjs';
+import { createPrivatePersonalStorageAccess } from './private-personal-storage-access.mjs';
 
 const roomId = 'preview-personal-storage-fixture';
 const A = 'account_jarrell_alpha', B = 'account_jarrell_bravo';
@@ -69,7 +70,7 @@ test('20-slot weighted backpack and one 30-slot vault serve all approved entry p
   const stowed = await storage.transfer(alice, deposit);
   assert.equal(stowed.backpack.grams, 6_000);
   assert.equal(stowed.backpack.movementPenalty, 0);
-  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, stacks: [stone] });
+  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, tier: 0, stacks: [stone] });
   assert.equal((await f.make().transfer(alice, deposit)).reason, 'storage-transfer-replay');
 
   const withdraw = f.permit(alice, 'remote_withdrawal', stone.id, 'vault', 1, 'expedition-menu');
@@ -130,4 +131,31 @@ test('catalog changes keep overweight stock recoverable and deny new overweight 
   const attempt = f.permit(alice, 'overweight_return', stone.id, 'vault', 1);
   assert.equal((await storage.transfer(alice, attempt)).reason, 'storage-destination-full');
   assert.equal((await storage.inspect(alice)).vault.occupied, 1);
+});
+
+test('the channel authority protects the shared vault transaction during a lethal transition', async () => {
+  const f = fixture();
+  let now = 65_000;
+  const actor = { roomId, sessionId: alice, accountId: A, registered: true, actorType: 'player',
+    alive: true, outOfCombat: true, safeMovement: true, insideSanctuary: false,
+    lastCombatAtMs: null, activityRevision: 1 };
+  const channel = createPrivatePersonalStorageAccess({
+    roomId, clock: () => now, resolveActor: () => ({ ...actor, observedAtMs: now }),
+  });
+  const make = () => createPrivatePersonalStorage({ ...f.options, resolveTransfer: channel.resolveTransfer });
+  const storage = make();
+  f.seed('initialize_alpha', A, [stone, rope]);
+  await storage.initialize('initialize_alpha');
+  const intent = { id: 'remote_move_pending', stackId: stone.id, from: 'backpack', entry: 'player-profile', revision: 0 };
+  assert.equal(channel.begin(alice, intent).ok, true);
+  assert.equal((await storage.transfer(alice, intent)).reason, 'storage-transfer-denied');
+  now += 10_000;
+  f.afterWrite(() => { actor.alive = false; actor.activityRevision++; });
+  assert.equal((await storage.transfer(alice, intent)).reason, 'personal-storage-unavailable');
+  f.afterWrite(null);
+  const state = await make().inspect(alice);
+  assert.deepEqual(state.backpack.stacks, [stone, rope]);
+  assert.equal(state.vault.occupied, 0);
+  assert.equal(state.revision, 0);
+  assert.equal((await make().transfer(alice, intent)).reason, 'storage-transfer-denied');
 });

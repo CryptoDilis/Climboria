@@ -90,3 +90,38 @@ test('matching published presence bytes at a different response URL are rejected
  })),/unavailable/);
  assert.equal(calls.length,2);
 });
+
+
+test('checks the exact versioned save adapter and module required by the authored gear menu',async()=>{
+ const authoredHtml=html+'<script src="/game-save.js?v=utility-1"></script>';
+ const authoredMenu=Buffer.from("<script>import('./modern-gear.mjs')</script>");
+ const save=Buffer.from('/* production save adapter */');
+ const catalog=Buffer.from('export const MODERN_ITEMS=[]');
+ const urls=[];
+ const results=await verifyDeployedClientParity({
+  ...opts(async url=>{
+   urls.push(url);
+   if(url.endsWith('play.html'))return response(authoredHtml,'text/html');
+   if(url.endsWith('index.html'))return response(authoredMenu,'text/html');
+   if(url.endsWith('game-save.js?v=utility-1'))return response(save,'text/javascript');
+   if(url.endsWith('modern-gear.mjs'))return response(catalog,'application/javascript');
+   return response(script,'application/javascript');
+  }),
+  loadHtml:()=>authoredHtml,loadMenu:()=>authoredMenu,loadSave:()=>save,loadCatalog:()=>catalog,
+ });
+ assert.deepEqual(urls.slice(-2),['https://climboria.fun/game-save.js?v=utility-1',root+'modern-gear.mjs']);
+ assert.equal(results.saveSha256,createHash('sha256').update(save).digest('hex'));
+ assert.equal(results.catalogSha256,createHash('sha256').update(catalog).digest('hex'));
+});
+
+test('rejects stale or wrongly served extra modules after HTML parity',async()=>{
+ const authoredMenu=Buffer.from("<script>import('./modern-gear.mjs')</script>");
+ for(const served of [response('stale module','application/javascript'),response('expected','text/html')]){
+  await assert.rejects(verifyDeployedClientParity({
+   ...opts(async url=>url.endsWith('play.html')?response(html,'text/html'):
+    url.endsWith('index.html')?response(authoredMenu,'text/html'):url.endsWith('modern-gear.mjs')?served:
+    response(script,'application/javascript')),
+   loadMenu:()=>authoredMenu,loadCatalog:()=>Buffer.from('expected'),
+  }),/gear catalog bytes differ|content type/);
+ }
+});

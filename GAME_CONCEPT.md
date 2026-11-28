@@ -40,12 +40,12 @@ Documentation and website copy changes must not redesign or remove current gamep
 
 ## Survival, loot, and risk
 
-- Jarrell’s Peak has no safe zone, summit, final level, or completion point.
-- Death returns the player to the starting point and follows the implemented, published carried-loot rules.
-- Loot bags may remain at a death location for a limited recovery window and may be looted by other players where the existing risk rules allow it.
+- Jarrell’s Peak includes Sanctuary and Summit landmarks. Sanctuary is the only approved combat-safe area for future authoritative PvP. Public PvP damage remains disabled.
+- Death in the playable loop returns the player to Sanctuary. New local loot bags can be recovered for 90 seconds when the backpack has capacity.
+- Registered-player randomized drops and authorized recovery by other players still require authoritative gameplay integration.
 - Chests may contain ingredients, crafting materials, gear, and eligible rewards across disclosed rarity tiers.
 - Better opportunities may be influenced by distance and survival time; exact odds and reward values must be published before reward activation.
-- Teleport-stone mechanics are deferred until the hero and Jarrell’s Peak map are in good shape. No teleport stone is part of the current launch scope.
+- Vengeance and Vengeance Pact Stones are approved. The merged private rules provide permanent revenge eligibility and collision-safe landing selection. Vendor purchases and protected gameplay activation remain open.
 
 ## Leaderboards and rewards
 

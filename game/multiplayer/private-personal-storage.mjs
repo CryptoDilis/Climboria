@@ -5,6 +5,8 @@ const stackKey = id => PREFIX + 'stack:' + id;
 export const STARTING_BACKPACK_SLOTS = 20;
 export const STARTING_STORAGE_SLOTS = 30;
 const BASE_CARRY_GRAMS = 30_000;
+const BAG_UPGRADE_CP = Object.freeze([500,1500,3000,5000,10000,20000,35000,50000,75000,100000]);
+const VAULT_UPGRADE_CP = Object.freeze([1000,2500,5000,10000,20000,35000,50000,75000,100000,150000]);
 const entries = new Set(['sanctuary', 'expedition-menu', 'player-profile']);
 const idOk = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,100}$/.test(value);
 const itemOk = value => typeof value === 'string' && /^[a-z][a-z0-9-]{1,63}$/.test(value);
@@ -16,23 +18,28 @@ const bands = [
   [0.40, 0, 0, 0], [0.60, 5, 0, 10], [0.75, 15, 5, 20],
   [0.90, 30, 15, 40], [1, 50, 25, 70],
 ];
-function loadProfile(occupied, grams, capacityGrams) {
-  const load = Math.max(occupied / STARTING_BACKPACK_SLOTS, grams / capacityGrams);
+function loadProfile(occupied, slots, grams, capacityGrams) {
+  const load = Math.max(occupied / slots, grams / capacityGrams);
   const full = load >= 1;
   const [, movementPenalty, attackSpeedPenalty, staminaCostIncrease] = full
     ? [1, 70, 40, 100]
     : bands.find(([upper]) => load <= upper);
-  return { occupied, slots: STARTING_BACKPACK_SLOTS, grams, capacityGrams, full,
+  return { occupied, slots, grams, capacityGrams, full,
     movementPenalty, attackSpeedPenalty, staminaCostIncrease };
 }
 
 export function createPrivatePersonalStorage({
-  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem,
-  capacityGrams = BASE_CARRY_GRAMS,
+  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null,
+  capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
-      !int(capacityGrams, 1, 10_000_000)) throw Error('Explicit private personal storage authority required');
+      resolveUpgrade !== null && typeof resolveUpgrade !== 'function' ||
+      !int(capacityGrams, 1, 10_000_000) ||
+      [bagUpgradeCosts, vaultUpgradeCosts].some(costs => !Array.isArray(costs) ||
+        costs.length !== 10 || costs.some(cost => !int(cost, 1, 1_000_000_000))))
+    throw Error('Explicit private personal storage authority required');
+  const bagCosts = [...bagUpgradeCosts], vaultCosts = [...vaultUpgradeCosts];
 
   let unavailable = false;
   async function transaction(run) {
@@ -57,10 +64,15 @@ export function createPrivatePersonalStorage({
   }
 
   function profile(record, account) {
-    if (record?.version !== 1 || record.accountId !== account ||
-        !int(record.revision, 0, Number.MAX_SAFE_INTEGER) ||
-        !Array.isArray(record.backpack) || record.backpack.length > STARTING_BACKPACK_SLOTS ||
-        !Array.isArray(record.vault) || record.vault.length > STARTING_STORAGE_SLOTS) return null;
+    if (!record || ![1, 2].includes(record.version) || record.accountId !== account ||
+        !int(record.revision, 0, Number.MAX_SAFE_INTEGER)) return null;
+    const bagTier = record.version === 1 ? 0 : record.bagTier;
+    const vaultTier = record.version === 1 ? 0 : record.vaultTier;
+    if (!int(bagTier, 0, bagCosts.length) || !int(vaultTier, 0, vaultCosts.length)) return null;
+    const bagSlots = STARTING_BACKPACK_SLOTS + 10 * bagTier;
+    const vaultSlots = STARTING_STORAGE_SLOTS + 20 * vaultTier;
+    if (!Array.isArray(record.backpack) || record.backpack.length > bagSlots ||
+        !Array.isArray(record.vault) || record.vault.length > vaultSlots) return null;
     const ids = new Set();
     let grams = 0;
     for (const stacks of [record.backpack, record.vault]) {
@@ -77,11 +89,12 @@ export function createPrivatePersonalStorage({
       ok: true,
       revision: record.revision,
       backpack: {
-        ...loadProfile(record.backpack.length, grams, capacityGrams),
+        ...loadProfile(record.backpack.length, bagSlots, grams, capacityGrams + 15_000 * bagTier),
+        tier: bagTier,
         stacks: record.backpack.map(({ id, item, quantity }) => ({ id, item, quantity })),
       },
       vault: {
-        occupied: record.vault.length, slots: STARTING_STORAGE_SLOTS,
+        occupied: record.vault.length, slots: vaultSlots, tier: vaultTier,
         stacks: record.vault.map(({ id, item, quantity }) => ({ id, item, quantity })),
       },
     };
@@ -157,7 +170,7 @@ export function createPrivatePersonalStorage({
         [destination]: [...record[destination], stack],
       };
       const view = profile(next, account);
-      if (!view || destination === 'backpack' && view.backpack.grams > capacityGrams)
+      if (!view || destination === 'backpack' && view.backpack.grams > view.backpack.capacityGrams)
         return deny('storage-destination-full');
       await tx.put(key, next);
       await tx.put(receiptKey, { stackId: stack.id, from: intent.from, revision: next.revision });
@@ -166,5 +179,34 @@ export function createPrivatePersonalStorage({
     });
   }
 
-  return Object.freeze({ initialize, inspect, transfer, reviewedForProduction: false });
+  // Invoked only by the trusted CP spend transaction, with the same storage.
+  async function applyUpgradeInTransaction(tx, { sessionId, accountId, orderId, purpose, cost }) {
+    if (!resolveUpgrade || !idOk(sessionId) || !idOk(accountId) || !idOk(orderId) ||
+        !['bag-expansion', 'vault-expansion'].includes(purpose)) return deny('storage-upgrade-denied');
+    const proof = resolveUpgrade(sessionId, orderId, ROOM);
+    const revision = proof?.revision;
+    const revalidate = () => {
+      const latest = resolveUpgrade(sessionId, orderId, ROOM);
+      return owner(sessionId) === accountId && latest?.roomId === ROOM &&
+        latest.sessionId === sessionId && latest.accountId === accountId && latest.orderId === orderId &&
+        latest.purpose === purpose && latest.revision === revision && latest.eligible === true;
+    };
+    if (!int(revision, 0, Number.MAX_SAFE_INTEGER - 1) || !revalidate()) return deny('storage-upgrade-denied');
+    const key = PREFIX + 'account:' + accountId;
+    const record = await tx.get(key);
+    const current = profile(record, accountId);
+    if (!revalidate()) return deny('storage-upgrade-denied');
+    if (!current || current.revision !== revision) return deny('storage-revision-changed');
+    const bag = purpose === 'bag-expansion';
+    const tier = bag ? current.backpack.tier : current.vault.tier;
+    const costs = bag ? bagCosts : vaultCosts;
+    if (tier >= costs.length || cost !== costs[tier]) return deny('storage-upgrade-price-changed');
+    const next = { ...record, version: 2, revision: revision + 1,
+      bagTier: current.backpack.tier, vaultTier: current.vault.tier };
+    next[bag ? 'bagTier' : 'vaultTier']++;
+    await tx.put(key, next);
+    return { ok: true, revalidate, service: { tier: tier + 1, revision: next.revision } };
+  }
+
+  return Object.freeze({ initialize, inspect, transfer, applyUpgradeInTransaction, reviewedForProduction: false });
 }
