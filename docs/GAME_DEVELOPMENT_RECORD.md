@@ -27,6 +27,8 @@
 
 ## Economy correction and CP authority — 2026-11-28 PHT
 
+- The private CP reward proof candidate derives unbiased, domain-separated rolls from committed server completions and a stable HMAC key. The player never chooses amounts or sees a roll before the transaction. Ten focused tests passed, including real HMAC stability after reconnect/restart, NPC/uncommitted denial, and single consumption by the CP ledger. The stable key and authoritative activity adapters must be bound in a protected service before activation.
+
 - #1154 merged as bba672a009d4101a4bb0daf53222d5f09c77e41f after all 16 exact-head checks passed, including [desktop and mobile gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46153674313) and [private CP](https://github.com/CryptoDilis/Climboria/actions/runs/46153674289). Public Reward Vault still displays unavailable without a verified source.
 - Private CP follow-up adds player-funded bounty lock, proof-bound payout and issuer refunds within the existing CP transaction. Global state migrates legacy v1 on write. Reserve plus liquid player balances plus escrow is 1B. A kill receipt cannot be reused across bounties. Missing initialization marker fails closed. SQLite close/reopen and seven additional tests passed, including concurrent claims, rollback and ambiguous commits. Fresh exact CI required.
 - The escrow proof boundary needs a trusted combat result, verified human recipient and anti-abuse adjudication from a future adapter. There is no public Bounty Board, CLIMB settlement, NFT-backed CP or real-account activation. Next verify native CI, then connect the approved private kill eligibility and inventory authority before attempting a protected browser flow.
