@@ -159,3 +159,81 @@ test('the channel authority protects the shared vault transaction during a letha
   assert.equal(state.revision, 0);
   assert.equal((await make().transfer(alice, intent)).reason, 'storage-transfer-denied');
 });
+
+function deathFixture() {
+  const f = fixture();
+  let now = 5000, spawnVerified = false, deathVerified = true, pathClear = true;
+  const location = {x: 20, y: 0, z: 40};
+  const deathId = 'death_owned_backpack';
+  const opts = {
+    ...f.options, clock: () => now,
+    resolveDeath: id => ({
+      roomId, deathId: id, accountId: A, actorType: 'player', registered: true, verified: deathVerified,
+      position: location, atMs: 5000, cause: 'drowning', selectedStackIds: [stone.id],
+    }),
+    resolveRespawn: id => ({roomId, deathId: id, accountId: A, verified: spawnVerified}),
+    resolveUpgrade: (sessionId, orderId) => ({roomId, sessionId, accountId:A, orderId,
+      purpose:'vault-expansion', revision:2, eligible:true}),
+    resolveDeathClaim: (session, intentId) => ({
+      roomId, accountId: f.owners.get(session), serverId: session, deathId, intentId, revision: 0,
+      position: location, health: 500, safeMovement: true, observedAtMs: now,
+    }),
+    clearDeathLootPath: () => pathClear,
+  };
+  return { ...f, make: () => createPrivatePersonalStorage(opts), deathId,
+    time: n => {now = n;}, spawn: v => {spawnVerified = v;},
+    verifyDeath: v => {deathVerified = v;}, path: v => {pathClear = v;} };
+}
+
+test('authoritative death protects prior vault holdings and allows one grounded recovery', async () => {
+  const f = deathFixture(), vault = f.make();
+  f.seed('initialize_alpha', A, [stone, rope]);
+  f.seed('initialize_bravo', B, []);
+  await vault.initialize('initialize_alpha');
+  await vault.initialize('initialize_bravo');
+  assert.equal((await vault.transfer(alice, f.permit(alice, 'store_before_death', rope.id))).ok, true);
+  const death = await vault.dropOnDeath(f.deathId);
+  assert.deepEqual(death, {ok:true, deathId:f.deathId, status:'open', expiresAtMs:95_000, droppedStacks:1});
+  assert.equal((await vault.dropOnDeath(f.deathId)).reason, 'death-loot-replay');
+  assert.equal((await vault.inspect(alice)).backpack.occupied, 0);
+  assert.deepEqual((await vault.inspect(alice)).vault.stacks, [rope]);
+  assert.equal((await vault.transfer(alice, f.permit(alice, 'request_while_dead', rope.id, 'vault', 2))).reason, 'storage-transfer-denied');
+  const deadUpgrade = await f.options.storage.transaction(tx => vault.applyUpgradeInTransaction(tx, {
+    sessionId:alice, accountId:A, orderId:'verified_upgrade_order', purpose:'vault-expansion', cost:1000,
+  }));
+  assert.equal(deadUpgrade.reason, 'storage-upgrade-denied');
+  assert.equal((await vault.inspect(alice)).vault.slots,30);
+  f.path(false);
+  assert.equal((await vault.claimDeathDrop(bob, f.deathId, 'blocked_claim_path', 0)).reason, 'death-loot-claim-denied');
+  f.path(true);
+  const results = await Promise.all([
+    vault.claimDeathDrop(bob, f.deathId, 'visible_claim_one', 0),
+    f.make().claimDeathDrop(bob, f.deathId, 'visible_claim_two', 0),
+  ]);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.deepEqual((await f.make().inspect(bob)).backpack.stacks, [stone]);
+  assert.equal((await vault.respawnAfterDeath(f.deathId)).reason, 'death-respawn-denied');
+  f.spawn(true);
+  assert.equal((await vault.respawnAfterDeath(f.deathId)).ok, true);
+  assert.equal((await vault.transfer(alice, f.permit(alice, 'request_after_spawn', rope.id, 'vault', 3))).ok, true);
+});
+
+test('death rollback conserves ownership and observed expiry stays closed after clock rollback', async () => {
+  const f = deathFixture(), vault = f.make();
+  f.seed('initialize_alpha', A, [stone]);
+  f.seed('initialize_bravo', B, []);
+  await vault.initialize('initialize_alpha');
+  await vault.initialize('initialize_bravo');
+  f.afterWrite(() => f.verifyDeath(false));
+  assert.equal((await vault.dropOnDeath(f.deathId)).reason, 'personal-storage-unavailable');
+  f.afterWrite(null);
+  f.verifyDeath(true);
+  const retry = f.make();
+  assert.deepEqual((await retry.inspect(alice)).backpack.stacks, [stone]);
+  assert.equal((await retry.dropOnDeath(f.deathId)).ok, true);
+  f.time(95_000);
+  assert.equal((await retry.claimDeathDrop(bob, f.deathId, 'expired_loot_claim', 0)).reason, 'death-loot-expired');
+  f.time(90_000);
+  assert.equal((await f.make().claimDeathDrop(bob, f.deathId, 'expired_loot_claim', 0)).reason, 'death-loot-unavailable');
+  assert.equal((await f.make().inspect(bob)).backpack.occupied, 0);
+});
