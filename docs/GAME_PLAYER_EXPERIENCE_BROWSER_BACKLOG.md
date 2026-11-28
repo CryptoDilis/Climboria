@@ -7,8 +7,9 @@ The [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) and 
 
 ## Immediate priority: HUD-01–07 (2026-11-28 PHT)
 
-The private Vengeance candidate depends on authorized match records, collision-safe room landings and a shared atomically committed result. Protected room acceptance remains open.
+The HUD baseline and selected-hero Player Profile passed exact automated desktop/mobile Game checks and are merged. Physical devices, registered-account acceptance and integrations remain open. See the [master integration checkpoint](GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht).
 - [ ] Verify actual unified player HUD and expandable profile, compact utility card, actual room-only online state, chat safe-area placement and hide/show persistence, notification state, Reward Vault read-only unavailable states and cloud-save success badge removal on desktop/mobile. Implementation candidate in #1154; exact-head CI pending.
+- [ ] Verify the HUD-03 selected-hero preview in exact CI and on physical phones. Local Chromium passed keyboard opening, Escape focus return, landscape touch, cached reopening and overflow checks using original Adventurer and Jarrell models.
 - [ ] Bind authoritative CP, inventory/weight, equipment, Personal Storage Vault, history, and Reward Vault adapters; unavailable until verified. No invented values or financial activation.
 - [ ] Owner-exclusive, separately prefunded cryptocurrency treasure; no official reserves or automatic Treasury-funded rewards. Marketplace 2% split 1% Reward Vault and 1% internal Treasury Vault; no separate revenue fee. Preserve official token infrastructure and all gates.
 
@@ -192,6 +193,7 @@ Phase 03 shoreline follow-up adds sampled-bed clearance to diving and deep-to-sh
 All requirements are pending. Extend existing R1–R6 mechanics rather than duplicating implementations. Preserve endless wilderness, no traditional character level, no magic, browser-first performance and the current autonomous NPC priority after the in-progress Game task.
 
 - [ ] R8.1 Revenge and rivalry: authoritative in-game defeat/death history, rival character identity, optional nonfinancial bounty missions, reputation and report/block controls. No real-world identity or precise live location tracking. Integrate R9 only when its separate release gates pass.
+  - The private Vengeance candidate depends on authorized match records, collision-safe room landings and a shared atomically committed result. Protected room acceptance remains open.
 - [ ] R8.2 Hidden treasure clues: riddles based on landmarks (e.g. broken ship, sunset and coastal sand), collectible map fragments and optional clue chains that require exploration; reuse R1 discovery journal/treasure maps. Accessible alternatives to visual-only clues, validated discovery and no monetary reward promise.
 - [ ] R8.3 Grounded survival: hunger, thirst, temperature, temporary injuries, cooking collected ingredients/fish and campsite resting. Slow, balanced depletion, clear feedback, recovery options and no punitive offline depletion; playtest fun rather than tedious survival micromanagement. Preserve authoritative combat and existing stamina rules.
 - [ ] R8.4 Natural world phenomena: low tide revealing coastal discoveries, heavy rain, snowstorms, floods, landslides exposing routes, meteor showers with discoverable meteorite materials. Use bounded region/event systems from R2, grounded explanations (no magic), reachable alternate routes and collision/water validation before geometry changes. No forced world reset or unapproved reward grants.
