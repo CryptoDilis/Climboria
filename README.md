@@ -10,6 +10,10 @@
 4. **P4 — FULLY LIVE GAME.** Deliver the actual playable Climboria game, not a demo: real gameplay/world systems, desktop and mobile controls, persistence and multiplayer/economy features only where genuinely implemented and verified. Do not substitute screenshots, static previews, mocked rewards, or fake multiplayer for working gameplay.
 5. **P5 — LIVE LAUNCHPAD (LAST).** Only after P1–P4, complete the real Launchpad lifecycle: project/token creation, metadata, authority and supply policy, fee routing, wallet signing, on-chain launch, bonding curve, liquidity migration/pool, LP ownership/lock, confirmation, explorer evidence, failure recovery and production monitoring.
 
+## P4 Game-only active owner direction — 2026-11-28 PHT
+
+The [modern Game economy and HUD decisions](docs/GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) supersede conflicting historical Game mechanics and economy entries below. Within the authorized Game workstream, prioritize the premium playable HUD (HUD-01–07), CP-only ordinary gameplay rewards, player-funded KOS, owner-exclusive prefunded Reward Vault treasure, and the 1B immutable CP maximum design. Marketplace settlement is CLIMB; the 2% completed-sale fee is split 1% Reward Vault / 1% internal Treasury Vault, with no separate revenue fee or automatic treasure allocation. This does not change other product priorities, tokenomics, financial gates or production status. See [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) and [Game backlog](docs/GAME_PLAYER_EXPERIENCE_BROWSER_BACKLOG.md) for exact evidence and blockers.
+
 Game chest interaction now checks walking terrain contact and the chest’s actual elevation in the candidate. The geode chamber browser check covered denial while swimming and above the chest, then a normal claim and respawn. See [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
 
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY

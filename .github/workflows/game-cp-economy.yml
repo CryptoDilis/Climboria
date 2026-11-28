@@ -1,0 +1,23 @@
+name: Game CP Economy Authority
+on:
+  pull_request:
+    paths:
+      - 'game/multiplayer/private-cp-economy*'
+      - '.github/workflows/game-cp-economy.yml'
+  push:
+    paths:
+      - 'game/multiplayer/private-cp-economy*'
+      - '.github/workflows/game-cp-economy.yml'
+permissions:
+  contents: read
+jobs:
+  cp-economy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify CP conservation, authority, replay and rollback
+        run: node --test game/multiplayer/private-cp-economy.test.mjs

@@ -1,6 +1,6 @@
 # Climboria — Game Mechanics Reference
 
-**Status:** Design draft; update as rules are approved or implemented.
+**Status:** Design draft; latest owner economy decisions supersede older wording. See [modern economy specification](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md). CP is the gameplay currency; no automatic CLIMB or Treasury-funded rewards.
 **Launch scope:** Jarrell’s Peak only. The ten previously proposed normal expeditions are deferred until after token launch and a budget review.
 **Important:** This file distinguishes design rules from implementation. A written rule does not prove the feature is live, persistent, secure, or production-ready.
 
@@ -34,7 +34,7 @@ Automated desktop/mobile browser smoke tests check that Jarrell’s Peak initial
 Still separate release gates:
 - Persistent inventory and dropped-item recovery.
 - Server-authoritative multiplayer, inventory, rewards, and anti-cheat.
-- Published loot odds and funded $CLIMB reward rules.
+- Published loot odds, authoritative CP conservation and nonfinancial loot rules; no automatic CLIMB rewards.
 - Physical-device audio, touch controls, camera, and performance checks.
 - Any future teleport-stone design and implementation, after hero/map quality work.
 
