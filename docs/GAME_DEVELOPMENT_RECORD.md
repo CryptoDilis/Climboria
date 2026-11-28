@@ -16,10 +16,10 @@
 
 
 
-## Private Vengeance authority — 2026-11-28 PHT
+## Modern Game gear catalog — 2026-11-28 PHT
 
-- Stores verified registered-player defeats and permanent per-target eligibility. Use leaves history intact. Trusted room snapshots gate live target, Sanctuary and party consent. Among the supplied collision candidates, the authority picks closest valid distinct landings. That plan and one stone consumption share the same private transaction. Failures roll everything back and expose no coordinates.
-- Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
+- The actual Game hub Marketplace destination opens the approved modern gear catalog and filters weapons, shields, clothing, accessories and materials. Removes the invented storefront prices, demo purchase actions and unowned pickaxe display. Shows only sourced initial stats for weapon and shield models. Trading, actual equipment ownership and CP earning remain visibly unavailable.
+- Centralizes the seven named rarity tiers and +15 enhancement progression terms. The catalog adds no unapproved prices or stats. Two focused tests and actual desktop/mobile Chromium passed with all category counts, shield stats, no purchase controls, no horizontal overflow and returned focus. Exact CI, physical acceptance and owned-gear combat/crafting binding remain open.
 
 ## Economy correction and CP authority — 2026-11-28 PHT
 
@@ -344,6 +344,11 @@ returns HTTP 404.
 
 - An active cast is tied to its fishing spot. Leaving the interaction range or entering swimming cancels it before a reward can resolve. Respawn and position restore clear the cast along with the old movement state.
 - Gameplay smoke checks that leaving at the interaction boundary awards no catch and that a respawn drops the old cast. In-range catches still follow backpack capacity rules. Local Chromium verified a real sea-dock cast canceled on departure, the respawn reset, and both in-range capacity paths.
+
+## Private Vengeance authority — 2026-11-28 PHT
+
+- Stores verified registered-player defeats and permanent per-target eligibility. Use leaves history intact. Trusted room snapshots gate live target, Sanctuary and party consent. Among the supplied collision candidates, the authority picks closest valid distinct landings. That plan and one stone consumption share the same private transaction. Failures roll everything back and expose no coordinates.
+- Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
 
 ## Phase 04 private drop expiry — 2026-11-28 PHT
 
@@ -3932,6 +3937,8 @@ See [owner-approved cross-workstream direction](CLIMBORIA_BASE_FIRST_ECOSYSTEM_D
 - Prior exact candidate `c52246b9e7a349969fc704218a6845d54735c068` passed all four CI workflows, including gameplay smoke. Reconciled on updated main `a995e50f2787e32e5f1b5a577967c65155b8bebc`; fresh head CI required before merge. No changes to crafting code or tests in reconciliation.
 
 ## Master Game order integration checkpoint — 2026-11-28 PHT
+
+- Profile [read-only run 46158065381](https://github.com/CryptoDilis/Climboria/actions/runs/46158065381) passed registered Game config, room health, Nearby Chat and Durable Object readiness, then failed exact published-file parity. Its [Pages run 46158065225](https://github.com/CryptoDilis/Climboria/actions/runs/46158065225) was cancelled by a newer deployment with identical Game gameplay HTML, hub HTML and presence script. The Game-only workflow follow-up also checks the exact deployment SHA after a successful main-branch github-pages deployment status. Source/PR/manual checks retain byte parity and existing safety tests. Twenty-two offline tests passed. The credential-free hosted probe matched all three assets at prior release `408533c` and rejected the newer profile HTML hash. [Pages run 46158321475](https://github.com/CryptoDilis/Climboria/actions/runs/46158321475) remains queued for the equivalent Game bytes. Exact published profile parity still needs the newer deployment and a fresh read-only check.
 
 - Merged the premium Game HUD and corrected Game economy baseline in [#1154](https://github.com/CryptoDilis/Climboria/pull/1154) as `bba672a009d4101a4bb0daf53222d5f09c77e41f`. All 16 exact-head checks passed, including desktop/mobile gameplay and chat. The Pages build and [deployed read-only room and client readiness](https://github.com/CryptoDilis/Climboria/actions/runs/46155060271) passed. This proves deployed baseline/readiness, with registered-player and physical-device acceptance separately open.
 - Merged private player-funded CP escrow in [#1162](https://github.com/CryptoDilis/Climboria/pull/1162) as `b90c4d0d6eceacba65d3d6f936eff9b8d8d62401`. Six exact-head checks passed, including [the gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46155228837). The eight focused CP tests cover SQLite close/reopen, reserve recycling, conservation with escrow, verified claims, cross-bounty replay, cancellation and rollback. No public CP or bounty binding.
