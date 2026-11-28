@@ -70,7 +70,7 @@ test('20-slot weighted backpack and one 30-slot vault serve all approved entry p
   const stowed = await storage.transfer(alice, deposit);
   assert.equal(stowed.backpack.grams, 6_000);
   assert.equal(stowed.backpack.movementPenalty, 0);
-  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, stacks: [stone] });
+  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, tier: 0, stacks: [stone] });
   assert.equal((await f.make().transfer(alice, deposit)).reason, 'storage-transfer-replay');
 
   const withdraw = f.permit(alice, 'remote_withdrawal', stone.id, 'vault', 1, 'expedition-menu');
@@ -172,6 +172,8 @@ function deathFixture() {
       position: location, atMs: 5000, cause: 'drowning', selectedStackIds: [stone.id],
     }),
     resolveRespawn: id => ({roomId, deathId: id, accountId: A, verified: spawnVerified}),
+    resolveUpgrade: (sessionId, orderId) => ({roomId, sessionId, accountId:A, orderId,
+      purpose:'vault-expansion', revision:2, eligible:true}),
     resolveDeathClaim: (session, intentId) => ({
       roomId, accountId: f.owners.get(session), serverId: session, deathId, intentId, revision: 0,
       position: location, health: 500, safeMovement: true, observedAtMs: now,
@@ -196,6 +198,11 @@ test('authoritative death protects prior vault holdings and allows one grounded 
   assert.equal((await vault.inspect(alice)).backpack.occupied, 0);
   assert.deepEqual((await vault.inspect(alice)).vault.stacks, [rope]);
   assert.equal((await vault.transfer(alice, f.permit(alice, 'request_while_dead', rope.id, 'vault', 2))).reason, 'storage-transfer-denied');
+  const deadUpgrade = await f.options.storage.transaction(tx => vault.applyUpgradeInTransaction(tx, {
+    sessionId:alice, accountId:A, orderId:'verified_upgrade_order', purpose:'vault-expansion', cost:1000,
+  }));
+  assert.equal(deadUpgrade.reason, 'storage-upgrade-denied');
+  assert.equal((await vault.inspect(alice)).vault.slots,30);
   f.path(false);
   assert.equal((await vault.claimDeathDrop(bob, f.deathId, 'blocked_claim_path', 0)).reason, 'death-loot-claim-denied');
   f.path(true);

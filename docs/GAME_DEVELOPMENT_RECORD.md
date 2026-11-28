@@ -207,6 +207,8 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Uses the recorded draft 30 kg capacity and graduated penalties as test defaults. The catalog provider supplies trusted per-item grams and stack limits. Vault contents contribute no weight. Withdrawing above the carrying limit is denied. If a catalog weight increases, an existing overweight owner can still deposit.
 - Four focused tests passed covering shared access, slot and weight limits, owner isolation, remote denial, revision races, rollback on revocation and reinspection. The implementation is private. Movement and combat enforcement, actual live ownership binding, authoritative death/vault races, CP-funded expansions and production remote channel timing still need integration.
 
+- The private CP purchase follow-up couples proven bag/vault upgrades and reserve recycling in one transaction. Recorded initial tier prices are configurable. Version 1 starts at tier zero and migrates with the first purchase. Thirteen focused tests passed, including original tiers, stale prices, replay, rejection without the effect adapter, and rollback across both ledgers. Public balance and storage actions remain gated.
+
 ## Phase 05 private equipment enhancement — 2026-11-28 PHT
 
 - A private account-scoped fixture provisions one synthetic pair of climbing gloves. Inspection resolves the verified owner. Enhancement advances exactly one rank from +0 to +10, deducts the authored test materials in the same transaction, and rejects a stale expected level.
@@ -378,6 +380,8 @@ returns HTTP 404.
 - Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
 
 - Private death and shared recovery follow-up binds a trusted registered player death, upstream selected carried stacks and grounded location into one transaction. It locks personal vault transfers during the recorded death and preserves previously stored items. Claims reuse the existing world-grab range rule plus authoritative path confirmation and atomic ownership transfer. Observed 90-second expiry is durable through rollback. Ten focused tests passed including shared single claim, blocked path, vault lock, verified respawn, and reversal on revoked death authority. Actual cause binding, upstream randomized selection and protected acceptance remain open.
+
+- Reconciled authoritative death with the CP-funded storage upgrade methods. The upgrade transaction denies a recorded dead account before changing its capacity or debiting CP. The owner-scoped regression exercises the death lock with an otherwise valid upgrade proof.
 
 ## Phase 04 private drop expiry — 2026-11-28 PHT
 
