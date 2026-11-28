@@ -22,6 +22,22 @@ function approvedCpProvisioning(body,env){
   typeof env.GAME_CP_PROVISIONING_ID==='string'&&/^[A-Za-z0-9_-]{32,100}$/.test(env.GAME_CP_PROVISIONING_ID)&&
   body?.type==='initialize-cp-ledger'&&body.approvalId===env.GAME_CP_PROVISIONING_ID;
 }
+const storageEnrollmentEnabled=env=>env?.GAME_STORAGE_ENROLLMENT_ENABLED==='true'&&
+ env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+function registeredOwner(accountId){
+ return (sessionId,roomId)=>sessionId===accountId?
+  {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
+}
+function registeredStorage(storage,accountId,resolveSeed){
+ return createPrivatePersonalStorage({roomId:STORAGE_AUTHORITY,storage,resolveOwner:registeredOwner(accountId),
+  resolveTransfer:()=>null,resolveSeed,
+  resolveItem(id){
+   const item=modernItem(id);
+   return item?.weightGrams&&['weapon','shield'].includes(item.kind)?
+    {id,weightGrams:item.weightGrams,stackLimit:1}:null;
+  }
+ });
+}
 const TRUSTED_ORIGINS=new Set(['https://climboria.fun','https://www.climboria.fun']);
 const MAX_AUTH_BYTES=4096,MAX_JSON_BYTES=1024,BODY_READ_DEADLINE_MS=5000,SESSION_TTL=30_000,MAX_PENDING=32,MAX_PENDING_PER_USER=2;
 // Bound abusive socket bursts; normal Game presence publishes movement at ~4 Hz.
@@ -154,7 +170,7 @@ export const gateway={
    message.retry();
   }
  },
- async fetch(req,env){
+ async fetch(req,env,ctx){
   const origin=req.headers.get('Origin');
   const url=new URL(req.url);
   if(url.pathname==='/health'&&req.method==='GET')
@@ -275,6 +291,17 @@ export const gateway={
     if(issued.res.status===429)return response(429,{error:'room-busy'},origin);
     return response(503,{error:'room-unavailable'},origin);
    }
+   if(storageEnrollmentEnabled(env)&&typeof ctx?.waitUntil==='function'){
+    ctx.waitUntil(withGatewayDeadline(async signal=>{
+     const account=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
+     const reply=await account.fetch(new Request('https://room.internal/_storage-enroll',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accountId:verifiedUser.id}),signal
+     }));
+     if(!reply.ok)throw Error('Registered storage enrollment unavailable');
+    },TICKET_ISSUE_DEADLINE_MS).catch(()=>{
+     // Admission stays usable. A later authenticated admission retries without changing existing inventory.
+    }));
+   }
    return response(200,{ticket,protocol:'climboria-v1',ttlSeconds:30,
     ...(validResumePosition(issued.body?.resumePosition)?{resumePosition:issued.body.resumePosition}:{})},origin);
   }
@@ -319,13 +346,23 @@ export class JarrellRoom {
    }
    return response(503,{error:'cp-provisioning-unavailable'});
   }
+  if(url.pathname==='/_storage-enroll'&&req.method==='POST'){
+   if(!storageEnrollmentEnabled(this.env))return response(404,{error:'not-found'});
+   const payload=await readBoundedJSON(req);
+   if(typeof payload?.accountId!=='string'||!uuid.test(payload.accountId))return response(400,{error:'invalid-account'});
+   const {accountId}=payload;
+   const inventory=registeredStorage(this.state.storage,accountId,intent=>intent===accountId?
+    {roomId:STORAGE_AUTHORITY,intent,verified:true,accountId,backpack:[]}:null);
+   const result=await inventory.initialize(accountId);
+   if(result.ok||result.reason==='storage-already-initialized')return response(200,{ok:true});
+   return response(503,{error:'storage-enrollment-unavailable'});
+  }
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
    if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
    if(!uuid.test(data?.accountId||''))return response(400,{error:'invalid-account'});
    const accountId=data.accountId;
-   const resolveOwner=(sessionId,roomId)=>sessionId===accountId?
-    {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
+   const resolveOwner=registeredOwner(accountId);
    try{
     const profile=await this.state.storage.transaction(async tx=>{
      const storage={transaction:read=>read(tx)};
@@ -340,14 +377,7 @@ export class JarrellRoom {
       }
      }
      if(this.env.GAME_STORAGE_PROFILE_ENABLED==='true'){
-      const inventory=createPrivatePersonalStorage({
-       roomId:STORAGE_AUTHORITY,storage,resolveOwner,resolveTransfer:()=>null,resolveSeed:()=>null,
-       resolveItem(id){
-        const item=modernItem(id);
-        return item?.weightGrams&&['weapon','shield'].includes(item.kind)?
-         {id,weightGrams:item.weightGrams,stackLimit:1}:null;
-       }
-      });
+      const inventory=registeredStorage(storage,accountId,()=>null);
       const result=await inventory.inspect(accountId);
       if(result.ok){
        const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;

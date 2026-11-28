@@ -787,3 +787,62 @@ test('the operator queue retries a temporary storage failure without acknowledgi
  }]},failing);
  assert.equal(retried,true);
 });
+
+test('verified registered admission enrolls empty storage and never replaces existing records',async()=>{
+ const rows=new Map();
+ const storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const roomId='preview-personal-storage-fixture',intent='approved_storage_seed';
+ const legacy=createPrivatePersonalStorage({roomId,storage,resolveOwner:()=>null,resolveTransfer:()=>null,
+  resolveItem:id=>({id,weightGrams:3000,stackLimit:1}),
+  resolveSeed:()=>({roomId,intent,verified:true,accountId:uid2,
+   backpack:[{id:'existing_shield_stack',item:'riot-shield',quantity:1}]})
+ });
+ assert.equal((await legacy.initialize(intent)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true',GAME_STORAGE_ENROLLMENT_ENABLED:'true'};
+ const room=new JarrellRoom({storage},flags);
+ let account=uid,anonymous=false,admission=201,enrollmentCalls=0;
+ const visits=[];
+ const bindings={...env(room),...flags,ROOMS:{idFromName:name=>name,get:name=>name==='jarrell-peak'
+  ?{fetch:async()=>new Response(admission===201?'{}':null,{status:admission})}
+  :{fetch:async request=>{
+   if(new URL(request.url).pathname==='/_storage-enroll'){
+    enrollmentCalls++;
+    assert.deepEqual(await request.clone().json(),{accountId:account});
+   }
+   return room.fetch(request);
+  }}
+ }};
+ const context={waitUntil:work=>visits.push(work)};
+ const headers={Authorization:'Bearer '+token};
+ const ticket=(options=bindings)=>gateway.fetch(mkRequest('/ticket',{method:'POST',headers,
+  body:JSON.stringify({name:'Registered Hiker',model:'Jarrell',accountId:uid2,backpack:[{item:'riot-shield'}]})}),options,context);
+ const profile=()=>gateway.fetch(mkRequest('/cp/profile',{headers}),bindings);
+ const oldFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:account,is_anonymous:anonymous});
+ try{
+  assert.equal((await profile()).status,503);
+  anonymous=true;
+  assert.equal((await ticket()).status,401);
+  anonymous=false;
+  admission=429;
+  assert.equal((await ticket()).status,429);
+  admission=201;
+  assert.equal((await ticket({...bindings,GAME_STORAGE_ENROLLMENT_ENABLED:'false'})).status,200);
+  assert.equal(enrollmentCalls,0);
+  assert.equal((await ticket()).status,200);
+  await Promise.all(visits.splice(0));
+  const registered=(await (await profile()).json()).storage;
+  assert.equal(registered.occupied,0);
+  assert.equal(registered.slots,20);
+  assert.equal(registered.vaultSlots,30);
+  assert.deepEqual(registered.backpackItems,[]);
+  account=uid2;
+  assert.equal((await ticket()).status,200);
+  await Promise.all(visits.splice(0));
+  assert.equal(enrollmentCalls,2);
+  const existing=(await (await profile()).json()).storage;
+  assert.equal(existing.occupied,1);
+  assert.equal(existing.grams,3000);
+  assert.equal((await gateway.fetch(mkRequest('/_storage-enroll',{method:'POST',headers,body:'{}'}),bindings)).status,404);
+ }finally{globalThis.fetch=oldFetch}
+});
