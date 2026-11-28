@@ -2,18 +2,13 @@
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
 import {V4LocalEpochGuard} from "./V4LocalEpochGuard.sol";
-import {V4DistributionLocal,IV4DistributionControl} from "./V4DistributionLocal.sol";
+import {V4DistributionLocal} from "./V4DistributionLocal.sol";
 import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
 import {V4FiveStageVerifierLocal} from "./V4FiveStageVerifierLocal.sol";
-import {V4BoundVestingLocal} from "./V4BoundVestingLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
-interface ISealedIdentity {
-    function token() external view returns(address);
-    function reserveId() external view returns(uint256);
-}
 interface IFiveAsset {
     function totalSupply() external view returns(uint256);
     function balanceOf(address) external view returns(uint256);
@@ -55,16 +50,12 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         stageVerifier=v;stageVerifierHash=address(v).codehash;
     }
     function _id(uint256 i) private pure returns(uint256){return i==0?1:i==1?2:i==2?5:i==3?6:8;}
-    function _amount(uint256 i) private pure returns(uint256){
-        uint256[11] memory a=[uint256(106666666560000),71111111040000,53333333280000,35555555520000,177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
-        return a[i];
-    }
     function _roles() private view {
         if(address(source).codehash!=sourceHash||reviewer.code.length!=0)revert InvalidConfig();
     }
     function _bound() private view {
         _roles();
-        if(address(token)==address(0)||address(token).codehash!=tokenHash||address(shared).codehash!=registryHash)revert InvalidConfig();
+        if(address(stageVerifier).codehash!=stageVerifierHash||address(token)==address(0)||address(token).codehash!=tokenHash||address(shared).codehash!=registryHash)revert InvalidConfig();
         for(uint256 i;i<11;++i){
             address a=reserveAddress[i];
             if(a!=token.reserves(i)||a.codehash!=reserveHash[i])revert InvalidConfig();
@@ -90,28 +81,17 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         genesisStage=stage;genesisManifest=expectedManifest;
         if(token.totalSupply()!=888888888000000||token.balanceOf(m)!=3111111108000)revert InvalidConfig();
         for(uint256 i;i<11;++i){
-            address a=token.reserves(i);
-            if(a.code.length==0||token.balanceOf(a)!=_amount(i))revert InvalidConfig();
-            for(uint256 j;j<i;++j)if(a==token.reserves(j))revert InvalidConfig();
-            reserveAddress[i]=a;reserveHash[i]=a.codehash;
-            if(i!=1&&i!=2&&i!=5&&i!=6&&i!=8){
-                if(ISealedIdentity(a).token()!=asset||ISealedIdentity(a).reserveId()!=i)revert InvalidConfig();
-            }
+            (address a,bytes32 h)=stageVerifier.verifyReserve(asset,address(this),i);
+            reserveAddress[i]=a;reserveHash[i]=h;
         }
-        teamBeneficiary=_vestingIdentity(7);
-        advisorBeneficiary=_vestingIdentity(9);
+        V4FiveStageVerifierLocal.Roles memory roles=V4FiveStageVerifierLocal.Roles(address(this),m,reviewer,wallet,source);
+        teamBeneficiary=stageVerifier.verifyVesting(reserveAddress[7],7,roles);
+        advisorBeneficiary=stageVerifier.verifyVesting(reserveAddress[9],9,roles);
         if(teamBeneficiary==advisorBeneficiary)revert InvalidConfig();
         address[] memory members=new address[](5);
         for(uint256 i;i<5;++i){
-            uint256 p=_id(i);address a=token.reserves(p);
-            if(p==5||p==6){
-                V4GovernancePaymentLocal v=V4GovernancePaymentLocal(a);
-                if(address(v.control())!=address(this)||address(v.token())!=asset||v.pool()!=p)revert InvalidConfig();
-            }else{
-                V4DistributionLocal v=V4DistributionLocal(a);
-                if(address(v.control())!=address(this)||address(v.token())!=asset||v.pool()!=p)revert InvalidConfig();
-            }
-            members[i]=a;vault[p]=a;vaultHash[p]=a.codehash;
+            uint256 p=_id(i);address a=reserveAddress[p];
+            members[i]=a;vault[p]=a;vaultHash[p]=reserveHash[p];
         }
         shared=new V4SharedEvidenceLocal(asset,members);registryHash=address(shared).codehash;
         V4GovernancePaymentLocal(vault[5]).bind(reviewer,source,1000);
@@ -119,12 +99,6 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         milestoneHash=address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash;
         daoHash=address(V4GovernancePaymentLocal(vault[6]).dao()).codehash;
         binding=false;_bound();
-    }
-    function _vestingIdentity(uint256 p) private view returns(address b){
-        V4BoundVestingLocal v=V4BoundVestingLocal(reserveAddress[p]);b=v.beneficiary();
-        if(address(v.control())!=address(this)||v.controlHash()!=address(this).codehash||v.allocation()!=_amount(p)||
-           v.start()==0||v.start()>block.timestamp||uint160(b)<=0xffff||b.code.length!=0||wallet.isOwner(b)||
-           b==marketing||b==reviewer||source.weight(b)!=0)revert InvalidConfig();
     }
     function vestingReleaseAllowed(address b) external view returns(bool){
         validateConfig();_bound();

@@ -271,4 +271,34 @@ contract V4FiveSafeLocalTest {
         if(t.releasable()!=0)t.release();if(a.releasable()!=0)a.release();
         require(token.balanceOf(TEAM)==t.allocation()&&token.balanceOf(ADVISOR)==a.allocation());
     }
+
+    function testModularReserveVerifierRejectsWrongControllerAndBalance() public {
+        V4FiveStageVerifierLocal v=guard.stageVerifier();
+        for(uint256 i;i<11;++i){
+            (address a,bytes32 h)=v.verifyReserve(address(token),address(guard),i);
+            require(a==guard.reserveAddress(i)&&h==guard.reserveHash(i)&&v.allocation(i)==token.reserveAmount(i));
+        }
+        vm.expectRevert();v.verifyReserve(address(token),address(this),1);
+        vm.expectRevert();v.verifyReserve(address(token),address(guard),11);
+        address a0=token.reserves(0);vm.prank(a0);require(token.transfer(address(this),1));
+        vm.expectRevert();v.verifyReserve(address(token),address(guard),0);
+        require(token.transfer(a0,1));v.verifyReserve(address(token),address(guard),0);
+    }
+    function testModularVestingVerifierRejectsRoleAndWrongPool() public {
+        V4FiveStageVerifierLocal v=guard.stageVerifier();
+        V4FiveStageVerifierLocal.Roles memory r=V4FiveStageVerifierLocal.Roles(address(guard),MARKETING,REVIEWER,wallet,source);
+        require(v.verifyVesting(token.reserves(7),7,r)==TEAM&&v.verifyVesting(token.reserves(9),9,r)==ADVISOR);
+        address a=token.reserves(7);
+        vm.expectRevert();v.verifyVesting(a,9,r);
+        r.marketing=TEAM;vm.expectRevert();v.verifyVesting(a,7,r);
+        r.marketing=MARKETING;r.controller=address(this);vm.expectRevert();v.verifyVesting(a,7,r);
+    }
+    function testPinnedVerifierMutationBlocksBothGovernanceAndVesting() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);scheduleCurrent(5,milestone.digest(x));
+        vm.warp(START+3 days);address v=address(guard.stageVerifier());bytes memory original=v.code;
+        vm.etch(v,hex"60006000f3");reject(md(x),3);vm.etch(v,original);quorum(md(x));
+        vm.warp(START+900 days);V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
+        vm.etch(v,hex"60006000f3");vm.expectRevert();t.release();
+        vm.etch(v,original);t.release();require(t.released()==t.allocation()/2);
+    }
 }
