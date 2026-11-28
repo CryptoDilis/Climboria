@@ -2,6 +2,9 @@
 
 ## Premium Game HUD and Reward Vault policy — 2026-11-28 PHT
 
+- HUD-01 notification follow-up distinguishes an active cloud-save failure from the last message displayed. Reading clears the unread indicator. An identical error after a successful or local-only state raises it again. In playable Chromium with the original Jarrell GLB and an isolated save API adapter, the real save script reported a failure, hidden successful sync, and the recurring failure. Both errors raised unread and reading cleared it. Production account acceptance remains open.
+- Reward Vault, the Game hub marketplace preview and the Game wallet page now describe CP as the gameplay reward currency and show that CP earning is currently unavailable. The copy preserves owner-only cryptocurrency treasure and the planned marketplace settlement policy. No public CP adapter is connected.
+
 - HUD-03 follow-up renders the already loaded selected hero into a 144 × 176 profile canvas, using the gameplay renderer and a temporary render target. The canvas is cached per loaded hero. Opening releases movement input and focuses Close. Close or Escape returns focus to the player card. Local Chromium used the original Adventurer GLB at 1160 × 760 and Jarrell GLB at 844 × 390 with touch. Both showed rendered pixels, no horizontal overflow or page/frame errors, and continued normal world rendering after reopening. Portrait phone play remains subject to the existing rotate screen. Exact CI and physical device checks pending.
 
 - HUD-03 follow-up also shows current and maximum vitals alongside the existing runtime ground speed, stamina recovery and local punch cooldown. Server Attack Speed remains unavailable. Profile keyboard input stays in the panel while focused. Local Chromium verified no punch or teleport when those keys were pressed, on desktop and landscape touch layouts. [Merged HUD readiness](https://github.com/CryptoDilis/Climboria/actions/runs/46155060271) passed separately.
