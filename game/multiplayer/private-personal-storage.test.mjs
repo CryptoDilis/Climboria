@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createPrivatePersonalStorage } from './private-personal-storage.mjs';
+
+const roomId = 'preview-personal-storage-fixture';
+const A = 'account_jarrell_alpha', B = 'account_jarrell_bravo';
+const alice = 'session_jarrell_alpha', bob = 'session_jarrell_bravo';
+const stone = { id: 'stack_heavy_iron_001', item: 'iron-ore', quantity: 2 };
+const rope = { id: 'stack_synthetic_rope', item: 'synthetic-rope', quantity: 1 };
+
+function fixture() {
+  let rows = new Map(), queue = Promise.resolve(), onWrite = null;
+  const owners = new Map([[alice, A], [bob, B]]);
+  const proofs = new Map(), seeds = new Map();
+  const catalog = new Map([
+    ['iron-ore', { id: 'iron-ore', weightGrams: 12_000, stackLimit: 3 }],
+    ['synthetic-rope', { id: 'synthetic-rope', weightGrams: 6_000, stackLimit: 1 }],
+  ]);
+  const storage = { transaction(callback) {
+    const run = queue.then(async () => {
+      const staged = structuredClone(rows);
+      const view = await callback({
+        get(key) { return structuredClone(staged.get(key)); },
+        put(key, value) {
+          staged.set(key, structuredClone(value));
+          onWrite?.(key);
+        },
+      });
+      rows = staged;
+      return view;
+    });
+    queue = run.catch(() => {});
+    return run;
+  } };
+  const options = {
+    roomId, storage,
+    resolveOwner: sessionId => ({ roomId, sessionId, accountId: owners.get(sessionId), registered: true, actorType: 'player' }),
+    resolveTransfer: (_, id) => proofs.get(id),
+    resolveSeed: id => seeds.get(id),
+    resolveItem: id => catalog.get(id),
+  };
+  const make = () => createPrivatePersonalStorage(options);
+
+  function seed(intent, accountId, backpack) {
+    seeds.set(intent, { intent, roomId, accountId, backpack, verified: true });
+  }
+  function permit(sessionId, id, stackId, from = 'backpack', revision = 0, entry = 'sanctuary', overrides = {}) {
+    proofs.set(id, { roomId, sessionId, accountId: owners.get(sessionId), transferId: id,
+      stackId, from, revision, entry, alive: true, outOfCombat: true, safeMovement: true,
+      insideSanctuary: entry === 'sanctuary', remoteChannelComplete: entry !== 'sanctuary', ...overrides });
+    return { id, stackId, from, revision, entry };
+  }
+  return { make, seed, permit, owners, options, catalog, afterWrite: callback => { onWrite = callback; } };
+}
+
+test('20-slot weighted backpack and one 30-slot vault serve all approved entry points', async () => {
+  const f = fixture(), storage = f.make();
+  f.seed('initialize_alpha', A, [stone, rope]);
+  assert.equal((await storage.initialize('initialize_alpha')).ok, true);
+  const full = (await storage.inspect(alice)).backpack;
+  assert.equal(full.slots, 20);
+  assert.equal(full.occupied, 2);
+  assert.equal(full.grams, 30_000);
+  assert.equal(full.movementPenalty, 70);
+  assert.equal(full.attackSpeedPenalty, 40);
+  assert.equal(full.staminaCostIncrease, 100);
+
+  const deposit = f.permit(alice, 'sanctuary_deposit', stone.id);
+  const stowed = await storage.transfer(alice, deposit);
+  assert.equal(stowed.backpack.grams, 6_000);
+  assert.equal(stowed.backpack.movementPenalty, 0);
+  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, stacks: [stone] });
+  assert.equal((await f.make().transfer(alice, deposit)).reason, 'storage-transfer-replay');
+
+  const withdraw = f.permit(alice, 'remote_withdrawal', stone.id, 'vault', 1, 'expedition-menu');
+  assert.equal((await storage.transfer(alice, withdraw)).backpack.grams, 30_000);
+  const back = f.permit(alice, 'profile_deposit_01', rope.id, 'backpack', 2, 'player-profile');
+  assert.equal((await f.make().transfer(alice, back)).vault.stacks[0].id, rope.id);
+});
+
+test('slot load can reach full independently and only one account can own a stack id', async () => {
+  const f = fixture(), storage = f.make();
+  f.catalog.set('button', { id: 'button', weightGrams: 1, stackLimit: 1 });
+  const backpack = Array.from({ length: 20 }, (_, i) => ({
+    id: 'stack_plastic_button_' + i, item: 'button', quantity: 1,
+  }));
+  f.seed('initialize_alpha', A, backpack);
+  f.seed('initialize_bravo', B, [backpack[0]]);
+  assert.equal((await storage.initialize('initialize_alpha')).backpack.full, true);
+  assert.equal((await storage.initialize('initialize_bravo')).reason, 'storage-stack-already-owned');
+  f.seed('initialize_bravo', B, []);
+  assert.equal((await storage.initialize('initialize_bravo')).ok, true);
+  assert.equal((await storage.inspect(bob)).backpack.stacks.length, 0);
+  const wrongOwner = f.permit(bob, 'other_owner_move_01', backpack[0].id);
+  assert.equal((await storage.transfer(bob, wrongOwner)).reason, 'storage-stack-unavailable');
+});
+
+test('remote hazards, stale requests, concurrent claims and authorization changes conserve stock', async () => {
+  const f = fixture(), storage = f.make();
+  f.seed('initialize_alpha', A, [stone, rope]);
+  await storage.initialize('initialize_alpha');
+  const unsafe = f.permit(alice, 'profile_transfer_01', stone.id, 'backpack', 0, 'player-profile', { safeMovement: false });
+  assert.equal((await storage.transfer(alice, unsafe)).reason, 'storage-transfer-denied');
+  const unchanneled = f.permit(alice, 'remote_unchanneled', stone.id, 'backpack', 0, 'expedition-menu', { remoteChannelComplete: false });
+  assert.equal((await storage.transfer(alice, unchanneled)).reason, 'storage-transfer-denied');
+  const first = f.permit(alice, 'same_revision_first', stone.id);
+  const second = f.permit(alice, 'same_revision_second', rope.id);
+  const attempts = await Promise.all([storage.transfer(alice, first), f.make().transfer(alice, second)]);
+  assert.equal(attempts.filter(result => result.ok).length, 1);
+  assert.equal(attempts.find(result => !result.ok).reason, 'storage-revision-changed');
+
+  const next = f.permit(alice, 'remote_interrupted', rope.id, 'backpack', 1, 'expedition-menu');
+  f.afterWrite(() => f.owners.delete(alice));
+  assert.equal((await storage.transfer(alice, next)).reason, 'personal-storage-unavailable');
+  f.owners.set(alice, A);
+  f.afterWrite(null);
+  const reopened = await f.make().inspect(alice);
+  assert.deepEqual(reopened.backpack.stacks, [rope]);
+  assert.deepEqual(reopened.vault.stacks, [stone]);
+  assert.equal(reopened.revision, 1);
+});
+
+test('catalog changes keep overweight stock recoverable and deny new overweight withdrawals', async () => {
+  const f = fixture(), storage = f.make();
+  f.seed('initialize_alpha', A, [stone, rope]);
+  await storage.initialize('initialize_alpha');
+  f.catalog.get('iron-ore').weightGrams = 14_000;
+  assert.equal((await storage.inspect(alice)).backpack.grams, 34_000);
+  assert.equal((await storage.transfer(alice, f.permit(alice, 'offload_excess___', stone.id))).ok, true);
+  const attempt = f.permit(alice, 'overweight_return', stone.id, 'vault', 1);
+  assert.equal((await storage.transfer(alice, attempt)).reason, 'storage-destination-full');
+  assert.equal((await storage.inspect(alice)).vault.occupied, 1);
+});
