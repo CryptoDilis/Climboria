@@ -2194,7 +2194,7 @@ function dropDeathLoot(random=Math.random){
  placeDeathLootBag(items,P.x,P.z,Date.now()+DEATH_LOOT_RECOVERY_SECONDS*1000);
  saveDeathLootBag();
  inventory.splice(index,1);
- saveInventory();renderInventory();
+ publishInventory();
  emit('death-loot-dropped',{x:P.x,z:P.z,itemCount:items.length,expiresAt:deathLootBag.expiresAt});
  return items.length;
 }
@@ -2217,8 +2217,8 @@ function recoverDeathLoot(){
   const existing=inventory.find(owned=>owned.name===item.name);
   if(existing)existing.qty+=item.qty;else inventory.push({name:item.name,qty:item.qty});
  }
- saveInventory();renderInventory();
  const count=bag.items.length;clearDeathLootBag();
+ publishInventory();
  toast('Recovered death loot · '+count+' item stacks');
  emit('death-loot-recovered',{itemCount:count});
  return true;
@@ -3092,6 +3092,9 @@ function deathLootLifecycleAudit(){
  const priorDeathLootRaw=localStorage.getItem(deathLootStorageKey());
  const hadPriorDeathLoot=!!deathLootBag;
  let droppedEvents=0,recoveredEvents=0;
+ const publishedInventories=[];
+ const onInventory=event=>publishedInventories.push(event.detail.items);
+ addEventListener('climboria:inventory',onInventory);
  const onDrop=()=>droppedEvents++,onRecover=()=>recoveredEvents++;
  addEventListener('climboria:death-loot-dropped',onDrop);
  addEventListener('climboria:death-loot-recovered',onRecover);
@@ -3176,6 +3179,9 @@ function deathLootLifecycleAudit(){
   const expired=deathLootBag===null&&inventory.length===2&&deathLootPrompt.style.display==='none'&&
    localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterExpiry=deathLootMapMarkerAudit();
+  const inventoryChangesPublished=publishedInventories.length===3&&publishedInventories[0].length===0&&
+   publishedInventories[1].some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2)&&
+   publishedInventories[2].length===2&&publishedInventories[2].every(item=>item.name!=='Smoke Selected Ore');
   const oldDeadline=Date.now()+150000;
   localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:1,expiresAt:oldDeadline}));
   const legacyDeadlinePreserved=loadDeathLootBag()&&deathLootBag.expiresAt===oldDeadline;
@@ -3185,13 +3191,13 @@ function deathLootLifecycleAudit(){
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
     dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
     survivesUnload&&isolated&&rehydrated&&fullBackpackPreserved&&recovered&&recoveredStored&&
-    clearedOnRecovery&&singleStackSelected&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
+    clearedOnRecovery&&singleStackSelected&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&inventoryChangesPublished&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
     !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,inventoryChangesPublished,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
    farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
  }finally{
@@ -3203,6 +3209,7 @@ function deathLootLifecycleAudit(){
   inventory.splice(0,inventory.length,...savedItems);saveInventory();renderInventory();
   Object.assign(P,savedPlayer);cameraYaw=savedCameraYaw;cameraPitch=savedCameraPitch;
   removeEventListener('climboria:death-loot-dropped',onDrop);
+  removeEventListener('climboria:inventory',onInventory);
   removeEventListener('climboria:death-loot-recovered',onRecover);
  }
 }
