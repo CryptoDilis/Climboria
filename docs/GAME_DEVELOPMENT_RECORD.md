@@ -256,6 +256,12 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 ---
 
+## Local death-loot recovery window — 2026-11-28 PHT
+
+- New local carried-loot drops now use the approved 90-second deadline. Existing v1 bags retain their original absolute deadlines so updating the browser does not destroy or renew already-issued drops. The bag keeps the existing per-account local key and emits the actual deadline. Respawn behavior remains at its existing Sanctuary point.
+- Playable Chromium with the original Jarrell GLB measured 90,000 ms from the test clock. It passed carried-stock removal, Sanctuary respawn, map marker, scoped rehydration, four-metre recovery, expiry, historic v1 deadline preservation and v2 rejection of an overlong deadline. Exact GitHub CI and authoritative shared ownership/cause integration remain open.
+- Recovery observes the Game's 20 distinct starting slots. A full backpack leaves the bag and stock intact. An already-carried legacy bag may restore its own slot count without increasing that allowance. The updated original-GLB browser run verified denial with all 20 slots occupied and a successful claim after freeing space.
+
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 
 - The recovery cue and pickup now use the same exact four-meter range. At 4.25 meters the direction cue remains visible and pickup is rejected. At exactly four meters the recovery prompt appears and pickup succeeds.
