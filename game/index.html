@@ -593,7 +593,7 @@ updateHeroCard();
 heroAuth?.auth?.onAuthStateChange?.(queueHeroLoginCheck);
 void checkHeroLogin();
 
-const shopProducts=[["⛏","Climber's Pick","250 Demo Coins"],["🪖","Ridgeguard Armor","500 Demo Coins"],["🎭","Wilderness Skin","750 Demo Coins"],["📿","Grip Charm","300 Demo Coins"],["🥾","Trail Boots","400 Demo Coins"],["🧤","Grip Gloves","350 Demo Coins"]];
+const shopProducts=[["⛏","Climber's Pick","250 preview units (not a CP price)"],["🪖","Ridgeguard Armor","500 preview units (not a CP price)"],["🎭","Wilderness Skin","750 preview units (not a CP price)"],["📿","Grip Charm","300 preview units (not a CP price)"],["🥾","Trail Boots","400 preview units (not a CP price)"],["🧤","Grip Gloves","350 preview units (not a CP price)"]];
 const shopGrid=document.getElementById("menuShopGrid");
 shopProducts.forEach(([icon,name,price])=>{const card=document.createElement("article");card.className="menu-shop-item";card.innerHTML='<div class="item-icon">'+icon+'</div><strong>'+name+'</strong><span>'+price+'</span><button type="button">PREVIEW</button>';card.querySelector("button").onclick=()=>{card.querySelector("button").textContent="DEMO ONLY"};shopGrid.appendChild(card)});
 const itemGrid=document.getElementById("menuItemGrid");
