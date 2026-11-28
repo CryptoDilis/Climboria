@@ -13,6 +13,9 @@
     document.documentElement.dataset.climboriaCloudSave = state;
     statusNode.textContent = message;
     statusNode.dataset.state = state;
+    // Routine success and loading states remain available to diagnostics but do not clutter the HUD.
+    statusNode.hidden = !['error', 'conflict', 'unsupported', 'size-limit', 'unavailable', 'guest'].includes(state);
+    statusNode.setAttribute('role', statusNode.hidden ? 'status' : 'alert');
   };
 
   // Explicit no-login guest exploration is device-local only; never attach
