@@ -33,7 +33,7 @@ contract V4FiveSafeLocalTest {
     V4VoteSourceLocal source;V4MilestoneLocal milestone;V4DaoAuthorizationLocal dao;
     function setUp() public {
         vm.chainId(31337);vm.warp(START);
-        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[j],keys[i])=(keys[j],keys[i]);
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[i],keys[j])=(keys[j],keys[i]);
         address[] memory voters=new address[](2);voters[0]=A;voters[1]=B;
         uint256[] memory weights=new uint256[](2);weights[0]=1;weights[1]=1;
         source=new V4VoteSourceLocal(voters,weights,2,1 days);
