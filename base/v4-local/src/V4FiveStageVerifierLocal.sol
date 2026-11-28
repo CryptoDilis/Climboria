@@ -2,6 +2,8 @@
 pragma solidity 0.8.19;
 import {V4FiveGenesisStageLocal,FiveVaultGenesisFixture} from "./V4FiveGenesisStageLocal.sol";
 import {Safe} from "safe-contracts/Safe.sol";
+import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import {V4CanonicalStakePrincipalLocal,V4CanonicalStakeRewardsLocal,IV4CanonicalStakeControl} from "./V4CanonicalStakingLocal.sol";
 import {V4DistributionLocal} from "./V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4BoundVestingLocal} from "./V4BoundVestingLocal.sol";
@@ -53,5 +55,14 @@ contract V4FiveStageVerifierLocal {
         if(address(v.control())!=r.controller||v.controlHash()!=r.controller.codehash||v.allocation()!=allocation(p)||
            v.reserveId()!=p||v.start()==0||v.start()>block.timestamp||uint160(b)<=0xffff||b.code.length!=0||
            r.wallet.isOwner(b)||b==r.marketing||b==r.reviewer||r.source.weight(b)!=0)revert InvalidStage();
+    }
+
+    // Creates exact compiled principal only; no retained authority or custody.
+    function createStakePrincipal(address reserve,address asset,address controller) external returns(V4CanonicalStakePrincipalLocal p){
+        V4CanonicalStakeRewardsLocal r=V4CanonicalStakeRewardsLocal(reserve);
+        if(block.chainid!=31337||msg.sender!=controller||address(r.control())!=controller||
+           r.controlHash()!=controller.codehash||address(r.token())!=asset||r.reserveId()!=0||
+           r.ALLOCATION()!=allocation(0)||address(r.principal())!=address(0))revert InvalidStage();
+        p=new V4CanonicalStakePrincipalLocal(IERC20(asset),r.start(),IV4CanonicalStakeControl(controller));
     }
 }

@@ -22,7 +22,7 @@ contract V4StakingPrincipalLocal {
     event Staked(uint256 indexed month,address indexed account,uint256 amount);
     event Withdrawn(uint256 indexed month,address indexed account,uint256 amount);
     constructor(IERC20 asset,uint256 tge){
-        if(block.chainid!=31337||address(asset).code.length==0||tge==0||tge!=block.timestamp)revert Denied();
+        if(block.chainid!=31337||address(asset).code.length==0||tge==0||tge>block.timestamp)revert Denied();
         token=asset;tokenHash=address(asset).codehash;start=tge;
     }
     function _check() private view {
@@ -34,7 +34,7 @@ contract V4StakingPrincipalLocal {
     function stake(uint256 m,uint256 amount) external {
         _check();
         if(m>=MONTHS||block.timestamp<start+m*PERIOD||block.timestamp>=start+m*PERIOD+ENROLLMENT||
-           amount==0||uint160(msg.sender)<=0xffff||msg.sender.code.length!=0||stakeOf[m][msg.sender]!=0)revert Denied();
+           amount==0||uint160(msg.sender)<=0xffff||msg.sender.code.length!=0||stakeOf[m][msg.sender]!=0||!_stakeAllowed(msg.sender))revert Denied();
         stakeOf[m][msg.sender]=amount;totalStaked[m]+=amount;totalLiability+=amount;
         uint256 a=token.balanceOf(address(this));uint256 b=token.balanceOf(msg.sender);
         token.safeTransferFrom(msg.sender,address(this),amount);
@@ -42,6 +42,7 @@ contract V4StakingPrincipalLocal {
            token.balanceOf(address(this))<totalLiability)revert Denied();
         emit Staked(m,msg.sender,amount);
     }
+    function _stakeAllowed(address) internal view virtual returns(bool){return true;}
     function withdraw(uint256 m) external {
         _check();
         uint256 amount=stakeOf[m][msg.sender];

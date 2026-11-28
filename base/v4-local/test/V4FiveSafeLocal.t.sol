@@ -5,6 +5,7 @@ import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
 import {V4FiveSafeLocal} from "../src/V4FiveSafeLocal.sol";
+import {V4CanonicalStakeRewardsLocal,V4CanonicalStakePrincipalLocal} from "../src/V4CanonicalStakingLocal.sol";
 import {V4BoundVestingLocal} from "../src/V4BoundVestingLocal.sol";
 import {V4FiveStageVerifierLocal} from "../src/V4FiveStageVerifierLocal.sol";
 import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
@@ -300,5 +301,58 @@ contract V4FiveSafeLocalTest {
         vm.warp(START+900 days);V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
         vm.etch(v,hex"60006000f3");vm.expectRevert();t.release();
         vm.etch(v,original);t.release();require(t.released()==t.allocation()/2);
+    }
+
+    function stakeFixture() private returns(V4CanonicalStakeRewardsLocal r,V4CanonicalStakePrincipalLocal p){
+        r=V4CanonicalStakeRewardsLocal(token.reserves(0));p=r.principal();
+        require(token.balanceOf(address(r))==r.ALLOCATION()&&p.start()==START&&address(p.token())==address(token));
+        vm.prank(MARKETING);require(token.transfer(PAYEE,100));
+        vm.prank(PAYEE);token.approve(address(p),100);
+        vm.prank(PAYEE);p.stake(0,100);
+        vm.warp(START+30 days);
+    }
+    function stakingAuth(uint256 budget) private view returns(bytes memory){
+        return abi.encodeCall(guard.authorizeStaking,(0,budget,100,guard.epoch(),block.timestamp,block.timestamp+1 hours));
+    }
+    function testCanonicalStakingTwoQuorumsAndSeparatePrincipal() public {
+        (V4CanonicalStakeRewardsLocal r,V4CanonicalStakePrincipalLocal p)=stakeFixture();
+        bytes32 id=r.digest(0,1000,100,1);
+        reject(sched(0,id),3);vm.prank(REVIEWER);r.approve(0,1000,100,1);
+        reject(sched(0,id),2);quorum(sched(0,id));reject(stakingAuth(1000),3);
+        vm.prank(PAYEE);p.withdraw(0);require(p.totalLiability()==0&&token.balanceOf(PAYEE)==100);
+        vm.warp(START+32 days);reject(stakingAuth(1000),2);quorum(stakingAuth(1000));
+        vm.prank(PAYEE);r.claim(0);
+        require(r.paid()==1000&&token.balanceOf(PAYEE)==1100&&token.balanceOf(address(r))==r.ALLOCATION()-1000);
+        require(token.totalSupply()==888888888000000&&guard.registry().memberCount()==5);
+    }
+    function testCanonicalStakingRotationRequiresFreshReviewerAndQuorum() public {
+        (V4CanonicalStakeRewardsLocal r,)=stakeFixture();
+        bytes32 id=r.digest(0,1000,100,1);vm.prank(REVIEWER);r.approve(0,1000,100,1);
+        scheduleCurrent(0,id);rotate();
+        reject(stakingAuth(1000),3);
+        bytes32 next=r.digest(0,1000,100,2);reject(abi.encodeCall(guard.schedule,(0,next,2,block.timestamp,block.timestamp+1 hours)),3);
+        vm.prank(REVIEWER);r.approve(0,1000,100,2);scheduleCurrent(0,next);
+        vm.warp(START+34 days);quorum(stakingAuth(1000));require(r.committed()==1000);
+    }
+    function testCanonicalStakingCancellationAndRoleExclusion() public {
+        V4CanonicalStakeRewardsLocal r=V4CanonicalStakeRewardsLocal(token.reserves(0));
+        V4CanonicalStakePrincipalLocal p=r.principal();
+        vm.prank(MARKETING);token.approve(address(p),100);
+        vm.prank(MARKETING);vm.expectRevert();p.stake(0,100);
+        (r,p)=stakeFixture();bytes32 id=r.digest(0,1000,100,1);
+        vm.prank(REVIEWER);r.approve(0,1000,100,1);scheduleCurrent(0,id);
+        quorum(abi.encodeCall(guard.cancel,(0,id,1,block.timestamp,block.timestamp+1 hours)));
+        vm.warp(START+32 days);reject(stakingAuth(1000),3);
+        vm.prank(PAYEE);p.withdraw(0);require(p.totalLiability()==0&&r.committed()==0);
+    }
+    function testCanonicalStakingSiblingFaultDoesNotBlockPrincipal() public {
+        (V4CanonicalStakeRewardsLocal r,V4CanonicalStakePrincipalLocal p)=stakeFixture();
+        bytes32 id=r.digest(0,1000,100,1);vm.prank(REVIEWER);r.approve(0,1000,100,1);
+        scheduleCurrent(0,id);vm.warp(START+32 days);
+        address sibling=token.reserves(7);bytes memory original=sibling.code;
+        vm.etch(sibling,hex"60006000f3");reject(stakingAuth(1000),3);
+        vm.prank(PAYEE);p.withdraw(0);require(p.totalLiability()==0);
+        vm.etch(sibling,original);quorum(stakingAuth(1000));vm.prank(PAYEE);r.claim(0);
+        require(r.paid()==1000);
     }
 }
