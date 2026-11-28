@@ -2251,6 +2251,9 @@ const invPanel=css(document.createElement('section'),'position:fixed;left:50%;to
 invPanel.id='climboriaInventoryPanel';
 invPanel.setAttribute('role','dialog');
 invPanel.setAttribute('aria-labelledby','player-profile-heading');
+invPanel.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'&&event.code!=='KeyI')event.stopPropagation();
+});
 const profileToggle=document.getElementById('player-profile-toggle');
 function closePlayerProfile(restoreFocus=false){
  invPanel.style.display='none';
@@ -2343,7 +2346,7 @@ function renderInventory(){
  overview.append(portrait,name);invPanel.append(overview);
  updateProfileHeroPreview();
  function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
- profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
+ profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
@@ -2357,7 +2360,14 @@ function renderInventory(){
  profileRows('Inventory capacity',[['Starting slots','20'],['Carrying weight','Unavailable'],['Maximum carrying capacity','Unavailable'],['Encumbrance','Unavailable'],['Bag upgrade','Unavailable — CP service not connected']]);
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],['Stored items / current capacity','Unavailable'],['Deposit / withdrawal / expansion','Unavailable — persistent authority not connected']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
- profileRows('Attributes',['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance','Cut Resistance','Pierce Resistance','Movement Speed','Carrying Capacity','Stamina Recovery','Luck','Hunger / Hydration / Fatigue / Temperature'].map(label=>[label,'Unavailable']));
+ profileRows('Attributes',[
+  ['Ground Movement Speed',GROUND_WALK_SPEED+' m/s walk · '+GROUND_SPRINT_SPEED+' m/s sprint'],
+  ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
+  ['Local Punch Cooldown',PUNCH_COOLDOWN_MS/1000+' s'],
+  ...['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance',
+   'Cut Resistance','Pierce Resistance','Carrying Capacity','Luck','Hunger / Hydration / Fatigue / Temperature']
+   .map(label=>[label,'Unavailable']),
+ ]);
 }
 function addInventoryItem(name,qty=1){
  const item=inventory.find(x=>x.name===name);
@@ -2955,6 +2965,7 @@ function moveWalk(mx,mz){
 P.hp=500;P.maxHp=500;P.stamina=200;P.maxStamina=200;P.sprintExhausted=false;P.damage=5;P.inv=0;
 /* Survival sprint uses the existing stamina bar. Regeneration is automatic when walking/resting. */
 // ~16.7 seconds sustained sprint and ~25 seconds full rest recovery.
+const GROUND_WALK_SPEED=9,GROUND_SPRINT_SPEED=22;
 const STAMINA_SPRINT_DRAIN=12,STAMINA_RECOVERY=8,STAMINA_RESTART=40;
 function sprintStaminaStep(current,exhausted,wantsSprint,dt){
  const clamped=Math.max(0,Math.min(200,Number(current)||0)),delta=Math.max(0,Math.min(.1,dt));
@@ -4962,7 +4973,7 @@ function update(dt){
   if(!wasExhausted&&P.sprintExhausted)toast('Out of stamina · rest to recover');
   const sprinting=staminaStep.sprinting;
   document.documentElement.dataset.climboriaSprint=sprinting?'running':P.sprintExhausted?'exhausted':'ready';
-  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?22:9;
+  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED;
   let gh=groundAt(P.x,P.z),activeWater=waterBodyAt(P.x,P.z),sw=activeWater&&gh<activeWater.surfaceY-.2?.5:1,l=Math.max(1,Math.hypot(fw,rt));
   if(Math.hypot(fw,rt)>.08){const moveX=(-sy*fw+cy*rt)/l,moveZ=(-cy*fw-sy*rt)/l,targetYaw=Math.atan2(-moveX,-moveZ),yawDelta=Math.atan2(Math.sin(targetYaw-P.yaw),Math.cos(targetYaw-P.yaw));P.yaw+=yawDelta*Math.min(1,dt*24);}
   {const mx=(-sy*fw+cy*rt)/l*sp*sw*dt,mz=(-cy*fw-sy*rt)/l*sp*sw*dt;moveWalk(mx,mz);}

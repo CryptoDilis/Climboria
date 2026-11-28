@@ -1055,6 +1055,27 @@ try {
     return colors.size;
   });
   if(portraitColors<100)errors.push('Player profile hero preview is blank or lacks a rendered model');
+  const profileStats=await profileDialog.evaluate(panel=>Object.fromEntries(
+    Array.from(panel.querySelectorAll('dt'),term=>[term.textContent,term.nextElementSibling.textContent])
+  ));
+  if(!/^\d+ \/ 500$/.test(profileStats['Health / Max Health'])||
+     profileStats['Ground Movement Speed']!=='9 m/s walk · 22 m/s sprint'||
+     profileStats['Stamina Recovery']!=='8 points/s while not sprinting'||
+     profileStats['Local Punch Cooldown']!=='0.9 s'||profileStats['Attack Speed']!=='Unavailable')
+    errors.push('Player profile runtime attributes are incorrect: '+JSON.stringify(profileStats));
+  const profileInput=await page.evaluate(()=>{
+    let attacks=0;
+    const recordAttack=()=>attacks++;
+    document.addEventListener('climboria:visual-punch',recordAttack);
+    const active=document.activeElement;
+    const {x,y,z}=window.__climboriaJarrellsPeak.player;
+    for(const code of ['KeyQ','Digit1'])active.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+    document.removeEventListener('climboria:visual-punch',recordAttack);
+    const after=window.__climboriaJarrellsPeak.player;
+    return {attacks,stationary:x===after.x&&y===after.y&&z===after.z};
+  });
+  if(profileInput.attacks||!profileInput.stationary)
+    errors.push('Player profile keyboard input triggered gameplay: '+JSON.stringify(profileInput));
   await page.keyboard.press('Escape');
   await profileDialog.waitFor({state:'hidden'});
   if(!await profileToggle.evaluate(button=>document.activeElement===button))
