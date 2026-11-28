@@ -351,8 +351,12 @@ export class JarrellRoom {
       const result=await inventory.inspect(accountId);
       if(result.ok){
        const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;
+       const backpackItems=result.backpack.stacks.map(({item:id,quantity})=>{
+        const {name,kind,weightGrams,damage,speed,blockPercent}=modernItem(id);
+        return {name,kind,quantity,weightGrams,damage,speed,blockPercent};
+       });
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
-        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots};
+        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems};
       }
      }
      return fields;

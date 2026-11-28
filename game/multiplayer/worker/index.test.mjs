@@ -737,7 +737,8 @@ test('authenticated profile reads registered backpack and vault totals independe
  try{
   assert.deepEqual(await (await route()).json(),{ok:true,storage:{
    occupied:1,slots:20,grams:3000,capacityGrams:30000,movementPenalty:0,attackSpeedPenalty:0,
-   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30
+   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,
+   backpackItems:[{name:'Riot Shield',kind:'shield',quantity:1,weightGrams:3000,blockPercent:35}]
   }});
   account=uid2;
   assert.equal((await route()).status,503,'an account without a storage record cannot see another owner’s counts');
