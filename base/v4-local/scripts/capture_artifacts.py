@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Local compiler artifact evidence, not deployed bytecode or production attestation."""
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CONTRACTS = {
+    "V4FiveGenesisStageLocal.sol": ["FiveVaultGenesisFixture", "V4FiveGenesisStageLocal"],
+    "V4FiveStageVerifierLocal.sol": ["V4FiveStageVerifierLocal"],
+    "V4FiveSafeLocal.sol": ["V4FiveSafeLocal"],
+    "V4GovernancePaymentLocal.sol": ["V4GovernancePaymentLocal"],
+    "V4DistributionLocal.sol": ["V4DistributionLocal"],
+    "V4GenesisLocalFixture.sol": ["V4ClosedReserveFixture"],
+    "V4SharedEvidenceLocal.sol": ["V4SharedEvidenceLocal"],
+    "V4MilestoneLocal.sol": ["V4MilestoneLocal"],
+    "V4DaoAuthorizationLocal.sol": ["V4DaoAuthorizationLocal", "V4VoteSourceLocal"],
+    "V4LocalEpochGuard.sol": ["V4LocalGuardBootstrap"],
+    "Safe.sol": ["Safe"],
+    "SafeProxy.sol": ["SafeProxy"],
+}
+PINS = {
+    "openzeppelin-contracts": "dc44c9f1a4c3b10af99492eed84f83ed244203f6",
+    "safe-contracts": "bf943f80fec5ac647159d26161446ac5d716a294",
+}
+
+
+def command(*args, cwd=ROOT):
+    return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def bytecode(part):
+    obj = part["object"]
+    if not isinstance(obj, str) or not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+", obj):
+        raise ValueError("empty or unlinked bytecode")
+    raw = bytes.fromhex(obj[2:])
+    return {"sha256": sha(raw), "bytes": len(raw),
+            "linkReferences": part.get("linkReferences", {}),
+            "immutableReferences": part.get("immutableReferences", {})}
+
+
+def capture():
+    deps = {}
+    for name, expected in PINS.items():
+        path = ROOT / "lib" / name
+        actual = command("git", "rev-parse", "HEAD", cwd=path)
+        if actual != expected or command("git", "status", "--porcelain", "--untracked-files=all", cwd=path):
+            raise ValueError("dependency checkout mismatch: " + name)
+        deps[name] = actual
+    contracts = {}
+    for source, names in CONTRACTS.items():
+        for name in names:
+            path = ROOT / "out" / source / (name + ".json")
+            artifact = json.loads(path.read_text())
+            meta = artifact["metadata"]
+            if isinstance(meta, str):
+                meta = json.loads(meta)
+            settings = meta["settings"]
+            if not meta["compiler"]["version"].startswith("0.8.19+"):
+                raise ValueError("wrong compiler: " + name)
+            if settings["evmVersion"] != "london" or settings["optimizer"] != {"enabled": True, "runs": 200}:
+                raise ValueError("wrong build settings: " + name)
+            creation = bytecode(artifact["bytecode"])
+            runtime = bytecode(artifact["deployedBytecode"])
+            if creation["bytes"] > 49152 or runtime["bytes"] > 24576:
+                raise ValueError("size exceeded: " + name)
+            contracts[source + ":" + name] = {
+                "creation": creation, "runtimeTemplate": runtime,
+                "metadataSha256": sha(canonical(meta)),
+                "abiSha256": sha(canonical(artifact["abi"])),
+                "compiler": meta["compiler"]["version"],
+                "sourceHashes": {k: v["keccak256"] for k, v in meta["sources"].items()},
+                "settings": settings,
+            }
+    return {
+        "schema": "climb-v4-local-artifacts-v1",
+        "releaseStatus": "TESTNET_NO_GO_MAINNET_NO_GO",
+        "commit": command("git", "rev-parse", "HEAD"),
+        "foundry": command("forge", "--version"),
+        "foundryConfigSha256": sha((ROOT / "foundry.toml").read_bytes()),
+        "dependencies": deps,
+        "contracts": contracts,
+    }
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: capture_artifacts.py OUTPUT.json")
+    result = capture()
+    pathlib.Path(sys.argv[1]).write_bytes(canonical(result) + b"\n")
+    print("Captured", len(result["contracts"]), "local compiler artifacts")
+
+
+if __name__ == "__main__":
+    main()
