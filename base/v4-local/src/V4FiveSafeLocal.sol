@@ -8,6 +8,10 @@ import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
+interface ISealedIdentity {
+    function token() external view returns(address);
+    function reserveId() external view returns(uint256);
+}
 interface IFiveAsset {
     function totalSupply() external view returns(uint256);
     function balanceOf(address) external view returns(uint256);
@@ -25,6 +29,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     address public marketing;
     mapping(uint256=>address) public vault;
     mapping(uint256=>bytes32) public vaultHash;
+    mapping(uint256=>address) public reserveAddress;
+    mapping(uint256=>bytes32) public reserveHash;
     mapping(address=>uint256) public expenseContext;
     bytes32 public milestoneHash;
     bytes32 public daoHash;
@@ -49,7 +55,10 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     function _bound() private view {
         _roles();
         if(address(token)==address(0)||address(token).codehash!=tokenHash||address(shared).codehash!=registryHash)revert InvalidConfig();
-        for(uint256 i;i<5;++i){uint256 p=_id(i);if(vault[p].codehash!=vaultHash[p])revert InvalidConfig();}
+        for(uint256 i;i<11;++i){
+            address a=reserveAddress[i];
+            if(a!=token.reserves(i)||a.codehash!=reserveHash[i])revert InvalidConfig();
+        }
         if(!binding){
             if(address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash!=milestoneHash||
                address(V4GovernancePaymentLocal(vault[6]).dao()).codehash!=daoHash)revert InvalidConfig();
@@ -72,6 +81,10 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
             address a=token.reserves(i);
             if(a.code.length==0||token.balanceOf(a)!=_amount(i))revert InvalidConfig();
             for(uint256 j;j<i;++j)if(a==token.reserves(j))revert InvalidConfig();
+            reserveAddress[i]=a;reserveHash[i]=a.codehash;
+            if(i!=1&&i!=2&&i!=5&&i!=6&&i!=8){
+                if(ISealedIdentity(a).token()!=asset||ISealedIdentity(a).reserveId()!=i)revert InvalidConfig();
+            }
         }
         address[] memory members=new address[](5);
         for(uint256 i;i<5;++i){
@@ -139,7 +152,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         V4DistributionLocal(vault[pool]).cancel(id);
     }
     function _rotationOwnerAllowed(address a) internal view override returns(bool){
-        _roles();return !binding&&a!=reviewer&&a!=marketing&&source.weight(a)==0;
+        _roles();if(address(token)!=address(0))_bound();
+        return !binding&&a!=reviewer&&a!=marketing&&source.weight(a)==0;
     }
     function _onNomination(address a) internal override {
         _mark(a);_mark(pending.oldOwner);

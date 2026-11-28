@@ -49,8 +49,9 @@ contract V4FiveSafeLocalTest {
         milestone=V4GovernancePaymentLocal(guard.vault(5)).milestone();
         dao=V4GovernancePaymentLocal(guard.vault(6)).dao();
     }
-    function sigs(bytes memory data,uint256 n) private returns(bytes memory out){
-        bytes32 h=wallet.getTransactionHash(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+    function sigs(bytes memory data,uint256 n) private returns(bytes memory out){return sigsTo(address(guard),data,n);}
+    function sigsTo(address to,bytes memory data,uint256 n) private returns(bytes memory out){
+        bytes32 h=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
         for(uint256 i;i<n;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],h);out=abi.encodePacked(out,r,s,v);}
     }
     function exec(bytes memory data,bytes memory signatures) private returns(bool){
@@ -121,5 +122,67 @@ contract V4FiveSafeLocalTest {
         vm.warp(START+3 days);address v=guard.vault(2);bytes memory original=v.code;
         vm.etch(v,hex"60006000f3");reject(md(x),3);vm.etch(v,original);quorum(md(x));
         require(token.balanceOf(PAYEE)==10);
+    }
+
+    function rotate() private {
+        address[] memory owners=wallet.getOwners();address replacement=address(0x100006);
+        quorum(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",guard.epoch(),owners[3],owners[4],replacement,block.timestamp,block.timestamp+1 hours));
+        bytes memory swap=abi.encodePacked(abi.encodeWithSignature("swapOwner(address,address,address)",owners[3],owners[4],replacement),uint256(1));
+        bytes memory signatures=sigsTo(address(wallet),swap,3);
+        vm.warp(block.timestamp+2 days);
+        require(wallet.execTransaction(address(wallet),0,swap,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures));
+        require(guard.epoch()==2&&wallet.isOwner(replacement));
+    }
+    function scheduleCurrent(uint256 pool,bytes32 id) private {
+        quorum(abi.encodeCall(guard.schedule,(pool,id,guard.epoch(),block.timestamp,block.timestamp+1 hours)));
+    }
+    function testRotationInvalidatesAllOldGovernanceSchedules() public {
+        V4MilestoneLocal.Request memory x=mreq(1);V4DaoAuthorizationLocal.Request memory y=dreq(2);
+        approve(x);vote(y);scheduleCurrent(5,milestone.digest(x));scheduleCurrent(6,dao.digest(y));
+        rotate();vm.warp(START+3 days);reject(md(x),3);reject(dd(y),3);
+        require(token.balanceOf(PAYEE)==0&&milestone.spent()==0&&dao.spent()==0);
+        x.epoch=2;y.epoch=2;approve(x);vote(y);
+        scheduleCurrent(5,milestone.digest(x));scheduleCurrent(6,dao.digest(y));
+        vm.warp(START+6 days);quorum(md(x));quorum(dd(y));require(token.balanceOf(PAYEE)==30);
+    }
+    function testExpiredAndConsumedNonceSignaturesCannotPay() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);scheduleCurrent(5,milestone.digest(x));
+        vm.warp(START+3 days);
+        bytes memory data=md(x);bytes memory old=sigs(data,3);
+        vm.warp(START+3 days+1 hours);vm.expectRevert();exec(data,old);
+        data=md(x);old=sigs(data,3);
+        quorum(abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),wallet.nonce())));
+        vm.expectRevert();exec(data,old);
+        require(milestone.spent()==0&&token.balanceOf(PAYEE)==0);
+        quorum(md(x));require(token.balanceOf(PAYEE)==10);
+    }
+    function testSealedReserveIdentityAndRuntimePins() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);scheduleCurrent(5,milestone.digest(x));
+        vm.warp(START+3 days);
+        for(uint256 i;i<11;++i){
+            address a=token.reserves(i);
+            require(guard.reserveAddress(i)==a&&guard.reserveHash(i)==a.codehash);
+            bytes memory original=a.code;vm.etch(a,hex"60006000f3");
+            reject(md(x),3);vm.etch(a,original);
+        }
+        quorum(md(x));require(token.balanceOf(PAYEE)==10);
+    }
+    function testNominationCancellationBlocksBothPayments() public {
+        V4MilestoneLocal.Request memory x=mreq(1);V4DaoAuthorizationLocal.Request memory y=dreq(2);
+        approve(x);vote(y);scheduleCurrent(5,milestone.digest(x));scheduleCurrent(6,dao.digest(y));
+        address[] memory owners=wallet.getOwners();
+        quorum(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],PAYEE,START,START+1 hours));
+        quorum(abi.encodeWithSignature("cancelRotation(uint256,uint256)",1,1));
+        vm.warp(START+3 days);reject(md(x),3);reject(dd(y),3);
+        require(guard.expenseContext(PAYEE)==1&&token.balanceOf(PAYEE)==0);
+    }
+    function testFuzz_SafeCompetingGovernanceSchedules(uint256 raw,bool daoFirst) public {
+        V4MilestoneLocal.Request memory x=mreq(1);V4DaoAuthorizationLocal.Request memory y=dreq(1);
+        x.amount=1+raw%1000;y.amount=x.amount;approve(x);vote(y);
+        scheduleCurrent(5,milestone.digest(x));scheduleCurrent(6,dao.digest(y));
+        vm.warp(START+3 days);
+        if(daoFirst){quorum(dd(y));reject(md(x),3);}
+        else{quorum(md(x));reject(dd(y),3);}
+        require(token.balanceOf(PAYEE)==x.amount&&milestone.spent()+dao.spent()==x.amount);
     }
 }
