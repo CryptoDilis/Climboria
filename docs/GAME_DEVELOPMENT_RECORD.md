@@ -15,6 +15,12 @@
 - Next exact-head native and browser CI; diagnose regressions (especially mobile geometry, existing UI tests, pointer/touch isolation and settings visibility). Reconcile overlapping #1143/#1145, then continue authoritative CP escrow, inventory/weight/vault and profile integration. Owner-exclusive Reward Vault financial adapter blocked on verified funding, owner role, asset/chain manifest, independent legal/security and release approval. Public website changes outside Game remain outside scope; no official token transparency or Treasury infrastructure changes. All security gates unchanged.
 
 
+
+## Modern Game gear catalog — 2026-11-28 PHT
+
+- The actual Game hub Marketplace destination opens the approved modern gear catalog and filters weapons, shields, clothing, accessories and materials. Removes the invented storefront prices, demo purchase actions and unowned pickaxe display. Shows only sourced initial stats for weapon and shield models. Trading, actual equipment ownership and CP earning remain visibly unavailable.
+- Centralizes the seven named rarity tiers and +15 enhancement progression terms. The catalog adds no unapproved prices or stats. Two focused tests and actual desktop/mobile Chromium passed with all category counts, shield stats, no purchase controls, no horizontal overflow and returned focus. Exact CI, physical acceptance and owned-gear combat/crafting binding remain open.
+
 ## Economy correction and CP authority — 2026-11-28 PHT
 
 - #1154 merged as bba672a009d4101a4bb0daf53222d5f09c77e41f after all 16 exact-head checks passed, including [desktop and mobile gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46153674313) and [private CP](https://github.com/CryptoDilis/Climboria/actions/runs/46153674289). Public Reward Vault still displays unavailable without a verified source.
