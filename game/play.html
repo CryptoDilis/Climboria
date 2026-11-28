@@ -2279,6 +2279,25 @@ const inventoryFields=[
 const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+value.vaultSlots+' slots']];
 const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
 const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
+function renderRegisteredBackpack(){
+ const list=document.getElementById('profile-registered-backpack-items');
+ if(!list)return;
+ const items=cpProfile?.storage?.backpackItems;
+ if(!items?.length){
+  list.textContent=items?'No items in the registered backpack.':'Unavailable';
+  return;
+ }
+ list.replaceChildren(...items.map(item=>{
+  const details=document.createElement('details');
+  const name=document.createElement('summary');
+  name.textContent=item.name+' ×'+item.quantity;
+  const stats=document.createElement('p');
+  stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
+   'Base attack damage '+item.damage+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
+  details.append(name,stats);
+  return details;
+ }));
+}
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
@@ -2290,6 +2309,7 @@ document.addEventListener('climboria:cp-profile',event=>{
   const row=document.getElementById('profile-storage-'+key);
   if(row)row.textContent=storageValue(format);
  }
+ renderRegisteredBackpack();
 });
 function closePlayerProfile(restoreFocus=false){
  inspectedProfileItem=null;
@@ -2437,6 +2457,11 @@ function renderInventory(){
   }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
  profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable — upgrade service not enabled']]);
+ const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
+ const registeredHeading=document.createElement('h3');registeredHeading.textContent='Registered backpack items';
+ const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
+ registeredItems.setAttribute('aria-live','polite');registeredBackpack.append(registeredHeading,registeredItems);
+ invPanel.append(registeredBackpack);renderRegisteredBackpack();
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  profileRows('Attributes',[
@@ -5237,6 +5262,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-account-profile-2"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-registered-gear-3"></script>
 </body>
 </html>
