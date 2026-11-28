@@ -697,7 +697,7 @@ try {
   const grottoTraversal=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveGrottoTraversalAudit?.()??null);
   if(!grottoTraversal||!grottoTraversal.startDry||!grottoTraversal.inside||!grottoTraversal.enteredSwim||!grottoTraversal.surfaceValid||!grottoTraversal.deepened||!grottoTraversal.surfaced||!grottoTraversal.exited||!grottoTraversal.swimReset||grottoTraversal.depth<=0||grottoTraversal.bedClearance<.4||Math.abs(grottoTraversal.groundY-grottoTraversal.floorY)>.02||!grottoTraversal.positionRestoredToAnnex||grottoTraversal.local.x<19||grottoTraversal.local.x>21||grottoTraversal.local.z<41||grottoTraversal.local.z>43) errors.push('Cave grotto live swim controller/traversal/floor-alignment audit failed: '+JSON.stringify(grottoTraversal));
   const geodeLifecycle=await page.evaluate(()=>window.__climboriaJarrellsPeak?.geodeChestLifecycleAudit?.()??null);
-  if(!geodeLifecycle||!geodeLifecycle.ok||!geodeLifecycle.fullBackpackPreserved||!geodeLifecycle.opened||!geodeLifecycle.rewarded||!geodeLifecycle.respawned||geodeLifecycle.timer<120||geodeLifecycle.timer>240) errors.push('Geode chest open/reward/120-240s respawn lifecycle failed: '+JSON.stringify(geodeLifecycle));
+  if(!geodeLifecycle||!geodeLifecycle.ok||!geodeLifecycle.wrongHeightDenied||!geodeLifecycle.takeoffDenied||!geodeLifecycle.swimmingDenied||!geodeLifecycle.fullBackpackPreserved||!geodeLifecycle.opened||!geodeLifecycle.rewarded||!geodeLifecycle.respawned||geodeLifecycle.timer<120||geodeLifecycle.timer>240) errors.push('Geode chest open/reward/120-240s respawn lifecycle failed: '+JSON.stringify(geodeLifecycle));
   const caveLighting=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveLightingAudit?.()??null);
   const caveTraps=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveTrapAudit?.()??null);
   if(!caveTraps||!Number.isFinite(caveTraps.caveBaseY)||caveTraps.spikeCount!==35||caveTraps.rows!==5||caveTraps.columns!==7||caveTraps.trapRoom?.minX!==-64||caveTraps.trapRoom?.maxX!==-46||caveTraps.trapRoom?.minZ!==-47||caveTraps.trapRoom?.maxZ!==-35||caveTraps.damage!==25||!caveTraps.activeProbe||!caveTraps.inactiveProbe||!caveTraps.outsideProbe) errors.push('Cave spike trap activation/damage audit failed: '+JSON.stringify(caveTraps));
@@ -714,12 +714,13 @@ try {
   if(!deathLoot?.ok||!deathLoot.inventoryCleared||!deathLoot.respawned||!deathLoot.locomotionReset||!deathLoot.castCleared||!deathLoot.persisted||
     !deathLoot.survivesUnload||!deathLoot.isolated||!deathLoot.rehydrated||!deathLoot.recovered||
     !deathLoot.recoveredStored||!deathLoot.clearedOnRecovery||!deathLoot.expired||
+    !deathLoot.legacyDeadlinePreserved||!deathLoot.overlongDeadlineRejected||!deathLoot.fullBackpackPreserved||
     !deathLoot.mapAfterDeath?.visible||!deathLoot.mapAfterDeath?.orange||
     !deathLoot.mapAfterReload?.visible||!deathLoot.mapAfterReload?.orange||
     !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||
     deathLoot.mapAfterRecovery?.visible||deathLoot.mapAfterExpiry?.visible||
     deathLoot.droppedEvents!==2||deathLoot.recoveredEvents!==1)
-    errors.push('Jarrell death carried-loot drop/E recover/3-minute expiry lifecycle failed: '+JSON.stringify(deathLoot));
+    errors.push('Jarrell death carried-loot drop/E recover/90-second expiry lifecycle failed: '+JSON.stringify(deathLoot));
   console.log('Jarrell death-loot recovery audit:',JSON.stringify(deathLoot));
   const lootDirection=await page.evaluate(()=>window.__climboriaJarrellsPeak?.lootRecoveryDirectionAudit?.()??null);
   if(!lootDirection||lootDirection.front?.arrow!=='↑'||lootDirection.right?.arrow!=='→'||
@@ -1042,6 +1043,57 @@ try {
   if(await page.locator('#game-info-panel').isVisible())errors.push('Reward Vault panel did not close');
   if(await page.locator('#player-rank').count())errors.push('Retired character title returned');
   if(!await page.locator('#player-card #status-card').count())errors.push('Vitals are not part of unified player card');
+  const profileToggle=page.locator('#player-profile-toggle');
+  await profileToggle.focus();
+  await page.keyboard.press('Enter');
+  const profileDialog=page.getByRole('dialog',{name:'PLAYER PROFILE'});
+  const profilePreview=profileDialog.getByRole('img',{name:'Smoke Explorer hero preview'});
+  await profilePreview.waitFor({timeout:15000});
+  const portraitColors=await profilePreview.evaluate(canvas=>{
+    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    const colors=new Set();
+    for(let i=0;i<data.length;i+=4)colors.add((data[i]<<16)|(data[i+1]<<8)|data[i+2]);
+    return colors.size;
+  });
+  if(portraitColors<100)errors.push('Player profile hero preview is blank or lacks a rendered model');
+  const profileStats=await profileDialog.evaluate(panel=>Object.fromEntries(
+    Array.from(panel.querySelectorAll('dt'),term=>[term.textContent,term.nextElementSibling.textContent])
+  ));
+  if(!/^\d+ \/ 500$/.test(profileStats['Health / Max Health'])||
+     profileStats['Ground Movement Speed']!=='9 m/s walk · 22 m/s sprint'||
+     profileStats['Stamina Recovery']!=='8 points/s while not sprinting'||
+     profileStats['Local Punch Cooldown']!=='0.9 s'||profileStats['Attack Speed']!=='Unavailable')
+    errors.push('Player profile runtime attributes are incorrect: '+JSON.stringify(profileStats));
+  const profileInput=await page.evaluate(()=>{
+    let attacks=0;
+    const recordAttack=()=>attacks++;
+    document.addEventListener('climboria:visual-punch',recordAttack);
+    const active=document.activeElement;
+    const {x,y,z}=window.__climboriaJarrellsPeak.player;
+    for(const code of ['KeyQ','Digit1'])active.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+    document.removeEventListener('climboria:visual-punch',recordAttack);
+    const after=window.__climboriaJarrellsPeak.player;
+    return {attacks,stationary:x===after.x&&y===after.y&&z===after.z};
+  });
+  if(profileInput.attacks||!profileInput.stationary)
+    errors.push('Player profile keyboard input triggered gameplay: '+JSON.stringify(profileInput));
+  await page.keyboard.press('Escape');
+  await profileDialog.waitFor({state:'hidden'});
+  if(!await profileToggle.evaluate(button=>document.activeElement===button))
+    errors.push('Player profile did not return keyboard focus to the character card');
+  await page.evaluate(()=>window.__climboriaJarrellsPeak.inventory.unshift({name:'Smoke owned item',qty:3}));
+  try{
+    await profileToggle.click();
+    const item=profileDialog.getByRole('button',{name:'Smoke owned item, quantity 3'});
+    await item.focus();
+    await page.keyboard.press('Enter');
+    if(!await item.evaluate(button=>button.getAttribute('aria-pressed')==='true')||
+       !await profileDialog.getByRole('region',{name:'Smoke owned item'}).getByText('Local backpack quantity: 3').isVisible())
+      errors.push('Player profile did not inspect an existing local backpack item');
+  }finally{
+    await page.evaluate(()=>window.__climboriaJarrellsPeak.inventory.shift());
+    await page.keyboard.press('Escape');
+  }
   const groundCheck=await page.evaluate(()=>{const w=window.__climboriaJarrellsPeak,p=w?.player;return {groundFn:typeof w?.groundAt==='function',ground:Number.isFinite(w?.groundAt(p?.x??0,p?.z??0)),feet:p?.y-1.75,terrain:w?.groundAt(p?.x??0,p?.z??0)}});
   if(!groundCheck.groundFn||!groundCheck.ground||!Number.isFinite(groundCheck.feet)) errors.push('Terrain/player ground sampling diagnostic unavailable: '+JSON.stringify(groundCheck));
   const menu=await browser.newPage({viewport:{width:1365,height:900}});
@@ -1057,6 +1109,19 @@ try {
   // same-document/fast navigation edge and time out after the target URL loaded.
   // A logged-out explorer enters the playable world as a no-save guest,
   // even if a legacy hero record happens to exist in localStorage.
+  await menu.locator('#menuMarketplace').click();
+  const gearDialog=menu.getByRole('dialog',{name:'Marketplace'});
+  const gearCategory=gearDialog.getByRole('combobox',{name:'Category'});
+  await gearCategory.waitFor();
+  if(await gearDialog.locator('.menu-shop-item').count()!==14)
+   errors.push('Marketplace catalog did not load the fourteen approved melee weapons');
+  await gearCategory.selectOption('shield');
+  if(await gearDialog.locator('.menu-shop-item').count()!==3||
+     !await gearDialog.getByText('75% base block · 10 kg').isVisible()||
+     await gearDialog.locator('.menu-shop-item button').count())
+   errors.push('Gear catalog should show sourced shield stats without purchase buttons');
+  await menu.keyboard.press('Escape');
+  await gearDialog.waitFor({state:'hidden'});
   await menu.evaluate(()=>localStorage.setItem('climboria-created-hero-v1',JSON.stringify({name:'Legacy',model:'Adventurer'})));
   await menu.waitForFunction(()=>document.querySelector('#heroGateNotice')?.textContent?.includes('GUEST MODE'),undefined,{timeout:15000});
   await menu.locator('.card[data-level="11"]').click();
@@ -1098,14 +1163,15 @@ try {
     // Exercise chest interaction at the chest, then restore the explorer's actual
     // position before capturing gameplay evidence. The prior test left the player
     // at the chest location, making the screenshot look like a cave/close-up scene.
-    const saved={x:p.x,y:p.y,z:p.z,vy:p.vy,yaw:p.yaw,mode:p.mode,moveTarget:p.moveTarget};
-    p.mode='walk';p.x=chest.x;p.z=chest.z;p.y=w.heightAt(chest.x,chest.z)+1.75;
+    const saved={...p};
+    const before=w.inventory.reduce((total,item)=>total+item.qty,0);
+    p.mode='walk';p.swim=false;p.jumpState='grounded';p.x=chest.x;p.z=chest.z;p.y=w.groundAt(chest.x,chest.z)+1.75;
     w.interact();
-    const result={inventory:w.inventory.map(i=>({...i})),stored:!!localStorage.getItem('climboria_jarrell_inventory_v1'),panel:!!document.querySelector('#climboriaInventoryPanel'),toggle:!!document.querySelector('#player-card')};
+    const result={claimed:chest.open&&w.inventory.reduce((total,item)=>total+item.qty,0)===before+1,inventory:w.inventory.map(i=>({...i})),stored:!!localStorage.getItem('climboria_jarrell_inventory_v1'),panel:!!document.querySelector('#climboriaInventoryPanel'),toggle:!!document.querySelector('#player-card')};
     Object.assign(p,saved);
     return result;
   });
-  if(lootResult.error||!lootResult.inventory.length||!lootResult.stored||!lootResult.panel||!lootResult.toggle) errors.push('Chest loot did not enter persistent field inventory: '+JSON.stringify(lootResult));
+  if(lootResult.error||!lootResult.claimed||!lootResult.inventory.length||!lootResult.stored||!lootResult.panel||!lootResult.toggle) errors.push('Chest loot did not enter persistent field inventory: '+JSON.stringify(lootResult));
   await page.locator('#player-card').dispatchEvent('click');
   const inventoryVisible=await page.locator('#climboriaInventoryPanel').evaluate(el=>getComputedStyle(el).display!=='none');
   if(!inventoryVisible) errors.push('Character nameplate did not open the field inventory');
@@ -1443,6 +1509,7 @@ try {
   await mobile.keyboard.press('w');
   await mobile.waitForFunction(() => window.__climboriaJarrellsPeak?.player?.mode === 'walk', undefined, { timeout: 10000 });
   await mobile.locator('#player-profile-toggle').tap();
+  await mobile.getByRole('img',{name:'Smoke Explorer hero preview'}).waitFor({timeout:15000});
   const mobileBackpack = await mobile.locator('.inventory-backpack-grid').evaluate(grid=>{
     const panel=grid.closest('#climboriaInventoryPanel');
     const close=panel.querySelector('button');

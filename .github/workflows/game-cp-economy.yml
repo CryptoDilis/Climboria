@@ -3,10 +3,12 @@ on:
   pull_request:
     paths:
       - 'game/multiplayer/private-cp-economy*'
+      - 'game/multiplayer/private-cp-reward-proofs*'
       - '.github/workflows/game-cp-economy.yml'
   push:
     paths:
       - 'game/multiplayer/private-cp-economy*'
+      - 'game/multiplayer/private-cp-reward-proofs*'
       - '.github/workflows/game-cp-economy.yml'
 permissions:
   contents: read
@@ -20,4 +22,4 @@ jobs:
         with:
           node-version: '22'
       - name: Verify CP conservation, authority, replay and rollback
-        run: node --test game/multiplayer/private-cp-economy.test.mjs
+        run: node --test game/multiplayer/private-cp-economy.test.mjs game/multiplayer/private-cp-reward-proofs.test.mjs
