@@ -14,6 +14,8 @@
 
 The [modern Game economy and HUD decisions](docs/GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) supersede conflicting historical Game mechanics and economy entries below. Within the authorized Game workstream, prioritize the premium playable HUD (HUD-01–07), CP-only ordinary gameplay rewards, player-funded KOS, owner-exclusive prefunded Reward Vault treasure, and the 1B immutable CP maximum design. Marketplace settlement is CLIMB; the 2% completed-sale fee is split 1% Reward Vault / 1% internal Treasury Vault, with no separate revenue fee or automatic treasure allocation. This does not change other product priorities, tokenomics, financial gates or production status. See [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) and [Game backlog](docs/GAME_PLAYER_EXPERIENCE_BROWSER_BACKLOG.md) for exact evidence and blockers.
 
+HUD-03 now renders the selected gameplay hero in the Player Profile candidate. Desktop keyboard and landscape touch checks used the original game GLBs. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) for evidence and remaining acceptance.
+
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 
 - Every delivered product must use real production integrations and real provider/backend/on-chain behavior appropriate to its function.

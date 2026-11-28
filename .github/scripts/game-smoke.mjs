@@ -1042,6 +1042,23 @@ try {
   if(await page.locator('#game-info-panel').isVisible())errors.push('Reward Vault panel did not close');
   if(await page.locator('#player-rank').count())errors.push('Retired character title returned');
   if(!await page.locator('#player-card #status-card').count())errors.push('Vitals are not part of unified player card');
+  const profileToggle=page.locator('#player-profile-toggle');
+  await profileToggle.focus();
+  await page.keyboard.press('Enter');
+  const profileDialog=page.getByRole('dialog',{name:'PLAYER PROFILE'});
+  const profilePreview=profileDialog.getByRole('img',{name:'Smoke Explorer hero preview'});
+  await profilePreview.waitFor({timeout:15000});
+  const portraitColors=await profilePreview.evaluate(canvas=>{
+    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    const colors=new Set();
+    for(let i=0;i<data.length;i+=4)colors.add((data[i]<<16)|(data[i+1]<<8)|data[i+2]);
+    return colors.size;
+  });
+  if(portraitColors<100)errors.push('Player profile hero preview is blank or lacks a rendered model');
+  await page.keyboard.press('Escape');
+  await profileDialog.waitFor({state:'hidden'});
+  if(!await profileToggle.evaluate(button=>document.activeElement===button))
+    errors.push('Player profile did not return keyboard focus to the character card');
   const groundCheck=await page.evaluate(()=>{const w=window.__climboriaJarrellsPeak,p=w?.player;return {groundFn:typeof w?.groundAt==='function',ground:Number.isFinite(w?.groundAt(p?.x??0,p?.z??0)),feet:p?.y-1.75,terrain:w?.groundAt(p?.x??0,p?.z??0)}});
   if(!groundCheck.groundFn||!groundCheck.ground||!Number.isFinite(groundCheck.feet)) errors.push('Terrain/player ground sampling diagnostic unavailable: '+JSON.stringify(groundCheck));
   const menu=await browser.newPage({viewport:{width:1365,height:900}});
@@ -1443,6 +1460,7 @@ try {
   await mobile.keyboard.press('w');
   await mobile.waitForFunction(() => window.__climboriaJarrellsPeak?.player?.mode === 'walk', undefined, { timeout: 10000 });
   await mobile.locator('#player-profile-toggle').tap();
+  await mobile.getByRole('img',{name:'Smoke Explorer hero preview'}).waitFor({timeout:15000});
   const mobileBackpack = await mobile.locator('.inventory-backpack-grid').evaluate(grid=>{
     const panel=grid.closest('#climboriaInventoryPanel');
     const close=panel.querySelector('button');
