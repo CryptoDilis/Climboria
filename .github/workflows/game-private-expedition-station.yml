@@ -13,6 +13,8 @@ on:
       - 'game/multiplayer/jarrell-dry-region-prototype*.mjs'
       - 'game/multiplayer/server-ground-movement*.mjs'
       - '.github/workflows/game-private-expedition-station.yml'
+      - '.github/scripts/game-expedition-station-browser-*.mjs'
+      - 'game/multiplayer/private-crafting-panel.mjs'
   push:
     branches: [main]
     paths:
@@ -27,6 +29,8 @@ on:
       - 'game/multiplayer/jarrell-dry-region-prototype*.mjs'
       - 'game/multiplayer/server-ground-movement*.mjs'
       - '.github/workflows/game-private-expedition-station.yml'
+      - '.github/scripts/game-expedition-station-browser-*.mjs'
+      - 'game/multiplayer/private-crafting-panel.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,3 +44,15 @@ jobs:
         with:
           node-version: '22'
       - run: node --test game/multiplayer/private-expedition-gateway.test.mjs game/multiplayer/private-expedition-cooking.test.mjs game/multiplayer/private-campsite-registry.test.mjs game/multiplayer/private-expedition-station.test.mjs game/multiplayer/jarrell-dry-region-prototype.test.mjs game/multiplayer/private-crafting-ledger.test.mjs
+
+  private-station-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save miniflare@4.20260730.0 playwright@1.65.1
+      - run: npx playwright install chromium
+      - run: node .github/scripts/game-expedition-station-browser-smoke.mjs
