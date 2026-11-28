@@ -13,6 +13,7 @@ CONTRACTS = {
     "V4FiveStageVerifierLocal.sol": ["V4FiveStageVerifierLocal"],
     "V4FiveSafeLocal.sol": ["V4FiveSafeLocal"],
     "V4BoundVestingLocal.sol": ["V4BoundVestingLocal"],
+    "V4StakingLocal.sol": ["V4StakingPrincipalLocal", "V4StakingRewardsLocal"],
     "V4GovernancePaymentLocal.sol": ["V4GovernancePaymentLocal"],
     "V4DistributionLocal.sol": ["V4DistributionLocal"],
     "V4GenesisLocalFixture.sol": ["V4ClosedReserveFixture"],
