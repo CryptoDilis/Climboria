@@ -697,7 +697,7 @@ try {
   const grottoTraversal=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveGrottoTraversalAudit?.()??null);
   if(!grottoTraversal||!grottoTraversal.startDry||!grottoTraversal.inside||!grottoTraversal.enteredSwim||!grottoTraversal.surfaceValid||!grottoTraversal.deepened||!grottoTraversal.surfaced||!grottoTraversal.exited||!grottoTraversal.swimReset||grottoTraversal.depth<=0||grottoTraversal.bedClearance<.4||Math.abs(grottoTraversal.groundY-grottoTraversal.floorY)>.02||!grottoTraversal.positionRestoredToAnnex||grottoTraversal.local.x<19||grottoTraversal.local.x>21||grottoTraversal.local.z<41||grottoTraversal.local.z>43) errors.push('Cave grotto live swim controller/traversal/floor-alignment audit failed: '+JSON.stringify(grottoTraversal));
   const geodeLifecycle=await page.evaluate(()=>window.__climboriaJarrellsPeak?.geodeChestLifecycleAudit?.()??null);
-  if(!geodeLifecycle||!geodeLifecycle.ok||!geodeLifecycle.wrongHeightDenied||!geodeLifecycle.swimmingDenied||!geodeLifecycle.fullBackpackPreserved||!geodeLifecycle.opened||!geodeLifecycle.rewarded||!geodeLifecycle.respawned||geodeLifecycle.timer<120||geodeLifecycle.timer>240) errors.push('Geode chest open/reward/120-240s respawn lifecycle failed: '+JSON.stringify(geodeLifecycle));
+  if(!geodeLifecycle||!geodeLifecycle.ok||!geodeLifecycle.wrongHeightDenied||!geodeLifecycle.takeoffDenied||!geodeLifecycle.swimmingDenied||!geodeLifecycle.fullBackpackPreserved||!geodeLifecycle.opened||!geodeLifecycle.rewarded||!geodeLifecycle.respawned||geodeLifecycle.timer<120||geodeLifecycle.timer>240) errors.push('Geode chest open/reward/120-240s respawn lifecycle failed: '+JSON.stringify(geodeLifecycle));
   const caveLighting=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveLightingAudit?.()??null);
   const caveTraps=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveTrapAudit?.()??null);
   if(!caveTraps||!Number.isFinite(caveTraps.caveBaseY)||caveTraps.spikeCount!==35||caveTraps.rows!==5||caveTraps.columns!==7||caveTraps.trapRoom?.minX!==-64||caveTraps.trapRoom?.maxX!==-46||caveTraps.trapRoom?.minZ!==-47||caveTraps.trapRoom?.maxZ!==-35||caveTraps.damage!==25||!caveTraps.activeProbe||!caveTraps.inactiveProbe||!caveTraps.outsideProbe) errors.push('Cave spike trap activation/damage audit failed: '+JSON.stringify(caveTraps));
@@ -1136,14 +1136,15 @@ try {
     // Exercise chest interaction at the chest, then restore the explorer's actual
     // position before capturing gameplay evidence. The prior test left the player
     // at the chest location, making the screenshot look like a cave/close-up scene.
-    const saved={x:p.x,y:p.y,z:p.z,vy:p.vy,yaw:p.yaw,mode:p.mode,moveTarget:p.moveTarget};
-    p.mode='walk';p.x=chest.x;p.z=chest.z;p.y=w.heightAt(chest.x,chest.z)+1.75;
+    const saved={...p};
+    const before=w.inventory.reduce((total,item)=>total+item.qty,0);
+    p.mode='walk';p.swim=false;p.jumpState='grounded';p.x=chest.x;p.z=chest.z;p.y=w.groundAt(chest.x,chest.z)+1.75;
     w.interact();
-    const result={inventory:w.inventory.map(i=>({...i})),stored:!!localStorage.getItem('climboria_jarrell_inventory_v1'),panel:!!document.querySelector('#climboriaInventoryPanel'),toggle:!!document.querySelector('#player-card')};
+    const result={claimed:chest.open&&w.inventory.reduce((total,item)=>total+item.qty,0)===before+1,inventory:w.inventory.map(i=>({...i})),stored:!!localStorage.getItem('climboria_jarrell_inventory_v1'),panel:!!document.querySelector('#climboriaInventoryPanel'),toggle:!!document.querySelector('#player-card')};
     Object.assign(p,saved);
     return result;
   });
-  if(lootResult.error||!lootResult.inventory.length||!lootResult.stored||!lootResult.panel||!lootResult.toggle) errors.push('Chest loot did not enter persistent field inventory: '+JSON.stringify(lootResult));
+  if(lootResult.error||!lootResult.claimed||!lootResult.inventory.length||!lootResult.stored||!lootResult.panel||!lootResult.toggle) errors.push('Chest loot did not enter persistent field inventory: '+JSON.stringify(lootResult));
   await page.locator('#player-card').dispatchEvent('click');
   const inventoryVisible=await page.locator('#climboriaInventoryPanel').evaluate(el=>getComputedStyle(el).display!=='none');
   if(!inventoryVisible) errors.push('Character nameplate did not open the field inventory');

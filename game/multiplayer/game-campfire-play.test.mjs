@@ -13,7 +13,7 @@ function campfireFixture() {
  const context = {
   expeditionShelter: { x: 10, y: 0, z: 0, tent: { visible: false }, packed: { visible: true }, remaining: 0 },
   expeditionFire: { flame: { visible: false }, light: { visible: false }, remaining: 2 },
-  P: { mode: 'walk', x: 0, z: 0, y: 1.75, swim: false },
+  P: { mode: 'walk', x: 0, z: 0, y: 1.75, swim: false, jumpState:'grounded' },
   POI: { camp: { x: 0, z: 0 } },
   document: { hidden: false },
   FACILITY_USE_RANGE: 5,
@@ -101,7 +101,11 @@ test('a claimable chest requires a dry grounded player within horizontal and ver
  assert.equal(f.canReachTreasureChest(chest),true);
  f.P.y=2.5;
  assert.equal(f.canReachTreasureChest(chest),false);
- f.P.y=1.75;f.P.swim=true;
+ f.P.y=1.8;f.P.jumpState='takeoff';
+ assert.equal(f.canReachTreasureChest(chest),false);
+ f.P.y=1.75;f.P.jumpState='land';
+ assert.equal(f.canReachTreasureChest(chest),true);
+ f.P.swim=true;
  assert.equal(f.canReachTreasureChest(chest),false);
  f.P.swim=false;chest.x=4;
  assert.equal(f.canReachTreasureChest(chest),false);
