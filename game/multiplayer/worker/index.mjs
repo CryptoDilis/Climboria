@@ -8,11 +8,15 @@
  * authorize gameplay state. PvP damage and grabbing remain disabled.
  */
 import {PresenceRoom} from '../presence-room.mjs';
+import {modernItem} from '../../modern-gear.mjs';
+import {createPrivatePersonalStorage} from '../private-personal-storage.mjs';
 import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 import {ServerCombatState} from '../server-combat-state.mjs';
 
 const ROOM='jarrell-peak';
 const CP_OBJECT='climboria-global-cp-v1',CP_AUTHORITY='preview-cp-economy-fixture';
+const STORAGE_AUTHORITY='preview-personal-storage-fixture';
+const profileEnabled=env=>env?.GAME_CP_PROFILE_ENABLED==='true'||env?.GAME_STORAGE_PROFILE_ENABLED==='true';
 const TRUSTED_ORIGINS=new Set(['https://climboria.fun','https://www.climboria.fun']);
 const MAX_AUTH_BYTES=4096,MAX_JSON_BYTES=1024,BODY_READ_DEADLINE_MS=5000,SESSION_TTL=30_000,MAX_PENDING=32,MAX_PENDING_PER_USER=2;
 // Bound abusive socket bursts; normal Game presence publishes movement at ~4 Hz.
@@ -174,7 +178,7 @@ export const gateway={
   }
   if(!validOrigin(req))return response(403,{error:'origin-not-allowed'},origin);
   if(url.pathname==='/cp/profile'){
-   if(env?.GAME_CP_PROFILE_ENABLED!=='true')return response(404,{error:'not-found'},origin);
+   if(!profileEnabled(env))return response(404,{error:'not-found'},origin);
    if(req.method==='OPTIONS')
     return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
      'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization',
@@ -269,20 +273,46 @@ export class JarrellRoom {
  async fetch(req){
   const url=new URL(req.url);
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
-   if(this.env?.GAME_CP_PROFILE_ENABLED!=='true')return response(404,{error:'not-found'});
+   if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
    if(!uuid.test(data?.accountId||''))return response(400,{error:'invalid-account'});
    const accountId=data.accountId;
-   const cp=createPrivateCpEconomy({
-    roomId:CP_AUTHORITY,storage:this.state.storage,
-    resolveOwner:(sessionId,roomId)=>sessionId===accountId?
-     {sessionId,roomId,accountId,registered:true,actorType:'player'}:null,
-    resolveEarn:()=>null,resolveSpend:()=>null,resolveInitialization:()=>false
-   });
-   const result=await cp.inspect(accountId);
-   if(!result.ok)return response(503,{error:'cp-unavailable'});
-   const {currency,max,balance,unmined,circulating}=result;
-   return response(200,{ok:true,currency,max,balance,unmined,circulating});
+   const resolveOwner=(sessionId,roomId)=>sessionId===accountId?
+    {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
+   try{
+    const profile=await this.state.storage.transaction(async tx=>{
+     const storage={transaction:read=>read(tx)};
+     const fields={};
+     if(this.env.GAME_CP_PROFILE_ENABLED==='true'){
+      const cp=createPrivateCpEconomy({roomId:CP_AUTHORITY,storage,resolveOwner,
+       resolveEarn:()=>null,resolveSpend:()=>null,resolveInitialization:()=>false});
+      const result=await cp.inspect(accountId);
+      if(result.ok){
+       const {currency,max,balance,unmined,circulating}=result;
+       Object.assign(fields,{currency,max,balance,unmined,circulating});
+      }
+     }
+     if(this.env.GAME_STORAGE_PROFILE_ENABLED==='true'){
+      const inventory=createPrivatePersonalStorage({
+       roomId:STORAGE_AUTHORITY,storage,resolveOwner,resolveTransfer:()=>null,resolveSeed:()=>null,
+       resolveItem(id){
+        const item=modernItem(id);
+        return item?.weightGrams&&['weapon','shield'].includes(item.kind)?
+         {id,weightGrams:item.weightGrams,stackLimit:1}:null;
+       }
+      });
+      const result=await inventory.inspect(accountId);
+      if(result.ok){
+       const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;
+       fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
+        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots};
+      }
+     }
+     return fields;
+    });
+    if(Object.keys(profile).length)return response(200,{ok:true,...profile});
+   }catch{}
+   return response(503,{error:'cp-unavailable'});
   }
   if(url.pathname==='/_ready'&&req.method==='GET'){
    // Server-internal, read-only storage probe: neither mints tickets nor

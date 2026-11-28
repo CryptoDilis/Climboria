@@ -26,7 +26,7 @@ HUD-03 renders the selected gameplay hero in the merged Player Profile. Desktop 
 
 The expanded Game profile candidate includes read-only inspection of owned local backpack stacks. It shows the selected stack and actual quantity.
 
-The authenticated CP Profile read candidate displays actual balance, Unmined CP Reserve and Circulating CP Supply when the protected Game ledger is enabled and initialized. See the [Game development record](docs/GAME_DEVELOPMENT_RECORD.md#authenticated-cp-player-profile-integration--2026-11-29-pht).
+The authenticated CP Profile read candidate displays actual balance, Unmined CP Reserve and Circulating CP Supply when the protected Game ledger is enabled and initialized. Its stacked storage candidate reads the registered backpack weight and Personal Storage Vault occupancy. See the [Game development record](docs/GAME_DEVELOPMENT_RECORD.md#authenticated-cp-player-profile-integration--2026-11-29-pht).
 
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 

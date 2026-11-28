@@ -2267,13 +2267,28 @@ const profileToggle=document.getElementById('player-profile-toggle');
 let inspectedProfileItem=null;
 let cpProfile=null;
 const cpFields=[['CP balance','balance'],['Unmined CP Reserve','unmined'],['Circulating CP Supply','circulating']];
-const formatCp=key=>cpProfile?cpProfile[key].toLocaleString('en-US')+' CP':'Unavailable';
+const formatCp=key=>cpProfile?.[key]!=null?cpProfile[key].toLocaleString('en-US')+' CP':'Unavailable';
+const formatWeight=grams=>(grams/1000).toLocaleString('en-US',{maximumFractionDigits:3})+' kg';
+const inventoryFields=[
+ ['Registered backpack','backpack',value=>value.occupied+' / '+value.slots+' slots'],
+ ['Carrying weight','weight',value=>formatWeight(value.grams)],
+ ['Maximum carrying capacity','capacity',value=>formatWeight(value.capacityGrams)],
+ ['Encumbrance','load',value=>value.movementPenalty===0?'None':
+  'Movement −'+value.movementPenalty+'% · Attack speed −'+value.attackSpeedPenalty+'% · Stamina cost +'+value.staminaCostIncrease+'%']
+];
+const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+value.vaultSlots+' slots']];
+const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
+const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
  for(const [,key] of cpFields){
   const row=document.getElementById('profile-cp-'+key);
   if(row)row.textContent=formatCp(key);
+ }
+ for(const [,key,format] of [...inventoryFields,...vaultFields]){
+  const row=document.getElementById('profile-storage-'+key);
+  if(row)row.textContent=storageValue(format);
  }
 });
 function closePlayerProfile(restoreFocus=false){
@@ -2421,8 +2436,8 @@ function renderInventory(){
    matching?.focus({preventScroll:true});
   }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
- profileRows('Inventory capacity',[['Starting slots','20'],['Carrying weight','Unavailable'],['Maximum carrying capacity','Unavailable'],['Encumbrance','Unavailable'],['Bag upgrade','Unavailable — CP service not connected']]);
- profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],['Stored items / current capacity','Unavailable'],['Deposit / withdrawal / expansion','Unavailable — persistent authority not connected']]);
+ profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable — upgrade service not enabled']]);
+ profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  profileRows('Attributes',[
   ['Ground Movement Speed',GROUND_WALK_SPEED+' m/s walk · '+GROUND_SPRINT_SPEED+' m/s sprint'],
@@ -5222,6 +5237,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-cp-profile-1"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-account-profile-2"></script>
 </body>
 </html>

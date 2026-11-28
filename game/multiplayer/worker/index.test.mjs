@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import gateway,{JarrellRoom} from './index.mjs';
+import {createPrivatePersonalStorage} from '../private-personal-storage.mjs';
 import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 
 const ORIGIN='https://climboria.fun',uid='f3ead054-abb4-47ba-b311-5aa7fe483f10';
@@ -713,5 +714,32 @@ test('Game CP profile reads the persistent ledger for the verified account only'
   assert.equal((await gateway.fetch(request('/_cp-profile'),bindings)).status,404);
   authenticated.is_anonymous=true;
   assert.equal((await gateway.fetch(request(),bindings)).status,401);
+ }finally{globalThis.fetch=oldFetch}
+});
+
+
+test('authenticated profile reads registered backpack and vault totals independently of CP',async()=>{
+ const rows=new Map(),storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const roomId='preview-personal-storage-fixture',intent='approved_storage_seed';
+ const shield={id:'approved_shield_stack',item:'riot-shield',quantity:1};
+ const vault=createPrivatePersonalStorage({roomId,storage,
+  resolveOwner:()=>null,resolveTransfer:()=>null,
+  resolveSeed:()=>({roomId,intent,verified:true,accountId:uid,backpack:[shield]}),
+  resolveItem:id=>({id,weightGrams:3000,stackLimit:1})
+ });
+ assert.equal((await vault.initialize(intent)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true'};
+ const room=new JarrellRoom({storage},flags),bindings={...env(room),...flags};
+ let account=uid;
+ const oldFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:account,is_anonymous:false});
+ const route=()=>gateway.fetch(mkRequest('/cp/profile',{headers:{Authorization:'Bearer '+token}}),bindings);
+ try{
+  assert.deepEqual(await (await route()).json(),{ok:true,storage:{
+   occupied:1,slots:20,grams:3000,capacityGrams:30000,movementPenalty:0,attackSpeedPenalty:0,
+   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30
+  }});
+  account=uid2;
+  assert.equal((await route()).status,503,'an account without a storage record cannot see another owner’s counts');
  }finally{globalThis.fetch=oldFetch}
 });

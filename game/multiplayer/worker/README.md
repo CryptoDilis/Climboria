@@ -111,3 +111,5 @@ or production-ready PvP.**
 `GET /cp/profile` requires the existing registered-account bearer token, an approved Game origin, the `ROOMS` binding and `GAME_CP_PROFILE_ENABLED=true`. It reads the initialized CP ledger in the dedicated `climboria-global-cp-v1` object. Keep the flag unset until the operator has provisioned that ledger and verified two-account isolation. An unavailable ledger returns 503.
 
 The endpoint is read-only. The activity proof producers, ledger provisioning procedure and protected registered-account deployment are separate work.
+
+Set `GAME_STORAGE_PROFILE_ENABLED=true` only after the same named object has verified storage records. The same authenticated request then returns a separate storage summary. Currently supported gear uses the modern weapon/shield weight catalog and one unit per gear stack. Unknown weights leave the summary unavailable. Protected transfer and equipment actions are not enabled by the read flag.

@@ -71,3 +71,5 @@ Production CP earning, bounty settlement and Reward Vault figures remain unavail
 ### CP Profile implementation checkpoint — 2026-11-29 PHT
 
 The playable Profile has an authenticated read path for persisted CP balance and reserve/circulation totals. The Game Worker leaves it disabled until an operator provisions the ledger and sets the CP Profile flag. No balancing or issuance rules changed. Registered-player verification and authoritative activity integration remain open.
+
+The storage summary uses the approved gear weights and existing encumbrance calculation. Its separate Worker flag keeps registered backpack and vault counts unavailable until the operator provisions a verified owner record. Storage writes and unknown material weights remain separate release work.

@@ -780,10 +780,22 @@
     });
     if(!reply.ok)return;
     const cp=await reply.json();
-    if(request.signal.aborted||cpProfileRead!==request||cp?.ok!==true||cp.currency!=='CP'||cp.max!==1_000_000_000||
-       ![cp.balance,cp.unmined,cp.circulating].every(value=>Number.isSafeInteger(value)&&value>=0)||
-       cp.unmined+cp.circulating!==cp.max||cp.balance>cp.circulating)return;
-    publishCpProfile({balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating});
+    if(request.signal.aborted||cpProfileRead!==request||cp?.ok!==true)return;
+    const validTotal=value=>Number.isSafeInteger(value)&&value>=0;
+    const cpAvailable=cp.currency==='CP'&&cp.max===1_000_000_000&&
+     [cp.balance,cp.unmined,cp.circulating].every(validTotal)&&
+     cp.unmined+cp.circulating===cp.max&&cp.balance<=cp.circulating;
+    const inventory=cp.storage;
+    const storageAvailable=inventory&&['occupied','slots','grams','capacityGrams','movementPenalty',
+     'attackSpeedPenalty','staminaCostIncrease','vaultOccupied','vaultSlots'].every(key=>validTotal(inventory[key]))&&
+     inventory.slots>=20&&inventory.occupied<=inventory.slots&&
+     inventory.vaultSlots>=30&&inventory.vaultOccupied<=inventory.vaultSlots&&
+     inventory.capacityGrams>0&&inventory.movementPenalty<=100&&inventory.attackSpeedPenalty<=100&&
+     inventory.staminaCostIncrease<=100;
+    if(cpAvailable||storageAvailable)publishCpProfile({
+     ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),
+     storage:storageAvailable?inventory:null
+    });
    }catch{}
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
   })();
