@@ -18,6 +18,8 @@ The [modern Game economy and HUD decisions](docs/GAME_MODERN_ECONOMY_DECISIONS_2
 
 The private CP candidate conserves the 1B ceiling across unmined reserve, player balances, and prefunded CP bounty escrow. It has no public bounty or settlement binding. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
 
+HUD-03 now renders the selected gameplay hero in the Player Profile candidate. Desktop keyboard and landscape touch checks used the original game GLBs. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) for evidence and remaining acceptance.
+
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 
 - Every delivered product must use real production integrations and real provider/backend/on-chain behavior appropriate to its function.

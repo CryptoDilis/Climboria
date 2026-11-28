@@ -7,6 +7,7 @@ The [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) and 
 
 ## Immediate priority: HUD-01–07 (2026-11-28 PHT)
 - [ ] Verify actual unified player HUD and expandable profile, compact utility card, actual room-only online state, chat safe-area placement and hide/show persistence, notification state, Reward Vault read-only unavailable states and cloud-save success badge removal on desktop/mobile. Implementation candidate in #1154; exact-head CI pending.
+- [ ] Verify the HUD-03 selected-hero preview in exact CI and on physical phones. Local Chromium passed keyboard opening, Escape focus return, landscape touch, cached reopening and overflow checks using original Adventurer and Jarrell models.
 - [ ] Bind authoritative CP, inventory/weight, equipment, Personal Storage Vault, history, and Reward Vault adapters; unavailable until verified. No invented values or financial activation.
 - [ ] Owner-exclusive, separately prefunded cryptocurrency treasure; no official reserves or automatic Treasury-funded rewards. Marketplace 2% split 1% Reward Vault and 1% internal Treasury Vault; no separate revenue fee. Preserve official token infrastructure and all gates.
 
