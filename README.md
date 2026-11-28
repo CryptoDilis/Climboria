@@ -12,11 +12,15 @@
 
 ## P4 Game-only active owner direction — 2026-11-28 PHT
 
+The [Master Game integration checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht) tracks the merged premium HUD baseline, private CP escrow, exact verification and the active Game PR queue.
+
 The [modern Game economy and HUD decisions](docs/GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) supersede conflicting historical Game mechanics and economy entries below. Within the authorized Game workstream, prioritize the premium playable HUD (HUD-01–07), CP-only ordinary gameplay rewards, player-funded KOS, owner-exclusive prefunded Reward Vault treasure, and the 1B immutable CP maximum design. Marketplace settlement is CLIMB; the 2% completed-sale fee is split 1% Reward Vault / 1% internal Treasury Vault, with no separate revenue fee or automatic treasure allocation. This does not change other product priorities, tokenomics, financial gates or production status. See [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) and [Game backlog](docs/GAME_PLAYER_EXPERIENCE_BROWSER_BACKLOG.md) for exact evidence and blockers.
+
+The Game Utility notification candidate reopens unread state for a new save failure after recovery. The browser check covered both repeated failures and hidden routine sync. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
 
 The private CP candidate conserves the 1B ceiling across unmined reserve, player balances, and prefunded CP bounty escrow. It has no public bounty or settlement binding. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
 
-The Game Utility notification candidate reopens unread state for a new save failure after recovery. The browser check covered both repeated failures and hidden routine sync. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md).
+HUD-03 now renders the selected gameplay hero in the Player Profile candidate. Desktop keyboard and landscape touch checks used the original game GLBs. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) for evidence and remaining acceptance.
 
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 
