@@ -311,7 +311,7 @@
  function showStatus(value,message){
   doc.dataset.climboriaMultiplayer=value;
   if(!badge){badge=document.createElement('div');badge.id='climboria-room-status';badge.style.cssText=
-   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#ffe3a3;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';(document.getElementById?.('game-online-host')||document.body).appendChild(badge)}
+   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#ffe3a3;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';(document.getElementById?.('game-online-host')||document.body).appendChild(badge);const placeholder=document.getElementById?.('game-online-unavailable');if(placeholder)placeholder.hidden=true}
   badge.setAttribute('data-state',value);
   badge.textContent=value==='connected'?'ONLINE: '+(known.size+1):message;
   if(value==='same-account-in-use'){
