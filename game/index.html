@@ -176,13 +176,13 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 <span class="status future-status">VIEW ARENA STATUS</span>
 </button>
 <button class="card service-card market-card" id="menuMarketplace" data-service="marketplace" type="button">
-<span class="service-icon" aria-hidden="true">⚒</span><span class="expedition">DEMO PREVIEW</span><h2>MARKETPLACE</h2>
-<p class="desc">Preview the planned player marketplace. CP is earned through gameplay; official Base CLIMB is the marketplace settlement currency. Real trading and fee accounting are not live.</p>
-<span class="status">OPEN DEMO MARKET</span>
+<span class="service-icon" aria-hidden="true">⚒</span><span class="expedition">GEAR CATALOG</span><h2>MARKETPLACE</h2>
+<p class="desc">Explore the modern equipment catalog. Marketplace trading is unavailable.</p>
+<span class="status">BROWSE GEAR</span>
 </button>
 <button class="card service-card inventory-card" id="menuInventory" data-service="inventory" type="button">
 <span class="service-icon" aria-hidden="true">◈</span><span class="expedition">LOCAL PREVIEW</span><h2>INVENTORY</h2>
-<p class="desc">View the current equipment and item-slot preview. Persistent ownership and equipped gear are not live.</p>
+<p class="desc">View the current equipment slots. Item ownership and equipped gear are unavailable in the menu.</p>
 <span class="status inventory-status">OPEN INVENTORY</span>
 </button>
 </section>
@@ -203,11 +203,17 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 <small id="heroNameHelp">2–24 characters: letters, numbers, spaces, underscores and hyphens. One local hero per browser for now; this is not a cloud/account save.</small>
 <small>Official selectable heroes must load as full 3D rigged models. A valid name and successfully loaded selected character are required to enter the game.</small>
 <p id="heroCreateFeedback" role="status" aria-live="polite"></p></div></div></div></section>
-<section class="menu-modal" id="levelShopModal" aria-modal="true" role="dialog" aria-label="Marketplace"><div class="menu-modal-shell"><header><div><small>CLIMBORIA EXCHANGE</small><h2>MARKETPLACE</h2></div><button class="menu-modal-close" data-close="levelShopModal" aria-label="Close">×</button></header><div class="menu-shop-grid" id="menuShopGrid"></div><p class="menu-modal-note">Demo storefront · purchases are not connected to real currency or persistent inventory.</p></div></section>
-<section class="menu-modal" id="arenaStatusModal" aria-modal="true" role="dialog" aria-label="Arena status"><div class="menu-modal-shell"><header class="menu-modal-head"><div><small>FUTURE MAP · NOT PLAYABLE YET</small><h2>ARENA</h2></div><button class="menu-modal-close" data-close="arenaStatusModal" aria-label="Close">×</button></header><div class="arena-status-content"><p class="arena-status-lead">A separate public forest battlefield is part of Climboria’s future plan.</p><ul><li>Public free-for-all when no funded event is active.</li><li>Guild Battles and Weekly Guild Wars after the systems are built and tested.</li><li>Sponsored events only after admin approval and full prize-pool verification.</li><li>No Arena rewards or multiplayer capacity are promised before implementation and testing.</li></ul><p class="modal-note">STATUS: PLANNED · THIS PANEL IS INFORMATION ONLY. Jarrell’s Peak remains the playable launch world.</p></div></div></section><section class="menu-modal" id="levelInventoryModal" aria-modal="true" role="dialog" aria-label="Inventory"><div class="menu-modal-shell"><header><div><small>PLAYER LOADOUT</small><h2>INVENTORY</h2></div><button class="menu-modal-close" data-close="levelInventoryModal" aria-label="Close">×</button></header><div class="menu-inventory-layout"><div><h3>EQUIPMENT SLOTS</h3><div class="menu-equipment"><div>🛡 ARMOR <b>Empty</b></div><div>🎭 SKIN <b>Default</b></div><div>📿 ACCESSORY <b>Empty</b></div><div>⚔ WEAPON <b>Basic tool</b></div><div>＋ OTHER GEAR <b>Empty</b></div></div></div><div><h3>ITEMS</h3><div class="menu-item-grid" id="menuItemGrid"></div></div></div><p class="menu-modal-note">Inventory preview only · equipment and item ownership are not saved yet.</p></div></section><style>
+<section class="menu-modal" id="levelShopModal" aria-modal="true" role="dialog" aria-label="Marketplace"><div class="menu-modal-shell"><header><div><h2>GEAR CATALOG</h2></div><button class="menu-modal-close" data-close="levelShopModal" aria-label="Close catalog" type="button">×</button></header>
+<p class="menu-modal-copy">Trading and item ownership are unavailable. The planned marketplace settles in official Base CLIMB. CP earning is currently unavailable.</p>
+<label id="gear-category-control" hidden>Category
+<select id="gear-category"><option value="weapon">Weapons</option><option value="shield">Shields</option><option value="clothing">Clothing</option><option value="accessory">Accessories</option><option value="material">Materials</option></select>
+</label>
+<p id="gear-catalog-status" role="status"></p><div id="menuShopGrid" class="menu-shop-grid"></div></div></section>
+<section class="menu-modal" id="arenaStatusModal" aria-modal="true" role="dialog" aria-label="Arena status"><div class="menu-modal-shell"><header class="menu-modal-head"><div><small>FUTURE MAP · NOT PLAYABLE YET</small><h2>ARENA</h2></div><button class="menu-modal-close" data-close="arenaStatusModal" aria-label="Close">×</button></header><div class="arena-status-content"><p class="arena-status-lead">A separate public forest battlefield is part of Climboria’s future plan.</p><ul><li>Public free-for-all when no funded event is active.</li><li>Guild Battles and Weekly Guild Wars after the systems are built and tested.</li><li>Sponsored events only after admin approval and full prize-pool verification.</li><li>No Arena rewards or multiplayer capacity are promised before implementation and testing.</li></ul><p class="modal-note">STATUS: PLANNED · THIS PANEL IS INFORMATION ONLY. Jarrell’s Peak remains the playable launch world.</p></div></div></section><section class="menu-modal" id="levelInventoryModal" aria-modal="true" role="dialog" aria-label="Inventory"><div class="menu-modal-shell"><header><div><small>PLAYER LOADOUT</small><h2>INVENTORY</h2></div><button class="menu-modal-close" data-close="levelInventoryModal" aria-label="Close">×</button></header><div class="menu-inventory-layout"><div><h3>EQUIPMENT SLOTS</h3><div class="menu-equipment"><div>🛡 ARMOR <b>Unavailable</b></div><div>🎭 SKIN <b>Unavailable</b></div><div>📿 ACCESSORY <b>Unavailable</b></div><div>⚔ WEAPON <b>Unavailable</b></div><div>＋ OTHER GEAR <b>Unavailable</b></div></div></div><div><h3>ITEMS</h3><div class="menu-item-grid" id="menuItemGrid"></div></div></div><p class="menu-modal-note">Inventory preview only · equipment and item ownership are not saved yet.</p></div></section><style>
 .menu-actions{display:flex;justify-content:center;gap:12px;margin:22px auto 34px;position:relative;z-index:5}
 .menu-action{border:1px solid #d5ae4d;background:linear-gradient(135deg,#5a4316,#171b23);color:#ffe4a0;border-radius:12px;padding:13px 22px;font-weight:900;letter-spacing:1px;cursor:pointer;box-shadow:0 0 18px #d4af3730}
 .menu-action.inventory{border-color:#809bb4;background:linear-gradient(135deg,#1b344b,#101722);color:#e3efff}
+#gear-category-control{margin:6px 0 12px;color:#eac989}#gear-category-control:not([hidden]){display:flex;align-items:center;gap:8px}#gear-category{padding:8px 10px;background:#111e2d;color:#f4e4c0;border:1px solid #b7985c;border-radius:7px;font:inherit}#gear-catalog-status:not(:empty){color:#eac989}
 .menu-modal{display:none;position:fixed;inset:0;z-index:1000;background:#030711d9;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:16px}.menu-modal.open{display:flex}.menu-modal-shell{width:min(760px,96vw);max-height:88vh;overflow:auto;border:1px solid #d5ae4d55;border-radius:18px;padding:22px;background:linear-gradient(145deg,#111c2b,#070c14);color:#eaf0f7;box-shadow:0 24px 90px #000b}.menu-modal-shell header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.menu-modal-shell small{color:#c7a454;letter-spacing:2px}.menu-modal-shell h2{margin:4px 0;font-size:24px}.menu-modal-shell h3{font-size:12px;letter-spacing:1.5px;color:#c7d5e4}.menu-modal-close{background:#202b39;border:1px solid #ffffff25;color:#fff;border-radius:8px;font-size:24px;width:38px;height:38px;cursor:pointer}.menu-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.menu-shop-item{border:1px solid #ffffff18;background:#0b1420;border-radius:12px;padding:15px}.menu-shop-item .item-icon{font-size:30px}.menu-shop-item strong{display:block;margin:8px 0}.menu-shop-item button{margin-top:10px;width:100%;padding:9px;background:#d6ad48;color:#17130a;border:0;border-radius:7px;font-weight:800}.menu-inventory-layout{display:grid;grid-template-columns:1fr 1.2fr;gap:20px}.menu-equipment>div{display:flex;justify-content:space-between;gap:12px;padding:11px;margin:7px 0;background:#0b1420;border:1px solid #ffffff14;border-radius:8px;font-size:12px}.menu-equipment b{color:#a9b8c8}.menu-item-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}.menu-item-grid span{aspect-ratio:1;display:grid;place-items:center;background:#0b1420;border:1px solid #ffffff20;border-radius:7px;color:#63768b}.menu-item-grid span:first-child{color:#ffe4a0;border-color:#d5ae4d}.menu-modal-note{color:#8798aa;font-size:11px;margin-top:16px}
 @media(max-width:760px){.topbar{height:auto;min-height:76px;grid-template-columns:1fr auto;gap:10px;padding:12px 16px}.topbar .brand{grid-column:1;grid-row:1}.topbar .back{grid-column:2;grid-row:1}.top-actions{grid-column:1 / -1;grid-row:2;padding-top:5px}.menu-action{padding:10px 14px;font-size:11px;min-height:42px}.menu-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.menu-inventory-layout{grid-template-columns:1fr}.menu-modal-shell{padding:16px}}
 </style>
@@ -593,13 +599,48 @@ updateHeroCard();
 heroAuth?.auth?.onAuthStateChange?.(queueHeroLoginCheck);
 void checkHeroLogin();
 
-const shopProducts=[["⛏","Climber's Pick","250 preview units (not a CP price)"],["🪖","Ridgeguard Armor","500 preview units (not a CP price)"],["🎭","Wilderness Skin","750 preview units (not a CP price)"],["📿","Grip Charm","300 preview units (not a CP price)"],["🥾","Trail Boots","400 preview units (not a CP price)"],["🧤","Grip Gloves","350 preview units (not a CP price)"]];
-const shopGrid=document.getElementById("menuShopGrid");
-shopProducts.forEach(([icon,name,price])=>{const card=document.createElement("article");card.className="menu-shop-item";card.innerHTML='<div class="item-icon">'+icon+'</div><strong>'+name+'</strong><span>'+price+'</span><button type="button">PREVIEW</button>';card.querySelector("button").onclick=()=>{card.querySelector("button").textContent="DEMO ONLY"};shopGrid.appendChild(card)});
+const shopGrid=document.getElementById('menuShopGrid');
+const gearCategory=document.getElementById('gear-category');
+const gearStatus=document.getElementById('gear-catalog-status');
+let gearCatalog=null,gearRequest=null;
+function renderGearCatalog(){
+ shopGrid.replaceChildren();
+ for(const item of gearCatalog.filter(entry=>entry.kind===gearCategory.value)){
+  const card=document.createElement('article');
+  card.className='menu-shop-item';
+  const name=document.createElement('strong');name.textContent=item.name;card.append(name);
+  const facts=[];
+  if(item.damage!==undefined)facts.push(item.damage+' base damage',item.speed);
+  if(item.blockPercent!==undefined)facts.push(item.blockPercent+'% base block');
+  if(item.weightGrams!==undefined)facts.push(item.weightGrams/1000+' kg');
+  if(facts.length){const text=document.createElement('span');text.textContent=facts.join(' · ');card.append(text);}
+  shopGrid.append(card);
+ }
+}
+function loadGearCatalog(){
+ if(gearCatalog||gearRequest)return;
+ gearStatus.textContent='Loading gear catalog…';
+ gearRequest=import('./modern-gear.mjs').then(({MODERN_ITEMS})=>{
+  gearCatalog=MODERN_ITEMS;gearStatus.textContent='';
+  document.getElementById('gear-category-control').hidden=false;
+  renderGearCatalog();
+ }).catch(()=>{gearStatus.textContent='Gear catalog unavailable.';gearRequest=null;});
+}
+gearCategory.addEventListener('change',()=>{if(gearCatalog)renderGearCatalog();});
 const itemGrid=document.getElementById("menuItemGrid");
-for(let i=0;i<20;i++){const slot=document.createElement("span");slot.textContent=i===0?"⛏":"·";itemGrid.appendChild(slot)}
+for(let i=0;i<20;i++){const slot=document.createElement("span");slot.textContent="·";itemGrid.appendChild(slot)}
 const openModal=id=>document.getElementById(id)?.classList.add("open");
-document.getElementById("menuMarketplace").addEventListener("click",()=>openModal("levelShopModal"));
+const marketplaceButton=document.getElementById('menuMarketplace');
+const gearModal=document.getElementById('levelShopModal');
+marketplaceButton.addEventListener('click',()=>{
+ openModal('levelShopModal');gearModal.querySelector('[data-close]').focus();loadGearCatalog();
+});
+gearModal.addEventListener('click',event=>{
+ if(event.target===gearModal||event.target.closest('[data-close]'))marketplaceButton.focus();
+});
+gearModal.addEventListener('keydown',event=>{
+ if(event.key==='Escape')marketplaceButton.focus();
+});
 document.getElementById("menuInventory").addEventListener("click",()=>openModal("levelInventoryModal"));
 document.getElementById("menuArena").addEventListener("click",()=>openModal("arenaStatusModal"));
 document.querySelectorAll("[data-close]").forEach(button=>button.addEventListener("click",()=>document.getElementById(button.dataset.close)?.classList.remove("open")));

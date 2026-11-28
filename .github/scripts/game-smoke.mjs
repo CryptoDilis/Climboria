@@ -1096,6 +1096,19 @@ try {
   // same-document/fast navigation edge and time out after the target URL loaded.
   // A logged-out explorer enters the playable world as a no-save guest,
   // even if a legacy hero record happens to exist in localStorage.
+  await menu.locator('#menuMarketplace').click();
+  const gearDialog=menu.getByRole('dialog',{name:'Marketplace'});
+  const gearCategory=gearDialog.getByRole('combobox',{name:'Category'});
+  await gearCategory.waitFor();
+  if(await gearDialog.locator('.menu-shop-item').count()!==14)
+   errors.push('Marketplace catalog did not load the fourteen approved melee weapons');
+  await gearCategory.selectOption('shield');
+  if(await gearDialog.locator('.menu-shop-item').count()!==3||
+     !await gearDialog.getByText('75% base block · 10 kg').isVisible()||
+     await gearDialog.locator('.menu-shop-item button').count())
+   errors.push('Gear catalog should show sourced shield stats without purchase buttons');
+  await menu.keyboard.press('Escape');
+  await gearDialog.waitFor({state:'hidden'});
   await menu.evaluate(()=>localStorage.setItem('climboria-created-hero-v1',JSON.stringify({name:'Legacy',model:'Adventurer'})));
   await menu.waitForFunction(()=>document.querySelector('#heroGateNotice')?.textContent?.includes('GUEST MODE'),undefined,{timeout:15000});
   await menu.locator('.card[data-level="11"]').click();
