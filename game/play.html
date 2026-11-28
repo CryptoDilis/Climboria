@@ -62,26 +62,17 @@ body.mobile-device.climboria-portrait #climboria-punch-button{display:none!impor
    combat controls. Keep the compact transcript visible by default. */
 @media (orientation:landscape){
  body.mobile-device{
-  --mobile-chat-left:max(8px,env(safe-area-inset-left));
+  --mobile-chat-left:max(2px,env(safe-area-inset-left));
   --mobile-chat-width:min(252px,43vw);
-  --mobile-chat-bottom:max(8px,env(safe-area-inset-bottom));
+  --mobile-chat-bottom:max(2px,env(safe-area-inset-bottom));
  }
  body.mobile-device #climboria-world-chat-panel{
-  top:auto!important;left:var(--mobile-chat-left)!important;bottom:calc(var(--mobile-chat-bottom) + 35px)!important;
+  top:auto!important;left:var(--mobile-chat-left)!important;bottom:var(--mobile-chat-bottom)!important;
   width:var(--mobile-chat-width)!important;min-width:0!important;box-sizing:border-box;
   max-height:max(96px,calc(100dvh - var(--mobile-chat-bottom) - 150px))!important;
   padding:7px!important;border-radius:10px!important;overflow-y:auto;overscroll-behavior:contain;
   background:linear-gradient(155deg,#14202bf2,#070c14e8)!important;
   border-color:#d8b46b66!important;box-shadow:0 4px 14px #0007!important;
- }
- body.mobile-device #climboria-world-chat-toggle{
-  top:auto!important;left:var(--mobile-chat-left)!important;bottom:var(--mobile-chat-bottom)!important;
-  z-index:1301!important;box-sizing:border-box;min-height:30px;padding:5px 9px!important;
-  font-size:10px!important;border-radius:7px!important;letter-spacing:.06em;
- }
- body.mobile-device #climboria-world-chat-toggle[aria-expanded="true"]{
-  min-width:60px;
-  background:#253448!important;border-color:#d8b46b77!important;
  }
  body.mobile-device #climboria-world-chat-title{
   min-height:16px;margin:0 0 3px 0!important;display:flex;align-items:center;font-size:10px;
@@ -265,16 +256,45 @@ body.free.mobile-device.climboria-landscape #expedition-settings-toggle{
 /* Keep biome/debug subtitle hidden; it overlaps the explorer card. */
 body.free #hud{display:none!important;visibility:hidden!important;opacity:0!important}
 
+
+/* Unified game HUD: old IDs retained as hooks, one visual surface. */
+#player-card{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:clamp(176px,19vw,230px);padding:9px!important;left:max(6px,env(safe-area-inset-left))!important;top:max(6px,env(safe-area-inset-top))!important;background:linear-gradient(150deg,#152234f5,#080e18f2);border-color:#b89658aa;border-radius:11px;cursor:default!important;font:13px system-ui}
+#player-profile-toggle{display:flex;align-items:center;gap:8px;background:none;border:0;color:#ffe3a3;text-align:left;padding:2px;min-height:34px;cursor:pointer;font:inherit}
+#player-name{font-size:14px!important;letter-spacing:.02em;overflow-wrap:anywhere}
+#player-card #status-card{position:static!important;width:auto!important;padding:0!important;background:none;border:0;border-radius:0;opacity:1!important;font:12px/1.3 system-ui;pointer-events:none}
+#player-card .stat-track{height:6px}
+#game-utility{position:fixed;z-index:1205;top:max(6px,env(safe-area-inset-top));right:var(--utility-right,248px);width:78px;background:linear-gradient(145deg,#172537f7,#080e18f5);border:1px solid #b89658aa;border-radius:10px;color:#ffe3a3;font:12px/1.25 system-ui;display:none;pointer-events:auto}
+body.free #game-utility{display:block}
+#game-utility-toggle{position:relative;width:100%;display:flex;align-items:center;justify-content:center;gap:5px;min-height:38px;background:none;color:inherit;border:0;border-radius:9px;cursor:pointer;font:700 12px system-ui}
+#game-utility-unread{color:#ffbd68;font-size:19px;line-height:1}
+#game-online-host{min-width:0;text-align:center}#game-online-unavailable{display:block;padding:4px;font-size:10px;color:#aab6c4}#game-online-unavailable[hidden]{display:none!important}
+#game-utility #climboria-room-status{position:static!important;max-width:none!important;width:100%;padding:5px 3px!important;border-radius:0 0 9px 9px!important;font:700 10px/1.2 system-ui!important;white-space:normal!important;overflow-wrap:anywhere;pointer-events:auto!important;box-shadow:none!important}
+#game-utility #climboria-room-status[data-state=connected]{color:#c4fbd8!important;background:#102a20!important}
+#game-utility-actions{position:absolute;right:0;top:100%;margin-top:5px;width:min(195px,calc(100vw - 24px));padding:6px;background:#0c1725fa;border:1px solid #b89658;border-radius:10px;box-shadow:0 8px 24px #0008;max-height:calc(100dvh - 100px);overflow:auto;overscroll-behavior:contain}
+#game-utility-actions[hidden],#game-info-panel[hidden]{display:none!important}
+#game-utility-actions button{display:block!important;position:static!important;width:100%!important;height:auto!important;min-height:34px;padding:7px 9px!important;text-align:left;border:0;border-radius:6px;background:#162436;color:#f4ecd8;font:600 13px system-ui!important;cursor:pointer;box-shadow:none!important;margin:2px 0;white-space:normal}
+#game-utility-actions #climboria-world-chat-toggle{display:block!important}
+#game-utility-actions #climboria-world-chat-toggle[data-chat-unavailable=true]{display:none!important}
+#game-chat-unavailable[hidden]{display:none!important}#game-chat-unavailable{display:block;padding:8px;color:#aab6c4}
+#game-info-panel{position:fixed;z-index:1800;top:50%;left:50%;transform:translate(-50%,-50%);width:min(500px,calc(100vw - 24px));max-height:82dvh;overflow:auto;background:linear-gradient(145deg,#142235,#080e18);border:1px solid #b89658;border-radius:12px;padding:16px;color:#f4ecd8;font:14px/1.5 system-ui;box-shadow:0 12px 40px #000b}
+.game-info-header{display:flex;justify-content:space-between;align-items:center;gap:12px}.game-info-header h2{font-size:20px;color:#ffe3a3;margin:0}.game-info-header button{background:#253448;color:#ffe3a3;border:1px solid #b89658;border-radius:6px;padding:8px;cursor:pointer}.game-info-panel a{color:#ffe3a3}.game-info-panel dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.game-info-panel dt{color:#c6d2df}.game-info-panel dd{margin:0;text-align:right}.game-info-panel p{color:#d2dbe6}
+#climboria-world-chat-panel{left:max(2px,env(safe-area-inset-left))!important;bottom:max(2px,env(safe-area-inset-bottom))!important;top:auto!important}
+.profile-overview{display:flex;align-items:center;gap:12px;margin:12px 0}.profile-overview h2{font-size:20px;margin:0;color:#ffe3a3}.profile-section{margin:14px 0}.profile-section h3{font-size:14px;color:#e8c77f;margin:8px 0}.profile-section dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 12px;margin:0}.profile-section dt{color:#c8d3de}.profile-section dd{margin:0;text-align:right;overflow-wrap:anywhere}.profile-section dt,.profile-section dd{font-size:13px}.inventory-backpack-grid small,.inventory-backpack-grid span,.inventory-backpack-grid b{font-size:11px!important}
+#climboriaInventoryPanel{z-index:1800!important;touch-action:pan-y;background:linear-gradient(145deg,#142235,#080e18)!important}
+#game-utility button:focus-visible,#player-profile-toggle:focus-visible,#game-info-panel button:focus-visible{outline:2px solid #ffe3a3;outline-offset:2px}
+@media(max-width:900px) and (orientation:landscape){#player-card{width:156px;padding:6px!important}#player-name{font-size:12px!important}#player-card #status-card{font-size:10px!important}#game-utility{width:58px}#game-utility-toggle{min-height:32px;font-size:11px;gap:2px}#game-utility-toggle svg{width:15px}#game-utility-actions button{min-height:36px}}
+body.mobile-device.climboria-landscape #player-card{width:156px}body.mobile-device.climboria-landscape #game-utility{width:58px}
+body.mobile-device.climboria-portrait #game-utility,body.mobile-device.climboria-portrait #game-info-panel{visibility:hidden!important}
+
 </style>
 </head>
 <body>
 <div class="vig"></div><div class="bar" id="bt"></div><div class="bar" id="bb"></div><div id="rotate-phone-overlay" style="display:none;position:fixed;inset:0;z-index:3000;align-items:center;justify-content:center;text-align:center;padding:28px;box-sizing:border-box;background:rgba(5,9,14,.97);color:#ffe3a3;font:800 20px/1.5 system-ui;letter-spacing:.08em">↻<br>ROTATE YOUR PHONE<br><span class="rotate-detail">Climboria gameplay works best in landscape mode. Rotate your phone to continue.</span></div>
 <div id="hud"><div id="zone"></div><div id="sub"></div></div>
-<div id="player-card"><img id="player-avatar" src="../climboria-favicon.png" alt="Climboria emblem" onerror="this.outerHTML='C'"><div><div><div id="player-name">CLIMBORIA EXPLORER</div><div id="player-rank">JARRELL’S PEAK · SURVIVOR</div></div></div></div>
-<div id="status-card"><div class="stat-label"><span>HEALTH</span><span id="health-value">500</span></div><div class="stat-track"><div class="stat-fill" id="health-fill"></div></div><div class="stat-label"><span>STAMINA</span><span id="stamina-value">200</span></div><div class="stat-track"><div class="stat-fill" id="stamina-fill"></div></div><div class="stat-label"><span>DAMAGE</span><span id="damage-value">5</span></div><div class="stat-track"><div class="stat-fill" id="damage-fill" style="width:25%;background:#c66b54"></div></div></div>
+<div id="player-card"><button id="player-profile-toggle" type="button" aria-label="Open character profile" aria-controls="climboriaInventoryPanel" aria-expanded="false"><img id="player-avatar" src="../climboria-favicon.png" alt=""><span id="player-name">CLIMBORIA EXPLORER</span></button><div id="status-card"><div class="stat-label"><span>Health</span><span id="health-value">500 / 500</span></div><div class="stat-track"><div class="stat-fill" id="health-fill"></div></div><div class="stat-label"><span>Stamina</span><span id="stamina-value">200 / 200</span></div><div class="stat-track"><div class="stat-fill" id="stamina-fill"></div></div><div class="stat-label"><span>Attack Damage</span><span id="damage-value">5</span></div><div id="damage-fill" hidden></div></div></div>
 <div id="summit-chest-status" role="status" aria-live="polite"><span>JARRELL’S PEAK · SUMMIT CHEST</span><strong id="summit-chest-countdown">READY</strong><small>HIGH-TIER LOOT · 15-MINUTE RESPAWN</small></div>
 <button id="world-map-toggle" type="button">WORLD MAP · M</button><button id="climboria-punch-button" data-mobile-action="punch" type="button" aria-label="Attack animation (PvP damage not enabled)" title="Attack · Q (walking)"><span class="attack-control-label">ATTACK</span></button>
-<section id="world-map-panel"><strong>JARRELL’S PEAK · FIELD MAP</strong><canvas id="world-map" width="720" height="480"></canvas><div id="world-map-legend">Terrain map · Green = you · Gold = landmarks</div><details id="field-journal" hidden><summary>Field journal</summary><div id="field-journal-entries"></div></details></section><button id="expedition-settings-toggle" type="button" aria-label="Expedition settings" title="Expedition settings">⚙</button><section id="expedition-settings-panel" aria-label="Expedition settings" style="display:none"><strong>EXPEDITION SETTINGS</strong><label for="climboria-music-volume">MUSIC <span id="climboria-volume-value">38%</span></label><input id="climboria-music-volume" type="range" min="0" max="100" value="38" step="1"><label for="climboria-effects-volume">SOUND EFFECTS <span id="climboria-effects-value">55%</span></label><input id="climboria-effects-volume" type="range" min="0" max="100" value="55" step="1"><div id="expedition-connected-account" role="status" style="font:700 11px/1.5 system-ui;color:#d1dbc6;padding:10px 0;border-top:1px solid #ffffff20">ACCOUNT · CHECKING…</div><button id="expedition-return-menu" type="button">RETURN TO MENU</button><button id="expedition-settings-close" type="button">CLOSE</button></section>
+<section id="world-map-panel"><strong>JARRELL’S PEAK · FIELD MAP</strong><canvas id="world-map" width="720" height="480"></canvas><div id="world-map-legend">Terrain map · Green = you · Gold = landmarks</div><details id="field-journal" hidden><summary>Field journal</summary><div id="field-journal-entries"></div></details></section><aside id="game-utility" aria-label="Expedition utilities"><button id="game-utility-toggle" type="button" aria-expanded="false" aria-controls="game-utility-actions" aria-label="Open utility menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span><span id="game-utility-unread" hidden aria-label="Unread notification">•</span></button><div id="game-online-host" aria-live="polite"><span id="game-online-unavailable">Online unavailable</span></div><div id="game-utility-actions" hidden><button id="expedition-settings-toggle" type="button" aria-label="Expedition settings">⚙ Settings</button><button type="button" data-game-info="announcements">Announcements</button><button type="button" data-game-info="support">Support</button><button type="button" data-game-info="notifications" id="game-notifications-button">Notifications</button><button type="button" data-game-info="rewards">Reward Vault</button><div id="game-chat-toggle-host"><span id="game-chat-unavailable">Chat unavailable</span></div></div></aside><section id="game-info-panel" class="game-info-panel" hidden aria-labelledby="game-info-title"><div class="game-info-header"><h2 id="game-info-title"></h2><button type="button" id="game-info-close" aria-label="Close panel">Close</button></div><div id="game-info-content"></div></section><section id="expedition-settings-panel" aria-label="Expedition settings" style="display:none"><strong>EXPEDITION SETTINGS</strong><label for="climboria-music-volume">MUSIC <span id="climboria-volume-value">38%</span></label><input id="climboria-music-volume" type="range" min="0" max="100" value="38" step="1"><label for="climboria-effects-volume">SOUND EFFECTS <span id="climboria-effects-value">55%</span></label><input id="climboria-effects-volume" type="range" min="0" max="100" value="55" step="1"><div id="expedition-connected-account" role="status" style="font:700 11px/1.5 system-ui;color:#d1dbc6;padding:10px 0;border-top:1px solid #ffffff20">ACCOUNT · CHECKING…</div><button id="expedition-return-menu" type="button">RETURN TO MENU</button><button id="expedition-settings-close" type="button">CLOSE</button></section>
 
 <div id="help">WASD move · Shift sprint · Space jump · Q attack · Mouse look (drag if not locked)<br>E interact · Weather and daylight cycle automatically · V return to walk<br>Teleport: 1 Sanctuary · 2 Summit · 3 Cave · 4 Rice · 5 Desert · 6 Sea · 7 Park · 8 Ruined camp<br>Swimming: CTRL dive · SPACE surface</div>
 
@@ -2230,26 +2250,36 @@ loadDeathLootBag();
 const invPanel=css(document.createElement('section'),'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);right:auto;z-index:1002;width:min(620px,calc(100vw - 28px));max-height:82vh;overflow:auto;padding:14px 16px;background:rgba(8,13,20,.94);border:1px solid #d8b46b88;border-radius:12px;box-shadow:0 12px 40px #000b;color:#f4ecd8;font:13px/1.5 system-ui;display:none;backdrop-filter:blur(12px)');
 invPanel.id='climboriaInventoryPanel';
 const invToggle={addEventListener:()=>{}};
+const STARTING_BAG_SLOTS=20;
+function visibleBagSlots(){return Math.max(STARTING_BAG_SLOTS,inventory.length)}
  const saveInventory=()=>{try{localStorage.setItem(inventoryStorageKey,JSON.stringify(inventory))}catch(_){}};
 function renderInventory(){
  invPanel.replaceChildren();
- const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';head.textContent='CHARACTER · EQUIPMENT & INVENTORY';
- const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>invPanel.style.display='none');head.append(close);invPanel.append(head);
+ const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';head.textContent='PLAYER PROFILE';
+ const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>{invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')});head.append(close);invPanel.append(head);
+ const overview=document.createElement('section');overview.className='profile-overview';const portrait=document.createElement('img');portrait.src='../climboria-favicon.png';portrait.alt='Character profile emblem';portrait.width=48;portrait.height=48;const name=document.createElement('h2');name.textContent=savedHeroName;overview.append(portrait,name);invPanel.append(overview);
+ function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
+ profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
+
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
-  [['HEAD','Accessory'],['NECK','Accessory'],['CHEST','Armor'],['BACK','Accessory'],['HANDS','Gloves'],['LEGS','Armor'],['FEET','Boots'],['WEAPON','Weapon']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Empty · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
-  const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · 50 SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
+  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
+  const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · '+visibleBagSlots()+' SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
   const bag=document.createElement('div');bag.className='inventory-backpack-grid';
-  const slots=Array.from({length:50},()=>null);
-  inventory.slice(0,50).forEach((item,i)=>slots[i]=item);
+  const slots=Array.from({length:visibleBagSlots()},()=>null);
+  inventory.forEach((item,i)=>slots[i]=item);
   slots.forEach((item,i)=>{const cell=document.createElement('div');cell.style.cssText='aspect-ratio:1;min-width:0;border:1px solid #9b7b4c88;border-radius:6px;background:linear-gradient(145deg,#17232b,#090e13);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;overflow:hidden';const num=document.createElement('small');num.textContent=String(i+1).padStart(2,'0');num.style.cssText='font-size:8px;color:#8f9aa2;align-self:flex-start';cell.append(num);if(item){const name=document.createElement('span');name.textContent=item.name;name.title=item.name;name.style.cssText='font-size:9px;color:#f4ecd8;text-align:center;overflow-wrap:anywhere;line-height:1.1';const qty=document.createElement('b');qty.textContent='×'+item.qty;qty.style.cssText='font-size:9px;color:#e8c77f';cell.append(name,qty)}else{const empty=document.createElement('span');empty.textContent='—';empty.style.cssText='font-size:12px;color:#53606a';cell.append(empty)}bag.append(cell)});invPanel.append(bag);
-  const note=document.createElement('p');note.textContent=inventory.length+' / 50 backpack slots used';note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
+  const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
+ profileRows('Inventory capacity',[['Starting slots','20'],['Carrying weight','Unavailable'],['Maximum carrying capacity','Unavailable'],['Encumbrance','Unavailable'],['Bag upgrade','Unavailable — CP service not connected']]);
+ profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],['Stored items / current capacity','Unavailable'],['Deposit / withdrawal / expansion','Unavailable — persistent authority not connected']]);
+ profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ profileRows('Attributes',['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance','Cut Resistance','Pierce Resistance','Movement Speed','Carrying Capacity','Stamina Recovery','Luck','Hunger / Hydration / Fatigue / Temperature'].map(label=>[label,'Unavailable']));
 }
 function addInventoryItem(name,qty=1){
  const item=inventory.find(x=>x.name===name);
  if(item)item.qty+=qty;
- else if(inventory.length<50)inventory.push({name,qty});
- else{toast('Backpack full · 50/50 slots');return false}
+ else if(inventory.length<STARTING_BAG_SLOTS)inventory.push({name,qty});
+ else{toast('Backpack full · no free slots');return false}
  return true;
 }
 function publishInventory(){saveInventory();renderInventory();emit('inventory',{items:inventory.map(x=>({...x}))})}
@@ -2358,12 +2388,30 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
 };
 setInterval(()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.(),5000);
 window.addEventListener('pagehide',()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.());
-function toggleInventory(){renderInventory();const opening=invPanel.style.display==='none';invPanel.style.display=opening?'block':'none';if(opening){releaseGameplayInput();mapPanel.classList.remove('map-expanded')}}
+function toggleInventory(){renderInventory();const opening=invPanel.style.display==='none';invPanel.style.display=opening?'block':'none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded',String(opening));if(opening){releaseGameplayInput();mapPanel.classList.remove('map-expanded');document.getElementById('game-info-panel').hidden=true;settingsPanel.style.display='none';closeUtility()}}
 document.getElementById('player-card').addEventListener('click',toggleInventory);
 
 const mapToggle=document.getElementById('world-map-toggle'),mapPanel=document.getElementById('world-map-panel'),mapCanvas=document.getElementById('world-map'),mapCtx=mapCanvas.getContext('2d');
 function toggleWorldMap(){const opening=mapPanel.classList.toggle('map-expanded');if(opening)releaseGameplayInput();drawWorldMap();drawWorldMapPlayer()}
 mapPanel.style.display='block';
+// UI-only utility actions. No reward, notification or account authority is invented.
+const utility=document.getElementById('game-utility'),utilityToggle=document.getElementById('game-utility-toggle'),utilityActions=document.getElementById('game-utility-actions'),infoPanel=document.getElementById('game-info-panel'),infoTitle=document.getElementById('game-info-title'),infoContent=document.getElementById('game-info-content');
+function closeUtility(){utilityActions.hidden=true;utilityToggle.setAttribute('aria-expanded','false')}
+function alignUtility(){const r=mapPanel.getBoundingClientRect();if(r.width>0)utility.style.setProperty('--utility-right',Math.max(6,innerWidth-r.left+6)+'px')}
+if(typeof ResizeObserver==='function')new ResizeObserver(alignUtility).observe(mapPanel);addEventListener('resize',alignUtility);alignUtility();
+utilityToggle.addEventListener('click',()=>{const opening=utilityActions.hidden;utilityActions.hidden=!opening;utilityToggle.setAttribute('aria-expanded',String(opening));if(opening){releaseGameplayInput();infoPanel.hidden=true;invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')}});
+for(const panel of [utility,infoPanel,invPanel]){panel.addEventListener('pointerdown',e=>{e.stopPropagation();releaseGameplayInput()});panel.addEventListener('click',e=>e.stopPropagation());panel.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});panel.addEventListener('touchmove',e=>e.stopPropagation(),{passive:true});}
+const notificationState={unread:false,text:'No verified session notifications.'};
+function readSaveNotice(){const node=document.getElementById('climboria-cloud-save-status');if(!node)return;const state=node.dataset.state;const failure=['error','conflict','unsupported','size-limit','unavailable'].includes(state);if(failure&&notificationState.text!==node.textContent){notificationState.text=node.textContent;notificationState.unread=true;document.getElementById('game-utility-unread').hidden=false;document.getElementById('game-notifications-button').textContent='Notifications •';}}
+const saveObserver=new MutationObserver(readSaveNotice);saveObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-climboria-cloud-save']});readSaveNotice();
+function appendInfo(text){const p=document.createElement('p');p.textContent=text;infoContent.append(p)}
+function appendInfoLink(label,href){const a=document.createElement('a');a.href=href;a.textContent=label;a.target='_blank';a.rel='noopener';infoContent.append(a)}
+function openGameInfo(kind){closeUtility();releaseGameplayInput();settingsPanel.style.display='none';invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false');infoContent.replaceChildren();infoTitle.textContent={announcements:'Announcements',support:'Support',notifications:'Notifications',rewards:'Reward Vault'}[kind];if(kind==='rewards'){appendInfo('Read-only • No verified funding or reward distribution feed is connected. Ordinary gameplay earns CP; cryptocurrency treasure requires separate owner authorization and confirmed funding.');const dl=document.createElement('dl');for(const label of ['Supported assets / networks','Available in Vault','Active in Game','Undiscovered rewards','Pending verified claims','Distributed rewards','Funding history','Distribution history','Verified transactions','Last verified update']){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent='Unavailable';dl.append(dt,dd)}infoContent.append(dl)}else if(kind==='notifications'){readSaveNotice();appendInfo(notificationState.text);notificationState.unread=false;document.getElementById('game-utility-unread').hidden=true;document.getElementById('game-notifications-button').textContent='Notifications'}else if(kind==='announcements'){appendInfo('No verified Game announcement feed is connected.');appendInfoLink('Visit Climboria announcements','/')}else{appendInfo('For account or gameplay assistance, use the official Climboria support page.');appendInfoLink('Open support','/support/')}infoPanel.hidden=false;document.getElementById('game-info-close').focus()}
+for(const button of utility.querySelectorAll('[data-game-info]'))button.addEventListener('click',()=>openGameInfo(button.dataset.gameInfo));
+document.getElementById('game-info-close').addEventListener('click',()=>{infoPanel.hidden=true;utilityToggle.focus()});
+document.getElementById('expedition-settings-toggle').addEventListener('click',()=>{closeUtility();infoPanel.hidden=true;invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!infoPanel.hidden){infoPanel.hidden=true;utilityToggle.focus()}closeUtility()}});
+
 
 const caveApproach={x:0,z:-20},caveChamber={x:30,z:25},caveGeodeChamber={x:54,z:42};
 const journalPanel=document.getElementById('field-journal'),journalEntries=document.getElementById('field-journal-entries');
@@ -2535,7 +2583,7 @@ let landscapeLockRequested=false;
 // TouchList contains ALL active fingers, including fingers held on controls
 // whose own touchstart stopped propagation. Only world-origin touches may
 // move the hero or form a camera pinch.
-const worldTouch=t=>!t?.target?.closest?.('[data-mobile-action],button,a,input,select,textarea,[role="button"],[contenteditable],#climboria-world-chat-panel,#climboria-world-chat-toggle,#world-map-panel,#climboriaInventoryPanel,#expedition-settings-panel,#player-card');
+const worldTouch=t=>!t?.target?.closest?.('[data-mobile-action],button,a,input,select,textarea,[role="button"],[contenteditable],#climboria-world-chat-panel,#climboria-world-chat-toggle,#world-map-panel,#climboriaInventoryPanel,#expedition-settings-panel,#player-card,#game-utility,#game-info-panel');
 const worldTouches=list=>Array.from(list||[]).filter(worldTouch);
 function updatePinch(touches,zoom){
  if(touches.length!==2){pinchDistance=0;pinchPair='';return false}
@@ -3285,8 +3333,9 @@ function gameTick(dt,cp){
  }
  hpEl.textContent='';
  const hp=Math.max(0,Math.min(P.maxHp,Math.round(P.hp??500))),st=Math.max(0,Math.min(P.maxStamina,Math.round(P.stamina??200)));
- document.getElementById('health-value').textContent=hp;document.getElementById('health-fill').style.width=(hp/P.maxHp*100)+'%';
- document.getElementById('stamina-value').textContent=st;document.getElementById('stamina-fill').style.width=(st/P.maxStamina*100)+'%';document.getElementById('damage-value').textContent=P.damage;document.getElementById('damage-fill').style.width=(P.damage*5)+'%';
+ document.getElementById('health-value').textContent=hp+' / '+P.maxHp;document.getElementById('health-fill').style.width=(hp/P.maxHp*100)+'%';
+ document.getElementById('stamina-value').textContent=st+' / '+P.maxStamina;document.getElementById('stamina-fill').style.width=(st/P.maxStamina*100)+'%';document.getElementById('damage-value').textContent=P.damage;document.getElementById('damage-fill').style.width=(P.damage*5)+'%';
+ if(invPanel.style.display!=='none'){for(const [id,value] of [['profile-health',hp+' / '+P.maxHp],['profile-stamina',st+' / '+P.maxStamina],['profile-damage',String(P.damage)]]){const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value}}
  // The terrain map is a static relief image; redraw it only when opened/toggled.
  // Recomputing 240x240 height + multi-octave noise samples every frame stalls gameplay.
 
@@ -4952,7 +5001,7 @@ initChunks();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="/game-save.js?v=20261119-game-resume-2"></script>
-<script src="./multiplayer/client-presence.js?v=20261128-game-reconnect-1"></script>
+<script src="/game-save.js?v=20261128-game-utility-1"></script>
+<script src="./multiplayer/client-presence.js?v=20261128-game-utility-1"></script>
 </body>
 </html>

@@ -282,7 +282,7 @@ test('live Game refuses the retired forced-Sanctuary mobile prompt',()=>{
  assert.doesNotMatch(game,/climboria:room-return-to-sanctuary/);
  assert.match(game,/const TP=\{1:\(\)=>tp\(0,-30,0\)/,
   'Game must keep Sanctuary at the actual protected server spawn center');
- assert.match(game,/client-presence\.js\?v=20261128-game-reconnect-1/,
+ assert.match(game,/client-presence\.js\?v=20261128-game-utility-1/,
   'production Game must load fresh Nearby Chat and remote size renderer');
 });
 
@@ -1291,7 +1291,7 @@ test('explicit JOIN WORLD cannot move or admit a logged-out player',async()=>{
  assert.equal(h.document.documentElement.dataset.climboriaMultiplayer,'login-required');
 });
 
-test('mobile chat starts visible, uses compact labels and keeps draft while collapsed',async()=>{
+test('mobile chat starts visible, uses explicit utility labels and keeps draft while collapsed',async()=>{
  const h=harness(true,{mobile:true});await flush();
  const ws=h.clients[0];ws.onopen();
  const id='s_'+'c'.repeat(32);
@@ -1301,11 +1301,11 @@ test('mobile chat starts visible, uses compact labels and keeps draft while coll
  const toggle=h.created.find(n=>n.id==='climboria-world-chat-toggle');
  const input=panel.children[2].children[0];
  assert.equal(panel.style.display,'block');
- assert.equal(toggle.textContent,'HIDE');assert.equal(toggle['aria-expanded'],'true');
+ assert.equal(toggle.textContent,'HIDE CHAT');assert.equal(toggle['aria-expanded'],'true');
  assert.equal(input.placeholder,'Message…');assert.equal(input.enterkeyhint,'send');
  assert.equal(panel.children[0].id,'climboria-world-chat-title');
  input.value='draft on Android';toggle.click();
- assert.equal(panel.style.display,'none');assert.equal(toggle.textContent,'CHAT');
+ assert.equal(panel.style.display,'none');assert.equal(toggle.textContent,'SHOW CHAT');
  assert.equal(toggle['aria-expanded'],'false');
  toggle.click();assert.equal(panel.style.display,'block');assert.equal(input.value,'draft on Android');
  h.authChange(null);await flush();
@@ -1314,13 +1314,13 @@ test('mobile chat starts visible, uses compact labels and keeps draft while coll
 test('mobile World Chat CSS is device scoped, bounded and keeps compose controls separate',()=>{
  const game=readFileSync('game/play.html','utf8');
  assert.match(game,/body\.mobile-device #climboria-world-chat-panel\{/);
- assert.match(game,/--mobile-chat-bottom:max\(8px,env\(safe-area-inset-bottom\)\)/);
- assert.match(game,/bottom:calc\(var\(--mobile-chat-bottom\) \+ 35px\)!important/);
+ assert.match(game,/--mobile-chat-bottom:max\(2px,env\(safe-area-inset-bottom\)\)/);
+ assert.match(game,/bottom:var\(--mobile-chat-bottom\)!important/);
  assert.doesNotMatch(game,/--mobile-chat-top/);
  assert.match(game,/--mobile-chat-width:min\(252px,43vw\)/);
  assert.match(game,/grid-template-columns:minmax\(0,1fr\) auto auto/);
  assert.match(game,/body\.mobile-device #climboria-world-chat-notice:empty\{display:none\}/);
- assert.match(game,/body\.mobile-device #climboria-world-chat-toggle\[aria-expanded="true"\]/);
+ assert.match(game,/#game-utility-actions #climboria-world-chat-toggle/);assert.match(game,/id="game-chat-toggle-host"/);
  assert.match(game,/body\.mobile-device #climboria-world-chat-controls input\{[\s\S]*?font-size:16px/);
 });
 

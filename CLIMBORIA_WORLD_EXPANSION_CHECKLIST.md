@@ -551,7 +551,7 @@ For each meaningful implementation batch:
 - [ ] Add underwater cave sections with verified water surfaces, depth, swim clearance, entry/exit routes, and collision-safe seabeds.
 - [ ] Add safe rest/hangout pockets inside the cave, separated from trap and combat zones.
 - [ ] Preserve hostile cave encounters as a future/controlled scope item; wildlife and snakes remain disabled until explicitly re-enabled.
-- [ ] Add a rare reward roll with exactly 3% chance only after a funded and auditable reward source exists; reward candidates may include higher-value token rewards and ingredients. Never promise or mint unfunded $CLIMB.
+- [ ] Historical 3% token-reward proposal superseded by the 2026-11-28 CP economy decision. Ordinary loot uses nonfinancial items and approved CP rates only; no automatic official CLIMB or Treasury-funded reward.
 - [ ] Add treasure/ingredient placement with valid respawn positions, no clipping into terrain/water/rocks, and no exposed hidden reward coordinates.
 - [ ] Source free cave assets only after verifying license, attribution, file format, polygon/texture cost, scale, and collision suitability; record provenance in ASSET_SOURCES.md.
 - [ ] Add deterministic smoke diagnostics for cave length/branches, lighting visibility, trap collision, underwater clearance, rest areas, and reward odds; perform manual desktop and Redmi 14 5G visual/playability checks.

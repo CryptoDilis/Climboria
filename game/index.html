@@ -177,7 +177,7 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 </button>
 <button class="card service-card market-card" id="menuMarketplace" data-service="marketplace" type="button">
 <span class="service-icon" aria-hidden="true">⚒</span><span class="expedition">DEMO PREVIEW</span><h2>MARKETPLACE</h2>
-<p class="desc">Preview the planned item shop. Real $CLIMB trading, purchases, and fee accounting are not live.</p>
+<p class="desc">Preview the planned player marketplace. CP is earned through gameplay; official Base CLIMB is the marketplace settlement currency. Real trading and fee accounting are not live.</p>
 <span class="status">OPEN DEMO MARKET</span>
 </button>
 <button class="card service-card inventory-card" id="menuInventory" data-service="inventory" type="button">
@@ -593,7 +593,7 @@ updateHeroCard();
 heroAuth?.auth?.onAuthStateChange?.(queueHeroLoginCheck);
 void checkHeroLogin();
 
-const shopProducts=[["⛏","Climber's Pick","250 Demo Coins"],["🪖","Ridgeguard Armor","500 Demo Coins"],["🎭","Wilderness Skin","750 Demo Coins"],["📿","Grip Charm","300 Demo Coins"],["🥾","Trail Boots","400 Demo Coins"],["🧤","Grip Gloves","350 Demo Coins"]];
+const shopProducts=[["⛏","Climber's Pick","250 preview units (not a CP price)"],["🪖","Ridgeguard Armor","500 preview units (not a CP price)"],["🎭","Wilderness Skin","750 preview units (not a CP price)"],["📿","Grip Charm","300 preview units (not a CP price)"],["🥾","Trail Boots","400 preview units (not a CP price)"],["🧤","Grip Gloves","350 preview units (not a CP price)"]];
 const shopGrid=document.getElementById("menuShopGrid");
 shopProducts.forEach(([icon,name,price])=>{const card=document.createElement("article");card.className="menu-shop-item";card.innerHTML='<div class="item-icon">'+icon+'</div><strong>'+name+'</strong><span>'+price+'</span><button type="button">PREVIEW</button>';card.querySelector("button").onclick=()=>{card.querySelector("button").textContent="DEMO ONLY"};shopGrid.appendChild(card)});
 const itemGrid=document.getElementById("menuItemGrid");
