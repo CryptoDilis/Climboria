@@ -98,6 +98,7 @@
   &&['Adventurer','Jarrell','Lheiz'].includes(p.model)&&validPosition(p.position);
  // World Chat never appears without a verified room welcome. Messages are
  // plain text, room-scoped, short-lived in the DOM and never stored locally.
+ let chatPreference=true;try{chatPreference=localStorage.getItem('climboria-world-chat-visible-v1')!=='false'}catch(_){}
  let chatUi=null,chatExpanded=false,pendingWorldChat=null,worldChatSequence=0,chatMode='world-chat',nearbyChatReady=false;
  // Separate NPC event stream; never admit NPCs to the real player roster.
  const npcNames=new Map([['aurelion','Aurelion'],['kaelvex','KaelVex'],['thornevale','Thornevale'],['vengeancepeak','VengeancePeak'],['zevransol','ZevranSol']].map(([slug,name])=>['npc:jarrell-peak:'+slug,name+' [NPC]']));
@@ -158,7 +159,7 @@
   // authenticated accounts or reviving messages after room reconnection.
   clearPendingWorldChat();
   if(!chatUi)return;
-  chatUi.toggle.style.display='none';
+  chatUi.toggle.style.display='none';chatUi.toggle.setAttribute('data-chat-unavailable','true');const fallback=document.getElementById?.('game-chat-unavailable');if(fallback)fallback.hidden=false;
   chatUi.toggle.setAttribute('aria-expanded','false');
   chatUi.panel.style.display='none';
   chatUi.log.replaceChildren();
@@ -278,10 +279,10 @@
    });
    sendButton.addEventListener('click',sendWorldChat);
    toggle.addEventListener('click',()=>{
-    chatExpanded=!chatExpanded;
+    chatExpanded=!chatExpanded;chatPreference=chatExpanded;try{localStorage.setItem('climboria-world-chat-visible-v1',String(chatPreference))}catch(_){}
     panel.style.display=chatExpanded?'block':'none';
     toggle.setAttribute('aria-expanded',String(chatExpanded));
-    toggle.textContent=mobile?(chatExpanded?'HIDE':'CHAT'):(chatExpanded?'HIDE CHAT':'SHOW CHAT');
+    toggle.textContent=chatExpanded?'HIDE CHAT':'SHOW CHAT';
     renderChatCount();
    });
    // Mobile map/joystick gestures must not also move the player's avatar
@@ -290,7 +291,7 @@
    panel.addEventListener('touchmove',e=>e.stopPropagation(),{passive:true});
    controls.appendChild(input);controls.appendChild(sendButton);controls.appendChild(channelButton);
    panel.appendChild(count);panel.appendChild(log);panel.appendChild(controls);panel.appendChild(notice);
-   document.body.appendChild(toggle);document.body.appendChild(panel);
+   const host=document.getElementById?.('game-chat-toggle-host');(host||document.body).appendChild(toggle);document.body.appendChild(panel);panel.addEventListener('pointerdown',e=>e.stopPropagation());panel.addEventListener('click',e=>e.stopPropagation());
    const npcMute=document.createElement('button');
    npcMute.id='climboria-npc-chat-mute';npcMute.type='button';npcMute.style.cssText='display:none;margin-top:4px;padding:5px 8px;border:1px solid #d8b46b88;border-radius:6px;background:#111c29;color:#ffe3a3;font:700 10px system-ui;cursor:pointer';
    npcMute.setAttribute('aria-label','Mute or unmute NPC World Chat');
@@ -298,10 +299,10 @@
    panel.appendChild(npcMute);
    chatUi={toggle,panel,count,log,input,notice,channel:channelButton,mobile,npcMute};
   }
-  if(!chatExpanded){chatExpanded=true;chatUi.panel.style.display='block';}
-  chatUi.toggle.style.display='block';
-  chatUi.toggle.setAttribute('aria-expanded','true');
-  chatUi.toggle.textContent=chatUi.mobile?'HIDE':'HIDE CHAT';
+  chatExpanded=chatPreference;chatUi.panel.style.display=chatExpanded?'block':'none';
+  chatUi.toggle.style.display='block';chatUi.toggle.setAttribute('data-chat-unavailable','false');const fallback=document.getElementById?.('game-chat-unavailable');if(fallback)fallback.hidden=true;
+  chatUi.toggle.setAttribute('aria-expanded',String(chatExpanded));
+  chatUi.toggle.textContent=chatExpanded?'HIDE CHAT':'SHOW CHAT';
   renderChatCount();
  }
  // Duel-request UI removed. Player ATTACK stays available at any time as
@@ -310,7 +311,7 @@
  function showStatus(value,message){
   doc.dataset.climboriaMultiplayer=value;
   if(!badge){badge=document.createElement('div');badge.id='climboria-room-status';badge.style.cssText=
-   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#ffe3a3;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';document.body.appendChild(badge)}
+   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#ffe3a3;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';(document.getElementById?.('game-online-host')||document.body).appendChild(badge)}
   badge.setAttribute('data-state',value);
   badge.textContent=value==='connected'?'ONLINE: '+(known.size+1):message;
   if(value==='same-account-in-use'){
