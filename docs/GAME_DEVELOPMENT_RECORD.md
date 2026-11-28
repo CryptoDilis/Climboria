@@ -1,5 +1,11 @@
 # Climboria Game Development Record
 
+## Registered backpack gear inspection — 2026-11-29 PHT
+
+- **IMPLEMENTED** — The authenticated Profile projects the registered backpack weapon and shield stacks from the same storage read as capacity. `game/play.html` renders expandable item quantities, unit weight, and base damage and speed or base block. `game/multiplayer/client-presence.js` validates item data, tolerates older summary-only Workers, and clears records on sign-out. The Worker returns catalog attributes without stack IDs or vault contents. This surface has read access only.
+- **TESTED** — 91 focused Worker, client, and modern catalog tests passed. The exact response test verifies that the owner receives Riot Shield attributes while a different account cannot read the inventory. Chromium desktop and landscape touch opened the shield details from the Game Profile against the local Workerd SQLite ledger. Each showed 3 kg and 35% base block and cleared the entry on sign-out. The run used a seeded test identity.
+- **NEXT** — Verify the protected registered rollout and expose equip and unequip only after authoritative ownership, slot, and attribute calculations have been integrated. Vault transfers remain on the separately approved safe-zone and expedition channel path.
+
 ## Authenticated CP Player Profile integration — 2026-11-29 PHT
 
 - CP-PROVISION-01 implements an operator-only Cloudflare Queue consumer and internal ledger initialization in the actual Game Worker. It requires an explicitly named private queue and one-time approved operation identifier. Public HTTP requests cannot provision. A valid replay preserves existing totals and balances; incomplete state fails closed and storage outages retry. Local workerd running the repository Worker delivered a real queue message and persisted the initialized invariant in SQLite. Twenty-nine gateway/ledger tests passed. Production provisioning remains an operator release task.
