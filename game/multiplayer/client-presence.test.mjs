@@ -7,7 +7,7 @@ import {TextEncoder} from 'node:util';
 const source=readFileSync('game/multiplayer/client-presence.js','utf8');
 const config=JSON.parse(readFileSync('game/multiplayer/client-config.json','utf8'));
 const peer={id:'s_'+'a'.repeat(32),name:'Explorer B',model:'Jarrell',position:{x:0,y:9.5,z:-30}};
-function harness(enabled,{initialSession={user:{id:'verified-uuid'},access_token:'verified-token'},ticketGate=null,ticketJSONGate=null,sessionGate=null,ticketFailures=0,ticketStatuses=[],ticketPayloads=[],delayedClients=false,configUnavailable=false,configFailures=0,configGate=null,configBadSchema=false,refreshMode=null,guest=false,heroOwner=null,mobile=false,random=()=>0}={}){
+function harness(enabled,{initialSession={user:{id:'verified-uuid'},access_token:'verified-token'},ticketGate=null,ticketJSONGate=null,sessionGate=null,ticketFailures=0,ticketStatuses=[],ticketPayloads=[],delayedClients=false,configUnavailable=false,configFailures=0,configGate=null,configBadSchema=false,refreshMode=null,guest=false,heroOwner=null,mobile=false,random=()=>0,cpRead=null}={}){
  const state={session:initialSession,ticketFailures,ticketStatuses:[...ticketStatuses],ticketPayloads:[...ticketPayloads],configFailures,configCalls:0};
  const authListeners=[],intervals=[];
  const clients=[],adds=[],moves=[],removes=[],punches=[],speeches=[],calls=[],timers=[],created=[];
@@ -88,6 +88,7 @@ function harness(enabled,{initialSession={user:{id:'verified-uuid'},access_token
    return {ok:true,json:async()=>({schema:configBadSchema?2:1,enabled,
     endpoint:enabled?'https://rooms.climboria.fun/':null})};
   }
+  if(String(url)==='https://rooms.climboria.fun/cp/profile'&&cpRead)return cpRead(options);
   if(String(url)==='https://rooms.climboria.fun/ticket'){
    assert.equal(options.headers.Authorization,'Bearer '+state.session?.access_token);
    if(ticketGate)await ticketGate;
@@ -102,6 +103,7 @@ function harness(enabled,{initialSession={user:{id:'verified-uuid'},access_token
  };
  const context={window,document,fetch,URL,TextEncoder,AbortController,WebSocket:Socket,Math:Object.assign(Object.create(Math),{random}),
   Event:class{constructor(type){this.type=type}},
+  CustomEvent:class{constructor(type,{detail}){Object.assign(this,{type,detail})}},
   location:{href:'https://climboria.fun/game/play.html'},
   setTimeout:(fn,delay)=>{timers.push({fn,delay,cancelled:false});return timers.length},
   setInterval:(fn,delay)=>{intervals.push({fn,delay,cancelled:false});return intervals.length},clearInterval:id=>{if(intervals[id-1])intervals[id-1].cancelled=true},clearTimeout:id=>{if(timers[id-1])timers[id-1].cancelled=true},console};
@@ -282,7 +284,7 @@ test('live Game refuses the retired forced-Sanctuary mobile prompt',()=>{
  assert.doesNotMatch(game,/climboria:room-return-to-sanctuary/);
  assert.match(game,/const TP=\{1:\(\)=>tp\(0,-30,0\)/,
   'Game must keep Sanctuary at the actual protected server spawn center');
- assert.match(game,/client-presence\.js\?v=20261128-game-utility-1/,
+ assert.match(game,/client-presence\.js\?v=20261129-cp-profile-1/,
   'production Game must load fresh Nearby Chat and remote size renderer');
 });
 
@@ -1410,4 +1412,32 @@ test('network retries spread and cap, use fresh authenticated tickets, and reset
  await flush();
  assert.equal(h.clients.length,6);
  assert.equal(h.document.documentElement.dataset.climboriaMultiplayer,'login-required');
+});
+
+
+test('profile reads authenticated CP and discards replies after an account sign-out',async()=>{
+ let release;
+ const payload={ok:true,currency:'CP',max:1_000_000_000,balance:12,unmined:999_999_988,circulating:12};
+ let calls=0;
+ const h=harness(true,{cpRead:async options=>{
+  assert.equal(options.headers.Authorization,'Bearer verified-token');
+  assert.equal(options.credentials,'omit');
+  if(calls++===1)await new Promise(resolve=>{release=resolve});
+  return {ok:true,json:async()=>payload};
+ }});
+ await flush();
+ h.document.getElementById=id=>id==='player-profile-toggle'?{getAttribute:()=> 'true'}:null;
+ const results=[];
+ h.document.addEventListener('climboria:cp-profile',event=>results.push(event.detail));
+ h.document.dispatchEvent({type:'climboria:cp-profile-open'});
+ await flush();
+ assert.equal(results.at(-1).balance,12);
+ h.document.dispatchEvent({type:'climboria:cp-profile-open'});
+ await flush();
+ assert.equal(typeof release,'function');
+ h.authChange(null);
+ release();
+ await flush();
+ assert.equal(results.at(-1),null);
+ assert.equal(results.filter(Boolean).length,1);
 });

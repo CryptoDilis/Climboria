@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import gateway,{JarrellRoom} from './index.mjs';
+import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 
 const ORIGIN='https://climboria.fun',uid='f3ead054-abb4-47ba-b311-5aa7fe483f10';
 const token='eyJ.abcdef.signature',uid2='2790d4fe-1a26-4f5c-96d2-9a0fbcfb3021';
@@ -673,4 +674,44 @@ test('realtime ticket is one-time; no spoofed attack damage; two actual connecti
   back.close();
   assert.ok(memory.get('resume:'+uid)?.position,'logout preserves verified last coordinates');
  }finally{globalThis.Response=oldResponse;globalThis.WebSocketPair=oldPair}
+});
+
+
+test('Game CP profile reads the persistent ledger for the verified account only',async()=>{
+ const rows=new Map(),storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const flags={GAME_CP_PROFILE_ENABLED:'true'};
+ const room=new JarrellRoom({storage},flags);
+ const bindings={...env(room),...flags,ROOMS:{idFromName:name=>name,get:name=>{
+  if(name==='jarrell-peak')return {fetch:()=>assert.fail('public internal route reached a Durable Object')};
+  assert.equal(name,'climboria-global-cp-v1');return room;
+ }}};
+ let authenticated={id:uid,is_anonymous:false};
+ const oldFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json(authenticated);
+ const request=(path='/cp/profile')=>mkRequest(path,{headers:{Authorization:'Bearer '+token}});
+ try{
+  assert.equal((await gateway.fetch(request(),{})).status,404);
+  assert.equal((await gateway.fetch(request(),bindings)).status,503,'uninitialized storage must not invent a balance');
+  const roomId='preview-cp-economy-fixture',completionId='verified_completion';
+  const cp=createPrivateCpEconomy({roomId,storage,
+   resolveOwner:sessionId=>({sessionId,accountId:uid,roomId,registered:true,actorType:'player'}),
+   resolveInitialization:()=>true,resolveSpend:()=>null,
+   resolveEarn:sessionId=>({sessionId,roomId,accountId:uid,completionId,verified:true,actorType:'player',
+    activity:'worldBoss',chanceRoll:0,amountRoll:0})
+  });
+  assert.equal((await cp.initialize('approved_seed_intent')).ok,true);
+  assert.equal((await cp.earn(uid,completionId)).balance,10);
+  const result=await gateway.fetch(request(),bindings);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await result.json(),{ok:true,currency:'CP',max:1_000_000_000,balance:10,unmined:999_999_990,circulating:10});
+  authenticated={id:uid2,is_anonymous:false};
+  const second=await (await gateway.fetch(request(),bindings)).json();
+  assert.equal(second.balance,0);
+  assert.equal(second.circulating,10);
+  assert.equal((await gateway.fetch(request('/cp/profile?accountId='+uid),bindings)).status,400);
+  assert.equal((await gateway.fetch(request('/_cp-profile'),bindings)).status,404);
+  authenticated.is_anonymous=true;
+  assert.equal((await gateway.fetch(request(),bindings)).status,401);
+ }finally{globalThis.fetch=oldFetch}
 });
