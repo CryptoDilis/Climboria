@@ -32,10 +32,10 @@ function bountyState(v,id,g){
 // All resolvers are trusted server-side adapters, not client data. No random roll or
 // amount may be supplied by a public client. Stable globally unique completion IDs
 // must be issued by authoritative activity systems. No production initialization.
-export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,resolveSpend,resolveInitialization,resolveBountyFunding=null,resolveBountyKill=null}={}){
+export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,resolveSpend,resolveInitialization,resolveBountyFunding=null,resolveBountyKill=null,applyStorageUpgrade=null}={}){
  if(roomId!==ROOM||typeof storage?.transaction!=='function'||
     [resolveOwner,resolveEarn,resolveSpend,resolveInitialization].some(f=>typeof f!=='function')||
-    [resolveBountyFunding,resolveBountyKill].some(f=>f!==null&&typeof f!=='function'))
+    [resolveBountyFunding,resolveBountyKill,applyStorageUpgrade].some(f=>f!==null&&typeof f!=='function'))
   throw Error('Explicit private CP authority required');
  let unavailable=false;
  async function tx(fn){if(unavailable)return deny('cp-storage-unavailable');try{return await storage.transaction(fn);}catch{unavailable=true;return deny('cp-storage-unavailable');}}
@@ -73,9 +73,18 @@ export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,
    }else{if(p.balance<q.cost)return deny('cp-insufficient-balance');delta=-q.cost;}
    const next={...g,unmined:g.unmined-delta,circulating:g.circulating+delta,revision:g.revision+1},account={...p,balance:p.balance+delta};
    if(!globalState(next)||!int(account.balance)||account.balance>next.circulating-next.escrowed)return deny('cp-invalid-state');
+   let upgrade;
+   if(kind==='spend'&&['bag-expansion','vault-expansion'].includes(q.purpose)){
+    if(!applyStorageUpgrade)return deny('cp-spend-service-unavailable');
+    upgrade=await applyStorageUpgrade(t,{sessionId:session,accountId:a,orderId:i,purpose:q.purpose,cost:q.cost});
+    if(!upgrade?.ok)return deny(upgrade?.reason??'cp-spend-service-unavailable');
+    if(typeof upgrade.revalidate!=='function'||!upgrade.revalidate()||!valid())
+     throw Error('Storage upgrade authority changed');
+   }
    const receipt={version:1,id:i,accountId:a,kind,activity:kind==='earn'?q.activity:q.purpose,delta,revision:next.revision};
+   if(upgrade)receipt.service=upgrade.service;
    await t.put(KEY,next);await t.put(accountKey(a),account);await t.put(receiptKey(i),receipt);
-   if(!valid())throw Error('CP authority changed during write');
+   if(!valid()||upgrade&&!upgrade.revalidate())throw Error('CP authority changed during write');
    return {...view(next,account),receipt};
   });
  }

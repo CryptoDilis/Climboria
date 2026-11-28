@@ -207,6 +207,8 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Uses the recorded draft 30 kg capacity and graduated penalties as test defaults. The catalog provider supplies trusted per-item grams and stack limits. Vault contents contribute no weight. Withdrawing above the carrying limit is denied. If a catalog weight increases, an existing overweight owner can still deposit.
 - Four focused tests passed covering shared access, slot and weight limits, owner isolation, remote denial, revision races, rollback on revocation and reinspection. The implementation is private. Movement and combat enforcement, actual live ownership binding, authoritative death/vault races, CP-funded expansions and production remote channel timing still need integration.
 
+- The private CP purchase follow-up couples proven bag/vault upgrades and reserve recycling in one transaction. Recorded initial tier prices are configurable. Version 1 starts at tier zero and migrates with the first purchase. Thirteen focused tests passed, including original tiers, stale prices, replay, rejection without the effect adapter, and rollback across both ledgers. Public balance and storage actions remain gated.
+
 ## Phase 05 private equipment enhancement — 2026-11-28 PHT
 
 - A private account-scoped fixture provisions one synthetic pair of climbing gloves. Inspection resolves the verified owner. Enhancement advances exactly one rank from +0 to +10, deducts the authored test materials in the same transaction, and rejects a stale expected level.

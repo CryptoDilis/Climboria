@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createPrivateCpEconomy,CP_MAX,CP_RATES} from './private-cp-economy.mjs';
 const roomId='preview-cp-economy-fixture',a='account_player_alpha',b='account_player_bravo',s='session_player_alpha',t='session_player_bravo',init='initialization_once';
 function fixture(){
@@ -135,4 +136,57 @@ test('SQLite restart preserves escrow, global kill replay and ordinary reserve r
   db?.close();
   rmSync(dir,{recursive:true,force:true});
  }
+});
+
+test('personal storage upgrade and CP recycling commit together across retries',async()=>{
+ const f=fixture();
+ const storageRoom='preview-personal-storage-fixture';
+ const upgradeProofs=new Map();
+ const personalOptions={
+  roomId:storageRoom,storage:f.opts.storage,
+  resolveOwner:sessionId=>({roomId:storageRoom,accountId:f.owners.get(sessionId),sessionId,registered:true,actorType:'player'}),
+  resolveTransfer:()=>null,
+  resolveSeed:intent=>({roomId:storageRoom,accountId:a,intent,verified:true,backpack:[]}),
+  resolveItem:()=>null,
+  resolveUpgrade:(_,orderId)=>upgradeProofs.get(orderId),
+ };
+ const personal=createPrivatePersonalStorage(personalOptions);
+ const cp=()=>createPrivateCpEconomy({...f.opts,applyStorageUpgrade:personal.applyUpgradeInTransaction});
+ const c=cp();
+ await c.initialize(init);
+ await personal.initialize('personal_storage_seed');
+ for(let index=0;index<32;index++){
+  const id='upgrade_boss_completion_'+index;
+  f.earn(id);
+  assert.equal((await c.earn(s,id)).ok,true);
+ }
+ function upgrade(id,revision,cost,purpose){
+  f.spend(id,s,cost,purpose);
+  upgradeProofs.set(id,{roomId:storageRoom,accountId:a,sessionId:s,orderId:id,purpose,revision,eligible:true});
+ }
+ const bag='purchase_bag_upgrade_1',vault='purchase_vault_upgrade_1';
+ upgrade(bag,0,500,'bag-expansion');
+ assert.equal((await f.make().spend(s,bag)).reason,'cp-spend-service-unavailable');
+ assert.equal((await c.inspect(s)).balance,1600);
+ const bought=await c.spend(s,bag);
+ assert.equal(bought.balance,1100);
+ assert.deepEqual(bought.receipt.service,{tier:1,revision:1});
+ assert.equal((await cp().spend(s,bag)).reason,'cp-replay');
+ assert.equal((await personal.inspect(s)).backpack.slots,30);
+ assert.equal((await personal.inspect(s)).backpack.capacityGrams,45000);
+ upgrade(vault,1,999,'vault-expansion');
+ assert.equal((await c.spend(s,vault)).reason,'storage-upgrade-price-changed');
+ upgrade(vault,1,1000,'vault-expansion');
+ f.setFail(3);
+ assert.equal((await c.spend(s,vault)).reason,'cp-storage-unavailable');
+ f.setFail(0);
+ const restarted=cp();
+ assert.equal((await restarted.inspect(s)).balance,1100);
+ assert.equal((await personal.inspect(s)).vault.slots,30);
+ assert.equal((await restarted.spend(s,vault)).balance,100);
+ const final=await createPrivatePersonalStorage(personalOptions).inspect(s);
+ assert.equal(final.revision,2);
+ assert.equal(final.vault.slots,50);
+ assert.equal(final.vault.tier,1);
+ assert.equal((await restarted.supply()).unmined,CP_MAX-100);
 });
