@@ -7,6 +7,7 @@ import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
 import {V4FiveStageVerifierLocal} from "./V4FiveStageVerifierLocal.sol";
+import {V4CanonicalStakeRewardsLocal} from "./V4CanonicalStakingLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
 interface IFiveAsset {
@@ -61,6 +62,7 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
             if(a!=token.reserves(i)||a.codehash!=reserveHash[i])revert InvalidConfig();
         }
         if(!binding){
+            V4CanonicalStakeRewardsLocal(reserveAddress[0]).checkPins();
             if(address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash!=milestoneHash||
                address(V4GovernancePaymentLocal(vault[6]).dao()).codehash!=daoHash)revert InvalidConfig();
         }
@@ -98,6 +100,7 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         V4GovernancePaymentLocal(vault[6]).bind(reviewer,source,1000);
         milestoneHash=address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash;
         daoHash=address(V4GovernancePaymentLocal(vault[6]).dao()).codehash;
+        V4CanonicalStakeRewardsLocal(reserveAddress[0]).bind(stageVerifier.createStakePrincipal(reserveAddress[0],asset,address(this)));
         binding=false;_bound();
     }
     function vestingReleaseAllowed(address b) external view returns(bool){
@@ -119,7 +122,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     }
     function schedule(uint256 pool,bytes32 action,uint256 expected,uint256 from,uint256 until) external onlyWallet {
         _signed(from,until);_bound();
-        if((pool!=5&&pool!=6)||action==0||expected!=epoch)revert Forbidden();
+        if((pool!=0&&pool!=5&&pool!=6)||action==0||expected!=epoch)revert Forbidden();
+        if(pool==0&&V4CanonicalStakeRewardsLocal(reserveAddress[0]).approvalUntil(action)<=block.timestamp+2 days)revert Forbidden();
         bytes32 id=keccak256(abi.encode(pool,action));
         if(schedules[id].state!=0)revert Forbidden();
         schedules[id]=Schedule(epoch,block.timestamp+2 days,1);emit Scheduled(id,epoch,block.timestamp+2 days);
@@ -134,6 +138,12 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         bytes32 id=keccak256(abi.encode(pool,action));Schedule storage s=schedules[id];
         if(expected!=epoch||s.epoch!=epoch||s.state!=1||block.timestamp<s.ready)revert Forbidden();
         s.state=3;emit Executed(id);
+    }
+    function authorizeStaking(uint256 month,uint256 budget,uint256 total,uint256 expected,uint256 from,uint256 until) external onlyWallet {
+        _signed(from,until);_bound();
+        V4CanonicalStakeRewardsLocal r=V4CanonicalStakeRewardsLocal(reserveAddress[0]);
+        _execute(0,r.digest(month,budget,total,expected),expected);
+        r.authorize(month,budget,total,expected);
     }
     function payMilestone(V4MilestoneLocal.Request calldata x,uint256 from,uint256 until) external onlyWallet {
         _signed(from,until);_bound();
@@ -168,6 +178,6 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         if(address(token)==address(0))return selector==this.bindGenesis.selector&&len==164;
         return ((selector==this.schedule.selector||selector==this.cancel.selector||selector==this.cancelDistribution.selector)&&len==164)||
             (selector==this.payMilestone.selector&&len==324)||(selector==this.payDao.selector&&len==292)||
-            (selector==this.proposeDistribution.selector&&len==324);
+            (selector==this.proposeDistribution.selector&&len==324)||(selector==this.authorizeStaking.selector&&len==196);
     }
 }

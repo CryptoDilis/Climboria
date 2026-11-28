@@ -5,6 +5,7 @@ import {V4ClosedReserveFixture} from "./V4GenesisLocalFixture.sol";
 import {V4DistributionLocal,IV4DistributionControl} from "./V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4BoundVestingLocal,IV4VestingControl} from "./V4BoundVestingLocal.sol";
+import {V4CanonicalStakeRewardsLocal,IV4CanonicalStakeControl} from "./V4CanonicalStakingLocal.sol";
 
 // Local synthetic issuance, not approved production token.
 contract FiveVaultGenesisFixture is ERC20 {
@@ -14,7 +15,8 @@ contract FiveVaultGenesisFixture is ERC20 {
         require(team!=advisor&&team!=marketing&&advisor!=marketing);
         for(uint256 i;i<11;++i){
             address r;
-            if(i==1||i==2||i==8)r=address(new V4DistributionLocal(c,i));
+            if(i==0)r=address(new V4CanonicalStakeRewardsLocal(IV4CanonicalStakeControl(address(c))));
+            else if(i==1||i==2||i==8)r=address(new V4DistributionLocal(c,i));
             else if(i==5||i==6)r=address(new V4GovernancePaymentLocal(c,i));
             else if(i==7||i==9)r=address(new V4BoundVestingLocal(IV4VestingControl(address(c)),i==7?team:advisor,i));
             else r=address(new V4ClosedReserveFixture(i));
