@@ -717,7 +717,7 @@ try {
     !deathLoot.legacyDeadlinePreserved||!deathLoot.overlongDeadlineRejected||!deathLoot.fullBackpackPreserved||
     !deathLoot.mapAfterDeath?.visible||!deathLoot.mapAfterDeath?.orange||
     !deathLoot.mapAfterReload?.visible||!deathLoot.mapAfterReload?.orange||
-    !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||
+    !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||!deathLoot.highAboveRejected||
     deathLoot.mapAfterRecovery?.visible||deathLoot.mapAfterExpiry?.visible||
     deathLoot.droppedEvents!==2||deathLoot.recoveredEvents!==1)
     errors.push('Jarrell death carried-loot drop/E recover/90-second expiry lifecycle failed: '+JSON.stringify(deathLoot));

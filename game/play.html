@@ -2196,9 +2196,13 @@ function dropDeathLoot(){
  emit('death-loot-dropped',{x:P.x,z:P.z,itemCount:items.length,expiresAt:deathLootBag.expiresAt});
  return items.length;
 }
+function canReachDeathLoot(bag){
+ return P.mode==='walk'&&Math.hypot(P.x-bag.x,P.z-bag.z)<=DEATH_LOOT_RECOVERY_RANGE&&
+  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction());
+}
 function recoverDeathLoot(){
  const bag=deathLootBag;
- if(!bag||Math.hypot(P.x-bag.x,P.z-bag.z)>DEATH_LOOT_RECOVERY_RANGE)return false;
+ if(!bag||!canReachDeathLoot(bag))return false;
  if(Date.now()>=bag.expiresAt){clearDeathLootBag();return false;}
  const newSlots=bag.items.filter(item=>!inventory.some(owned=>owned.name===item.name)).length;
  // A previously carried legacy bag may restore its own slot count without increasing it.
@@ -2249,8 +2253,9 @@ function updateDeathLootBag(){
  deathLootBag.group.rotation.y+=.005;
  if(P.mode!=='walk'){deathLootPrompt.style.display='none';return;}
  const direction=lootRecoveryDirection(P.x,P.z,deathLootBag.x,deathLootBag.z,cameraYaw);
- deathLootPrompt.textContent=direction.distance<=DEATH_LOOT_RECOVERY_RANGE?
+ deathLootPrompt.textContent=canReachDeathLoot(deathLootBag)?
   (MOB?'USE':'E')+' · RECOVER DROPPED LOOT ('+remaining+'s)':
+  direction.distance<=DEATH_LOOT_RECOVERY_RANGE?'MOVE CLOSER TO DROPPED LOOT ('+remaining+'s)':
   direction.arrow+' DROPPED LOOT · '+direction.meters+'m · '+
    Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+' remaining';
  deathLootPrompt.style.display='block';
@@ -3136,7 +3141,11 @@ function deathLootLifecycleAudit(){
   const outsideRangePrompt=deathLootPrompt.textContent;
   const outsideRangeRejected=!recoverDeathLoot()&&!!deathLootBag&&inventory.length===0&&
    deathLootPrompt.style.display==='block'&&outsideRangePrompt.includes('remaining');
-  P.x=129;
+  Object.assign(P,{x:129,y:groundAt(129,125)+6,jumpState:'descent'});
+  updateDeathLootBag();
+  const highAboveRejected=!recoverDeathLoot()&&!!deathLootBag&&inventory.length===0&&
+   deathLootPrompt.textContent.startsWith('MOVE CLOSER TO DROPPED LOOT');
+  Object.assign(P,{y:groundAt(129,125)+1.75,jumpState:'grounded'});
   updateDeathLootBag();
   const nearDirectionPrompt=deathLootPrompt.textContent;
   const nearDirectionVisible=deathLootPrompt.style.display==='block'&&
@@ -3172,11 +3181,11 @@ function deathLootLifecycleAudit(){
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
-    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected,
+    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
    fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
-   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected};
+   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
  }finally{
   inventoryStorageKey=savedScope;
   clearDeathLootBag();
