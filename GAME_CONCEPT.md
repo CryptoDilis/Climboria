@@ -55,7 +55,7 @@ Rankings may track verified nonfinancial progression and CP earnings, with publi
 
 Player marketplace purchases settle in official Base CLIMB only. NPC purchases, crafting, repairs and other routine game services use CP; ordinary CP spending returns to unmined reserve.
 
-- Planned completed-sale platform fee: 2% of sale value, 1% Treasury Vault and 1% project revenue. No automatic Treasury-funded gameplay rewards.
+- Planned completed-sale platform fee: 2% of sale value, 1% Reward Vault and 1% separate internal accounting. No automatic Treasury-funded gameplay rewards. Separately owner-authorized prefunded Reward Vault treasure is planned, not live.
 - NFT minting is intended to have no Climboria platform minting fee; players pay network gas.
 - Marketplace, minting, fee collection, custody, reward accounting, and on-chain payouts must be implemented and reviewed before being described as live.
 
