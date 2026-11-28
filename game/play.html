@@ -1152,6 +1152,9 @@ function camp(){
  return {flame,light,remaining:CAMP_FUEL_SECONDS};
 }
 const CAMP_FUEL_SECONDS=120;
+const SEA_CATCHES=['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)'];
+const FRESHWATER_CATCHES=['Reed Carp','Golden Trout','Moonpool Koi','Woodland Perch'];
+const COOKABLE_FISH=new Set([...SEA_CATCHES.slice(0,3),...FRESHWATER_CATCHES]);
 const expeditionFire=camp();
 const expeditionWoodpile=(()=>{
  const x=POI.camp.x+11,z=POI.camp.z;
@@ -3464,6 +3467,15 @@ campfirePrompt.id='expedition-campfire-prompt';
 campfirePrompt.setAttribute('role','status');
 campfirePrompt.hidden=true;
 document.body.appendChild(campfirePrompt);
+const campCookButton=css(document.createElement('button'),'position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;max-width:calc(100vw - 24px);min-height:36px;padding:7px 12px;border:1px solid #dfae6388;border-radius:9px;background:#10191f;color:#ffe3a3;font:700 12px/1.4 system-ui;cursor:pointer');
+campCookButton.id='expedition-cook-fish';
+campCookButton.type='button';
+campCookButton.textContent='Cook Fish · 1 fish + 1 Wood';
+campCookButton.hidden=true;
+campCookButton.addEventListener('pointerdown',event=>{event.stopPropagation();releaseGameplayInput()});
+campCookButton.addEventListener('click',cookExpeditionFish);
+campCookButton.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation()});
+document.body.appendChild(campCookButton);
 function isGroundedForInteraction(){
  return P.mode==='walk'&&!P.swim&&(P.jumpState==='grounded'||P.jumpState==='land')&&
   Math.abs(P.y-groundAt(P.x,P.z)-1.75)<.6;
@@ -3476,6 +3488,24 @@ function canReachTreasureChest(chest){
   Math.abs(P.y-1.75-chest.g.position.y)<2.5&&isGroundedForInteraction();
 }
 function canReachCampfire(){return canReachCampSite(POI.camp)}
+function cookExpeditionFish(){
+ if(!canReachCampfire()||!expeditionFire.flame.visible)return;
+ const fish=inventory.find(item=>COOKABLE_FISH.has(item.name));
+ const wood=inventory.find(item=>item.name==='Wood');
+ if(!fish||!wood){toast('Cooking requires a raw fish and one Wood');return;}
+ const cooked=inventory.find(item=>item.name==='Cooked Fish');
+ if(!cooked&&inventory.length>=STARTING_BAG_SLOTS&&fish.qty>1&&wood.qty>1){
+  toast('Backpack full · make room for Cooked Fish');
+  return;
+ }
+ for(const ingredient of [fish,wood]){
+  if(--ingredient.qty===0)inventory.splice(inventory.indexOf(ingredient),1);
+ }
+ if(cooked)cooked.qty++;
+ else inventory.push({name:'Cooked Fish',qty:1});
+ publishInventory();
+ toast('Cooked Fish added to your backpack');
+}
 function setExpeditionShelter(deployed){
  expeditionShelter.tent.visible=deployed;
  expeditionShelter.packed.visible=!deployed;
@@ -3502,6 +3532,7 @@ function updateExpeditionCamp(dt){
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
  campfirePrompt.hidden=(!nearFire&&!nearShelter&&!nearWoodpile)||deathLootPrompt.style.display==='block'||
   chests.some(canReachTreasureChest);
+ campCookButton.hidden=campfirePrompt.hidden||!nearFire||!fire.flame.visible;
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
  let action;
@@ -3640,7 +3671,7 @@ function gameTick(dt,cp){
  }
  if(P.fish>0&&(P.fish-=dt)<=0){
   const waterBodyId=P.fishSource||'open_sea';
-  const table=waterBodyId==='open_sea'?['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)']:['Reed Carp','Golden Trout','Moonpool Koi','Woodland Perch'];
+  const table=waterBodyId==='open_sea'?SEA_CATCHES:FRESHWATER_CATCHES;
   const fish=table[Math.floor(Math.random()*table.length)];
   clearFishingCast();
   if(addInventoryItem(fish,1)){
