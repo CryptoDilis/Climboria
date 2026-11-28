@@ -7,6 +7,7 @@ import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
 import {V4FiveStageVerifierLocal} from "./V4FiveStageVerifierLocal.sol";
+import {V4BoundVestingLocal} from "./V4BoundVestingLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
 interface ISealedIdentity {
@@ -32,6 +33,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     V4VoteSourceLocal public immutable source;
     bytes32 public immutable sourceHash;
     address public marketing;
+    address public teamBeneficiary;
+    address public advisorBeneficiary;
     mapping(uint256=>address) public vault;
     mapping(uint256=>bytes32) public vaultHash;
     mapping(uint256=>address) public reserveAddress;
@@ -95,6 +98,9 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
                 if(ISealedIdentity(a).token()!=asset||ISealedIdentity(a).reserveId()!=i)revert InvalidConfig();
             }
         }
+        teamBeneficiary=_vestingIdentity(7);
+        advisorBeneficiary=_vestingIdentity(9);
+        if(teamBeneficiary==advisorBeneficiary)revert InvalidConfig();
         address[] memory members=new address[](5);
         for(uint256 i;i<5;++i){
             uint256 p=_id(i);address a=token.reserves(p);
@@ -114,13 +120,24 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         daoHash=address(V4GovernancePaymentLocal(vault[6]).dao()).codehash;
         binding=false;_bound();
     }
+    function _vestingIdentity(uint256 p) private view returns(address b){
+        V4BoundVestingLocal v=V4BoundVestingLocal(reserveAddress[p]);b=v.beneficiary();
+        if(address(v.control())!=address(this)||v.controlHash()!=address(this).codehash||v.allocation()!=_amount(p)||
+           v.start()==0||v.start()>block.timestamp||uint160(b)<=0xffff||b.code.length!=0||wallet.isOwner(b)||
+           b==marketing||b==reviewer||source.weight(b)!=0)revert InvalidConfig();
+    }
+    function vestingReleaseAllowed(address b) external view returns(bool){
+        validateConfig();_bound();
+        return !binding&&!transactionActive&&b.code.length==0&&!wallet.isOwner(b)&&
+            ((msg.sender==reserveAddress[7]&&b==teamBeneficiary)||(msg.sender==reserveAddress[9]&&b==advisorBeneficiary));
+    }
     function _validateStage(address stage,bytes32 expected,address m) private view returns(address asset,bytes32 h){
         if(address(stageVerifier).codehash!=stageVerifierHash)revert InvalidConfig();
         return stageVerifier.verify(stage,expected,address(this),m);
     }
     function recipientAllowed(address a) external view returns(bool){
         validateConfig();_bound();
-        if(binding||uint160(a)<=0xffff||a.code.length!=0||wallet.isOwner(a)||a==marketing||a==reviewer||source.weight(a)!=0||
+        if(binding||uint160(a)<=0xffff||a.code.length!=0||wallet.isOwner(a)||a==marketing||a==reviewer||a==teamBeneficiary||a==advisorBeneficiary||source.weight(a)!=0||
            a==address(wallet)||a==singleton||a==address(this)||a==address(token)||a==address(shared)||expenseContext[a]%2!=0||
            (pending.digest!=0&&a==pending.newOwner))return false;
         for(uint256 i;i<11;++i)if(a==token.reserves(i))return false;
@@ -166,7 +183,7 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     }
     function _rotationOwnerAllowed(address a) internal view override returns(bool){
         _roles();if(address(token)!=address(0))_bound();
-        return !binding&&a!=reviewer&&a!=marketing&&source.weight(a)==0;
+        return !binding&&a!=reviewer&&a!=marketing&&a!=teamBeneficiary&&a!=advisorBeneficiary&&source.weight(a)==0;
     }
     function _onNomination(address a) internal override {
         _mark(a);_mark(pending.oldOwner);

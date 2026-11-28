@@ -4,16 +4,19 @@ import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import {V4ClosedReserveFixture} from "./V4GenesisLocalFixture.sol";
 import {V4DistributionLocal,IV4DistributionControl} from "./V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
+import {V4BoundVestingLocal,IV4VestingControl} from "./V4BoundVestingLocal.sol";
 
 // Local synthetic issuance, not approved production token.
 contract FiveVaultGenesisFixture is ERC20 {
     address[11] public reserves;
-    constructor(IV4DistributionControl c,address marketing) ERC20("Five vault synthetic","FIVELOCAL"){
+    constructor(IV4DistributionControl c,address marketing,address team,address advisor) ERC20("Five vault synthetic","FIVELOCAL"){
         require(block.chainid==31337&&uint160(marketing)>0xffff&&marketing.code.length==0);
+        require(team!=advisor&&team!=marketing&&advisor!=marketing);
         for(uint256 i;i<11;++i){
             address r;
             if(i==1||i==2||i==8)r=address(new V4DistributionLocal(c,i));
             else if(i==5||i==6)r=address(new V4GovernancePaymentLocal(c,i));
+            else if(i==7||i==9)r=address(new V4BoundVestingLocal(IV4VestingControl(address(c)),i==7?team:advisor,i));
             else r=address(new V4ClosedReserveFixture(i));
             reserves[i]=r;_mint(r,reserveAmount(i));
         }
@@ -37,10 +40,10 @@ contract V4FiveGenesisStageLocal {
     address public marketing;
     FiveVaultGenesisFixture public token;
     bytes32 public manifest;
-    constructor(IV4DistributionControl c,address m){
+    constructor(IV4DistributionControl c,address m,address team,address advisor){
         if(block.chainid!=31337||address(c).code.length==0||m==address(c))revert InvalidStage();
         controller=address(c);controllerHash=address(c).codehash;marketing=m;
-        token=new FiveVaultGenesisFixture(c,m);
+        token=new FiveVaultGenesisFixture(c,m,team,advisor);
         manifest=_digest();
     }
     function _digest() private view returns(bytes32 h){
