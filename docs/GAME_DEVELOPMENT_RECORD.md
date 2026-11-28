@@ -102,7 +102,7 @@
 
 ## Local gathering and campfire refueling — 2026-11-29 PHT
 
-At Expedition Camp, the playable world now has a woodpile east of the hearth. A grounded interaction gathers one Wood stack unit when space is available. Restocking takes 120 active seconds. An exhausted campfire consumes one Wood and lights for 120 active seconds. `game/play.html` reuses the existing interaction and inventory save paths and `.github/scripts/game-smoke.mjs` covers capacity, airborne denial, a single gather, refueling, and restocking. The playable loop passed Chromium desktop and landscape touch. Shared stock, registered inventory and CP remain separate gated integrations.
+At Expedition Camp, the playable world now has a woodpile east of the hearth. A grounded interaction gathers one Wood stack unit when space is available. Restocking takes 120 active seconds. An exhausted campfire consumes one Wood and lights for 120 active seconds. `game/play.html` reuses the existing interaction and inventory save paths and `.github/scripts/game-smoke.mjs` covers capacity, airborne denial, a single gather, refueling, and restocking. The playable loop passed Chromium desktop and landscape touch. The existing isolated campfire test fixture was updated to supply the new stock dependency and exercise visible-time restocking. Shared stock, registered inventory and CP remain separate gated integrations.
 
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
