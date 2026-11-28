@@ -6,6 +6,7 @@ import {V4DistributionLocal,IV4DistributionControl} from "./V4DistributionLocal.
 import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
+import {V4FiveStageVerifierLocal} from "./V4FiveStageVerifierLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
 interface ISealedIdentity {
@@ -21,6 +22,10 @@ interface IFiveAsset {
 contract V4FiveSafeLocal is V4LocalEpochGuard {
     IFiveAsset public token;
     bytes32 public tokenHash;
+    address public genesisStage;
+    bytes32 public genesisManifest;
+    V4FiveStageVerifierLocal public immutable stageVerifier;
+    bytes32 public immutable stageVerifierHash;
     V4SharedEvidenceLocal private shared;
     bytes32 public registryHash;
     address public immutable reviewer;
@@ -43,6 +48,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     constructor(Safe w,address implementation,address r,V4VoteSourceLocal s) V4LocalEpochGuard(w,implementation){
         if(uint160(r)<=0xffff||r.code.length!=0||address(s).code.length==0||s.weight(r)!=0)revert InvalidConfig();
         reviewer=r;source=s;sourceHash=address(s).codehash;
+        V4FiveStageVerifierLocal v=new V4FiveStageVerifierLocal();
+        stageVerifier=v;stageVerifierHash=address(v).codehash;
     }
     function _id(uint256 i) private pure returns(uint256){return i==0?1:i==1?2:i==2?5:i==3?6:8;}
     function _amount(uint256 i) private pure returns(uint256){
@@ -69,13 +76,15 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         validateConfig();_roles();_authorizationWindow(from,until);
         if(!transactionActive||binding)revert Forbidden();
     }
-    function bindGenesis(address asset,bytes32 expectedHash,address m,uint256 from,uint256 until) external onlyWallet {
+    function bindGenesis(address stage,bytes32 expectedManifest,address m,uint256 from,uint256 until) external onlyWallet {
         _signed(from,until);
+        (address asset,bytes32 expectedHash)=_validateStage(stage,expectedManifest,m);
         if(address(token)!=address(0)||asset.code.length==0||asset.codehash!=expectedHash||pending.digest!=0||
            uint160(m)<=0xffff||m.code.length!=0||wallet.isOwner(m)||m==reviewer||source.weight(m)!=0)revert Forbidden();
         address[] memory owners=wallet.getOwners();
         for(uint256 i;i<5;++i)if(owners[i]==reviewer||source.weight(owners[i])!=0)revert Forbidden();
         binding=true;token=IFiveAsset(asset);tokenHash=expectedHash;marketing=m;
+        genesisStage=stage;genesisManifest=expectedManifest;
         if(token.totalSupply()!=888888888000000||token.balanceOf(m)!=3111111108000)revert InvalidConfig();
         for(uint256 i;i<11;++i){
             address a=token.reserves(i);
@@ -104,6 +113,10 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         milestoneHash=address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash;
         daoHash=address(V4GovernancePaymentLocal(vault[6]).dao()).codehash;
         binding=false;_bound();
+    }
+    function _validateStage(address stage,bytes32 expected,address m) private view returns(address asset,bytes32 h){
+        if(address(stageVerifier).codehash!=stageVerifierHash)revert InvalidConfig();
+        return stageVerifier.verify(stage,expected,address(this),m);
     }
     function recipientAllowed(address a) external view returns(bool){
         validateConfig();_bound();

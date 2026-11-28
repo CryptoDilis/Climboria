@@ -5,12 +5,13 @@ import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
 import {V4FiveSafeLocal} from "../src/V4FiveSafeLocal.sol";
+import {V4FiveStageVerifierLocal} from "../src/V4FiveStageVerifierLocal.sol";
 import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "../src/V4DaoAuthorizationLocal.sol";
 import {V4SharedEvidenceLocal} from "../src/V4SharedEvidenceLocal.sol";
-import {FiveVaultGenesisFixture} from "./V4FiveVaultLocal.t.sol";
+import {FiveVaultGenesisFixture,V4FiveGenesisStageLocal} from "../src/V4FiveGenesisStageLocal.sol";
 interface VmFiveSafe {
     function chainId(uint256) external;
     function warp(uint256) external;
@@ -29,7 +30,7 @@ contract V4FiveSafeLocalTest {
     address constant A=address(0x100004);
     address constant B=address(0x100005);
     uint256[3] keys=[uint256(0x12345),uint256(0x23456),uint256(0x34567)];
-    Safe wallet;V4FiveSafeLocal guard;FiveVaultGenesisFixture token;
+    Safe wallet;V4FiveSafeLocal guard;FiveVaultGenesisFixture token;V4FiveGenesisStageLocal stage;
     V4VoteSourceLocal source;V4MilestoneLocal milestone;V4DaoAuthorizationLocal dao;
     function setUp() public {
         vm.chainId(31337);vm.warp(START);
@@ -43,9 +44,14 @@ contract V4FiveSafeLocalTest {
         for(uint256 i;i<3;++i)owners[i]=vm.addr(keys[i]);owners[3]=address(0x104);owners[4]=address(0x105);
         V4LocalGuardBootstrap bootstrap=new V4LocalGuardBootstrap();
         wallet.setup(owners,3,address(bootstrap),abi.encodeCall(bootstrap.install,(address(guard))),address(0),address(0),0,payable(address(0)));
-        token=new FiveVaultGenesisFixture(IV4DistributionControl(address(guard)),MARKETING);
-        bytes memory data=abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,START,START+1 hours));
-        reject(data,2);quorum(data);
+        stage=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);token=stage.token();
+        bytes memory data=abi.encodeCall(guard.bindGenesis,(address(stage),stage.manifest(),MARKETING,START,START+1 hours));
+        reject(abi.encodeCall(guard.bindGenesis,(address(stage),bytes32(uint256(1)),MARKETING,START,START+1 hours)),3);
+        reject(abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,START,START+1 hours)),3);
+        reject(data,2);
+        address verifier=address(guard.stageVerifier());bytes memory original=verifier.code;
+        vm.etch(verifier,hex"60006000f3");reject(data,3);vm.etch(verifier,original);
+        quorum(data);
         milestone=V4GovernancePaymentLocal(guard.vault(5)).milestone();
         dao=V4GovernancePaymentLocal(guard.vault(6)).dao();
     }
@@ -95,7 +101,7 @@ contract V4FiveSafeLocalTest {
         V4MilestoneLocal.Request memory x=mreq(1);approve(x);bytes32 id=milestone.digest(x);
         quorum(sched(5,id));quorum(abi.encodeCall(guard.cancel,(5,id,1,START,START+1 hours)));
         reject(sched(5,id),3);vm.warp(START+3 days);reject(md(x),3);
-        reject(abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,block.timestamp,block.timestamp+1 hours)),3);
+        reject(abi.encodeCall(guard.bindGenesis,(address(stage),stage.manifest(),MARKETING,block.timestamp,block.timestamp+1 hours)),3);
         require(milestone.spent()==0);
     }
     function testSharedEvidenceWithActualSafeDistribution() public {
@@ -184,5 +190,41 @@ contract V4FiveSafeLocalTest {
         if(daoFirst){quorum(dd(y));reject(md(x),3);}
         else{quorum(md(x));reject(dd(y),3);}
         require(token.balanceOf(PAYEE)==x.amount&&milestone.spent()+dao.spent()==x.amount);
+    }
+
+    function testStageManifestBindsExactDeploymentAndAllReserves() public {
+        require(guard.genesisStage()==address(stage)&&guard.genesisManifest()==stage.manifest());
+        stage.validate(stage.manifest());
+        V4FiveGenesisStageLocal other=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
+        require(other.manifest()!=stage.manifest()&&address(other.token())!=address(token));
+        bytes32 expected=stage.manifest();
+        vm.expectRevert();other.validate(expected);
+        for(uint256 i;i<11;++i){
+            address a=token.reserves(i);bytes memory original=a.code;vm.etch(a,hex"60006000f3");
+            vm.expectRevert();stage.validate(expected);vm.etch(a,original);
+        }
+        stage.validate(expected);
+    }
+    function testStageRejectsControllerMutationAndPublicChain() public {
+        bytes32 expected=stage.manifest();
+        bytes memory original=address(guard).code;vm.etch(address(guard),hex"60006000f3");
+        vm.expectRevert();stage.validate(expected);vm.etch(address(guard),original);
+        vm.chainId(8453);vm.expectRevert();stage.validate(expected);
+        vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
+        vm.chainId(84532);vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
+        vm.chainId(31337);stage.validate(expected);
+    }
+
+    function testExactVerifierAndStageDomain() public {
+        V4FiveStageVerifierLocal verifier=guard.stageVerifier();
+        require(address(verifier).codehash==guard.stageVerifierHash());
+        require(address(verifier).codehash==keccak256(type(V4FiveStageVerifierLocal).runtimeCode));
+        bytes32 expected=stage.manifest();
+        (address asset,bytes32 h)=verifier.verify(address(stage),expected,address(guard),MARKETING);
+        require(asset==address(token)&&h==address(token).codehash);
+        vm.expectRevert();verifier.verify(address(stage),expected,address(this),MARKETING);
+        vm.expectRevert();verifier.verify(address(stage),expected,address(guard),PAYEE);
+        vm.expectRevert();verifier.verify(address(token),expected,address(guard),MARKETING);
+        vm.expectRevert();verifier.verify(address(stage),bytes32(uint256(1)),address(guard),MARKETING);
     }
 }
