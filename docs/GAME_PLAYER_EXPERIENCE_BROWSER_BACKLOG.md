@@ -17,6 +17,8 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] Verify local chest elevation and swim denial in exact CI. Chromium passed the actual Geode Chest lifecycle including denied attempts, full backpack, grounded pickup, and cave-floor respawn.
 
+- [ ] CP-PROFILE-01: provision and verify the authenticated CP Profile route in the protected Game Worker. Local browser and ledger integration verified. Then bind trusted activity completions to CP earning.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

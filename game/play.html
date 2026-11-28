@@ -2265,8 +2265,21 @@ invPanel.addEventListener('keydown',event=>{
 });
 const profileToggle=document.getElementById('player-profile-toggle');
 let inspectedProfileItem=null;
+let cpProfile=null;
+const cpFields=[['CP balance','balance'],['Unmined CP Reserve','unmined'],['Circulating CP Supply','circulating']];
+const formatCp=key=>cpProfile?cpProfile[key].toLocaleString('en-US')+' CP':'Unavailable';
+document.addEventListener('climboria:cp-profile',event=>{
+ if(invPanel.style.display==='none')return;
+ cpProfile=event.detail;
+ for(const [,key] of cpFields){
+  const row=document.getElementById('profile-cp-'+key);
+  if(row)row.textContent=formatCp(key);
+ }
+});
 function closePlayerProfile(restoreFocus=false){
  inspectedProfileItem=null;
+ cpProfile=null;
+ document.dispatchEvent(new Event('climboria:cp-profile-close'));
  invPanel.style.display='none';
  profileToggle.setAttribute('aria-expanded','false');
  if(restoreFocus)profileToggle.focus();
@@ -2359,7 +2372,7 @@ function renderInventory(){
  overview.append(portrait,name);invPanel.append(overview);
  updateProfileHeroPreview();
  function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
- profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
+ profileRows('Overview',[...cpFields.map(([label,key])=>[label,formatCp(key),'profile-cp-'+key]),['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
@@ -2538,6 +2551,7 @@ function toggleInventory(){
  renderInventory();
  invPanel.style.display='block';
  profileToggle.setAttribute('aria-expanded','true');
+ document.dispatchEvent(new Event('climboria:cp-profile-open'));
  releaseGameplayInput();
  mapPanel.classList.remove('map-expanded');
  document.getElementById('game-info-panel').hidden=true;
@@ -5208,6 +5222,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261128-game-utility-1"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-cp-profile-1"></script>
 </body>
 </html>
