@@ -113,3 +113,9 @@ or production-ready PvP.**
 The endpoint is read-only. The activity proof producers, ledger provisioning procedure and protected registered-account deployment are separate work.
 
 Set `GAME_STORAGE_PROFILE_ENABLED=true` only after the same named object has verified storage records. The same authenticated request then returns a separate storage summary. Currently supported gear uses the modern weapon/shield weight catalog and one unit per gear stack. Unknown weights leave the summary unavailable. Protected transfer and equipment actions are not enabled by the read flag.
+
+### Operator-led CP initialization
+
+Provision through a private Cloudflare Queue bound to the Game Worker using an approved operator account. Configure the consumer and set `GAME_CP_PROVISIONING_QUEUE` to its exact name and `GAME_CP_PROVISIONING_ID` to the one-time approved operation identifier. The operator sends `{"type":"initialize-cp-ledger","approvalId":"<approved id>"}` through that queue. The Worker dispatches to the dedicated ledger object. A valid replay preserves the existing initialized ledger and balances. A partial existing state is rejected and logged. Storage errors retry without resetting the ledger.
+
+Confirm the reserve/circulation totals and account isolation on protected staging, then remove the provisioning configuration and consumer before enabling wider reads. No default queue or schedule is configured in the repository.

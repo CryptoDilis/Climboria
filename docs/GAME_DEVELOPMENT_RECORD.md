@@ -2,6 +2,8 @@
 
 ## Authenticated CP Player Profile integration — 2026-11-29 PHT
 
+- CP-PROVISION-01 implements an operator-only Cloudflare Queue consumer and internal ledger initialization in the actual Game Worker. It requires an explicitly named private queue and one-time approved operation identifier. Public HTTP requests cannot provision. A valid replay preserves existing totals and balances; incomplete state fails closed and storage outages retry. Local workerd running the repository Worker delivered a real queue message and persisted the initialized invariant in SQLite. Twenty-nine gateway/ledger tests passed. Production provisioning remains an operator release task.
+
 - Registered Storage Profile reads the authorized backpack and vault in the same Durable Object transaction as the optional CP summary. The independent storage flag enables persisted occupied slots, exact carried weight and capacity, encumbrance penalties, and actual vault occupancy. It uses approved weapon and shield weights with one item per gear stack. A record with an unknown or unweighted item stays unavailable. Legacy local backpack inspection remains clearly scoped to local progress.
 - The authenticated Worker test seeded an actual registered Riot Shield into the storage ledger and verified 3 kg, 20/30 capacities, and denial to a different account. Ninety-nine focused tests passed. The actual desktop and landscape touch Profile rendered the intercepted storage response and cleared account data on sign-out. Production provisioning, approved material weights, protected transfer channels, and equipment mutation remain integration tasks.
 

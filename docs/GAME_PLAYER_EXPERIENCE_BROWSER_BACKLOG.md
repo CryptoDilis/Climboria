@@ -21,6 +21,8 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] Verify the registered storage summary with provisioned accounts, then bind authoritative transfer and equipment actions. The shared Profile read uses verified ledger counts and weights.
 
+- [ ] Verify one-time CP initialization through the protected operator queue and remove provisioning access after checking the ledger. The private local workerd Queue and SQLite path passed.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

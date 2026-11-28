@@ -73,3 +73,5 @@ Production CP earning, bounty settlement and Reward Vault figures remain unavail
 The playable Profile has an authenticated read path for persisted CP balance and reserve/circulation totals. The Game Worker leaves it disabled until an operator provisions the ledger and sets the CP Profile flag. No balancing or issuance rules changed. Registered-player verification and authoritative activity integration remain open.
 
 The storage summary uses the approved gear weights and existing encumbrance calculation. Its separate Worker flag keeps registered backpack and vault counts unavailable until the operator provisions a verified owner record. Storage writes and unknown material weights remain separate release work.
+
+The operator provisioning candidate initializes the 1-billion unmined reserve through a private approved queue. Replay preserves initialized totals. The consumer and configuration stay absent until an approved staging or production operation. This establishes the ledger reserve and does not award CP to any account.
