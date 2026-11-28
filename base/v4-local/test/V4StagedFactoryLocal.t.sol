@@ -21,6 +21,8 @@ contract V4StagedFactoryLocalTest {
     uint256[3] keys=[uint256(0x12345),uint256(0x23456),uint256(0x34567)];
     V4StagedFactoryLocal.Pins pins;
     V4StagedFactoryLocal factory;
+    Safe private testWallet;
+    V4DistributionGuardLocal private testGuard;
     function setUp() public {
         vm.chainId(31337);vm.warp(START);
         for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[j],keys[i])=(keys[i],keys[j]);
@@ -35,21 +37,22 @@ contract V4StagedFactoryLocalTest {
     function owners() private returns(address[] memory a){
         a=new address[](5);for(uint256 i;i<3;++i)a[i]=vm.addr(keys[i]);a[3]=address(0x104);a[4]=address(0x105);
     }
-    function signatures(Safe wallet,address to,bytes memory data,uint256 count) private returns(bytes memory sigs){
-        bytes32 h=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+    function signatures(bytes memory data,uint256 count) private returns(bytes memory sigs){
+        bytes32 h=testWallet.getTransactionHash(address(testGuard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),testWallet.nonce());
         for(uint256 i;i<count;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],h);sigs=abi.encodePacked(sigs,r,s,v);}
     }
-    function execute(Safe wallet,address to,bytes memory data,bytes memory sigs) private returns(bool){
-        return wallet.execTransaction(to,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+    function execute(bytes memory data,bytes memory sigs) private returns(bool){
+        return testWallet.execTransaction(address(testGuard),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
     }
     function testActualSafeQuorumAndSealedGenesis() public {
-        (Safe wallet,V4DistributionGuardLocal guard)=factory.create(owners());guard.validateConfig();
+        (testWallet,testGuard)=factory.create(owners());
+        Safe wallet=testWallet;V4DistributionGuardLocal guard=testGuard;guard.validateConfig();
         require(wallet.getThreshold()==3&&guard.deployerHash()==pins.helperHash);
         bytes memory data=abi.encodeCall(guard.issueLocal,(1,MARKETING,START,START+1 hours));
-        bytes memory two=signatures(wallet,address(guard),data,2);
-        vm.expectRevert();execute(wallet,address(guard),data,two);
+        bytes memory two=signatures(data,2);
+        vm.expectRevert();execute(data,two);
         require(wallet.nonce()==0&&address(guard.token())==address(0));
-        require(execute(wallet,address(guard),data,signatures(wallet,address(guard),data,3)));
+        require(execute(data,signatures(data,3)));
         V4DistributionGenesisLocal token=guard.token();
         require(token.totalSupply()==888888888000000&&token.balanceOf(MARKETING)==3111111108000);
         for(uint256 i;i<11;++i){
