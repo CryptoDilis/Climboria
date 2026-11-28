@@ -59,7 +59,7 @@ contract V4DistributionGuardLocal is V4LocalEpochGuard {
     }
     function _roleAllowed(address a) private view returns(bool){
         if(a==address(0)||uint160(a)<=0xffff||a.code.length!=0||wallet.isOwner(a)||a==address(wallet)||
-           a==address(this)||a==singleton||a==address(deployer)||a==token.marketingWallet()||a==address(token)||
+           a==address(this)||a==singleton||a==address(deployer)||a==token.marketingWallet()||a==address(token)||a==address(evidenceRegistry)||
            (pending.digest!=0&&block.timestamp<pending.expiresAt&&a==pending.newOwner))return false;
         // Reserved addresses stay excluded even if code is absent.
         for(uint256 i;i<11;++i)if(a==token.reserves(i))return false;
@@ -102,9 +102,10 @@ contract V4DistributionFactoryLocal {
     Safe public immutable singleton;
     V4LocalGuardBootstrap public immutable bootstrap;
     V4DistributionGenesisDeployer public immutable helper;
-    constructor(V4DistributionGenesisDeployer staged){
-        require(block.chainid==31337&&address(staged).code.length!=0);
-        singleton=new Safe();bootstrap=new V4LocalGuardBootstrap();helper=staged;
+    constructor(){
+        require(block.chainid==31337);
+        // Compile and create the exact helper; do not accept caller-selected code.
+        singleton=new Safe();bootstrap=new V4LocalGuardBootstrap();helper=new V4DistributionGenesisDeployer();
     }
     function create(address[] calldata owners) external returns(Safe wallet,V4DistributionGuardLocal guard){
         require(block.chainid==31337&&owners.length==5);

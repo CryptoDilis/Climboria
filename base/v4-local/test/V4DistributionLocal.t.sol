@@ -13,6 +13,7 @@ interface VmDist {
     function sign(uint256,bytes32) external returns(uint8,bytes32,bytes32);
     function expectRevert() external;
     function prank(address) external;
+    function etch(address,bytes calldata) external;
 }
 contract V4DistributionLocalTest {
     VmDist constant vm=VmDist(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -26,13 +27,17 @@ contract V4DistributionLocalTest {
         for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[i],keys[j])=(keys[j],keys[i]);
         address[] memory owners=new address[](5);
         for(uint256 i;i<3;++i)owners[i]=vm.addr(keys[i]);owners[3]=address(0x104);owners[4]=address(0x105);
-        V4DistributionFactoryLocal f=new V4DistributionFactoryLocal(new V4DistributionGenesisDeployer());
+        V4DistributionFactoryLocal f=new V4DistributionFactoryLocal();
+        require(address(f.helper()).codehash==keccak256(type(V4DistributionGenesisDeployer).runtimeCode));
         (wallet,guard)=f.create(owners);
         quorum(abi.encodeCall(guard.issueLocal,(1,MARKETING,START,START+1 hours)));
         token=guard.token();registry=guard.registry();
     }
     function signatures(bytes memory data,uint256 count) private returns(bytes memory sigs){
-        bytes32 h=wallet.getTransactionHash(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+        return signaturesTo(address(guard),data,count);
+    }
+    function signaturesTo(address to,bytes memory data,uint256 count) private returns(bytes memory sigs){
+        bytes32 h=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
         for(uint256 i;i<count;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],h);sigs=abi.encodePacked(sigs,r,s,v);}
     }
     function exec(bytes memory data,bytes memory sigs) private returns(bool){
@@ -105,5 +110,68 @@ contract V4DistributionLocalTest {
         V4DistributionLocal a=guard.vaults(1);
         vm.expectRevert();a.execute(id);
         reject(proposal(1,1,bytes32(uint256(3)),bytes32(uint256(4)),48),3);
+    }
+
+    function testActualRotationInvalidatesAllVaults() public {
+        vm.warp(START+30 days);
+        bytes32[3] memory ids;
+        ids[0]=propose(1,1,bytes32(uint256(1)),bytes32(uint256(4)),1);
+        ids[1]=propose(2,1,bytes32(uint256(2)),bytes32(uint256(5)),1);
+        ids[2]=propose(8,1,bytes32(uint256(3)),bytes32(uint256(6)),1);
+        address[] memory owners=wallet.getOwners();address replacement=address(0x100006);
+        quorum(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],replacement,block.timestamp,block.timestamp+1 hours));
+        bytes memory swap=abi.encodePacked(abi.encodeWithSignature("swapOwner(address,address,address)",owners[3],owners[4],replacement),uint256(1));
+        bytes memory sigs=signaturesTo(address(wallet),swap,3);
+        vm.warp(START+32 days);
+        require(wallet.execTransaction(address(wallet),0,swap,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs));
+        require(guard.epoch()==2&&wallet.isOwner(replacement));
+        for(uint256 i;i<3;++i){
+            V4DistributionLocal v=guard.vaults(i==2?8:i+1);
+            vm.expectRevert();v.execute(ids[i]);
+            (address paid,)=registry.consumed(bytes32(i+1));require(paid==address(0));
+        }
+        require(token.balanceOf(PAYEE)==0);
+    }
+    function testNominationCancellationDoesNotReviveAcrossVaults() public {
+        bytes32 a=propose(1,1,bytes32(uint256(1)),bytes32(uint256(3)),0);
+        bytes32 b=propose(2,1,bytes32(uint256(2)),bytes32(uint256(4)),0);
+        address[] memory owners=wallet.getOwners();
+        quorum(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],PAYEE,START,START+1 hours));
+        quorum(abi.encodeWithSignature("cancelRotation(uint256,uint256)",1,1));
+        require(guard.expenseContext(PAYEE)==1&&!guard.recipientAllowed(PAYEE));
+        quorum(abi.encodeCall(guard.releaseRecipient,(1,PAYEE,1,START,START+1 hours)));
+        require(guard.expenseContext(PAYEE)==2&&guard.recipientAllowed(PAYEE));
+        V4DistributionLocal v1=guard.vaults(1);V4DistributionLocal v2=guard.vaults(2);
+        vm.warp(START+2 days);
+        vm.expectRevert();v1.execute(a);
+        vm.expectRevert();v2.execute(b);
+        require(token.balanceOf(PAYEE)==0);
+    }
+    function testRegistryMutationBlocksAllPaymentsAndRestores() public {
+        bytes32 id=propose(1,1,bytes32(uint256(1)),bytes32(uint256(2)),0);
+        V4DistributionLocal v=guard.vaults(1);bytes memory original=address(registry).code;
+        vm.etch(address(registry),hex"60006000f3");
+        vm.warp(START+2 days);vm.expectRevert();v.execute(id);
+        vm.etch(address(registry),original);v.execute(id);
+        require(token.balanceOf(PAYEE)==1);
+    }
+    function testOtherMemberCodeMutationBlocksExecution() public {
+        bytes32 id=propose(1,1,bytes32(uint256(1)),bytes32(uint256(2)),0);
+        V4DistributionLocal a=guard.vaults(1);address b=address(guard.vaults(2));bytes memory original=b.code;
+        vm.etch(b,hex"60006000f3");
+        vm.warp(START+2 days);vm.expectRevert();a.execute(id);
+        vm.etch(b,original);a.execute(id);
+        require(token.balanceOf(PAYEE)==1);
+    }
+    function testFuzz_CompetingCommunityPaymentsCannotExceedCap(uint256 raw) public {
+        V4DistributionLocal a=guard.vaults(1);(,uint256 cap)=a.snapshot();
+        uint256 amount=1+raw%cap;
+        bytes32 x=propose(1,amount,bytes32(uint256(1)),bytes32(uint256(2)),0);
+        bytes32 y=propose(1,cap-amount+1,bytes32(uint256(3)),bytes32(uint256(4)),0);
+        vm.warp(START+2 days);a.execute(x);
+        vm.expectRevert();a.execute(y);
+        (uint256 spent,uint256 left)=a.snapshot();
+        require(spent==amount&&left==cap-amount&&token.balanceOf(PAYEE)==amount);
+        (address paid,)=registry.consumed(bytes32(uint256(3)));require(paid==address(0));
     }
 }
