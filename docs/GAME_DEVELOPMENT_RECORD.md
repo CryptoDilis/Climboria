@@ -368,6 +368,11 @@ returns HTTP 404.
 - An active cast is tied to its fishing spot. Leaving the interaction range or entering swimming cancels it before a reward can resolve. Respawn and position restore clear the cast along with the old movement state.
 - Gameplay smoke checks that leaving at the interaction boundary awards no catch and that a respawn drops the old cast. In-range catches still follow backpack capacity rules. Local Chromium verified a real sea-dock cast canceled on departure, the respawn reset, and both in-range capacity paths.
 
+## Private Vengeance authority — 2026-11-28 PHT
+
+- Stores verified registered-player defeats and permanent per-target eligibility. Use leaves history intact. Trusted room snapshots gate live target, Sanctuary and party consent. Among the supplied collision candidates, the authority picks closest valid distinct landings. That plan and one stone consumption share the same private transaction. Failures roll everything back and expose no coordinates.
+- Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
+
 ## Phase 04 private drop expiry — 2026-11-28 PHT
 
 - The isolated drop-claim fixture now writes a 90-second lifetime in room storage before a claim can proceed. New room instances reuse the stored deadline. At expiry the transaction denies pickup, and an issued or consumed drop cannot be reissued to reset its lifetime. Receipt and inventory slot still commit atomically.
