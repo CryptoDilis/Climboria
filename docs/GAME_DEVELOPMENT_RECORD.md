@@ -2,9 +2,13 @@
 
 ## Premium Game HUD and Reward Vault policy — 2026-11-28 PHT
 
+- HUD-01 notification follow-up distinguishes an active cloud-save failure from the last message displayed. Reading clears the unread indicator. An identical error after a successful or local-only state raises it again. In playable Chromium with the original Jarrell GLB and an isolated save API adapter, the real save script reported a failure, hidden successful sync, and the recurring failure. Both errors raised unread and reading cleared it. Production account acceptance remains open.
+- Reward Vault, the Game hub marketplace preview and the Game wallet page now describe CP as the gameplay reward currency and show that CP earning is currently unavailable. The copy preserves owner-only cryptocurrency treasure and the planned marketplace settlement policy. No public CP adapter is connected.
+
 - HUD-03 follow-up renders the already loaded selected hero into a 144 × 176 profile canvas, using the gameplay renderer and a temporary render target. The canvas is cached per loaded hero. Opening releases movement input and focuses Close. Close or Escape returns focus to the player card. Local Chromium used the original Adventurer GLB at 1160 × 760 and Jarrell GLB at 844 × 390 with touch. Both showed rendered pixels, no horizontal overflow or page/frame errors, and continued normal world rendering after reopening. Portrait phone play remains subject to the existing rotate screen. Exact CI and physical device checks pending.
 
 - HUD-03 follow-up also shows current and maximum vitals alongside the existing runtime ground speed, stamina recovery and local punch cooldown. Server Attack Speed remains unavailable. Profile keyboard input stays in the panel while focused. Local Chromium verified no punch or teleport when those keys were pressed, on desktop and landscape touch layouts. [Merged HUD readiness](https://github.com/CryptoDilis/Climboria/actions/runs/46155060271) passed separately.
+- HUD-03 backpack inspection follow-up shows the actual name and quantity of a selected local stack. Occupied slots support keyboard and touch selection; the empty cells preserve the 20-slot layout. Local Chromium checked real desktop and landscape touch gameplay pages against a seeded local stack, with no inventory mutation when inspecting. Authoritative gear, item actions and weight remain separate.
 - Exact intermediate UI head c9e27f3d3a79fb8ba6b0e2b14dc0d4b7de649f35: CP and autonomous NPC foundation passed; authenticated gateway 46153522976, server authority 46153523012 and NPC chat 46153522986 failed the same stale cache-version assertion (client-presence.test.mjs:280), after bumping the production script version to game-utility-1. Logs checked; d306b161d12457590f5157be0aa7ce2b17077d20 updates the exact pinned version assertion, preserving the reload check. Browser runs at that intermediate head cancelled after further commits. Fresh exact-head native and browser CI still required; no merge.
 - Latest master autonomous Game order supersedes prior fee and reward descriptions: 2% marketplace fee split 1% Reward Vault / 1% internal Treasury Vault, no separate revenue fee. Only owner may authorize separately prefunded cryptocurrency treasure; automatic deposit of marketplace fee into Reward Vault is permitted, automatic allocation into chests or Treasury-funded gameplay payouts forbidden. No NPC claims, paid entry/odds boost or automatic official CLIMB. No financial implementation/activation.
 - PR [#1154](https://github.com/CryptoDilis/Climboria/pull/1154) inspected exact prior head 1c8050ee240cb17f022540041340950bf87d8b1d: [CP authority 46153141834](https://github.com/CryptoDilis/Climboria/actions/runs/46153141834) SUCCESS, six other workflows SUCCESS, gameplay smoke 46153141830 CANCELLED. Main drift from original base exclusively Base release handoff, not overwritten. Original owner specification b27b284ab330c0d1ea3bde62935a7b7acae0d383 superseded by newer branch commits. Not merged.
@@ -16,12 +20,16 @@
 
 
 
+- The checksum follow-up verifies the versioned Game save adapter and referenced gear module in addition to HTML and presence. Twenty-four focused tests and the previous exact published readiness replay passed. Repeat against the latest deployment after this reconciliation.
+
 ## Modern Game gear catalog — 2026-11-28 PHT
 
 - The actual Game hub Marketplace destination opens the approved modern gear catalog and filters weapons, shields, clothing, accessories and materials. Removes the invented storefront prices, demo purchase actions and unowned pickaxe display. Shows only sourced initial stats for weapon and shield models. Trading, actual equipment ownership and CP earning remain visibly unavailable.
 - Centralizes the seven named rarity tiers and +15 enhancement progression terms. The catalog adds no unapproved prices or stats. Two focused tests and actual desktop/mobile Chromium passed with all category counts, shield stats, no purchase controls, no horizontal overflow and returned focus. Exact CI, physical acceptance and owned-gear combat/crafting binding remain open.
 
 ## Economy correction and CP authority — 2026-11-28 PHT
+
+- The private CP reward proof candidate derives unbiased, domain-separated rolls from committed server completions and a stable HMAC key. The player never chooses amounts or sees a roll before the transaction. Ten focused tests passed, including real HMAC stability after reconnect/restart, NPC/uncommitted denial, and single consumption by the CP ledger. The stable key and authoritative activity adapters must be bound in a protected service before activation.
 
 - #1154 merged as bba672a009d4101a4bb0daf53222d5f09c77e41f after all 16 exact-head checks passed, including [desktop and mobile gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46153674313) and [private CP](https://github.com/CryptoDilis/Climboria/actions/runs/46153674289). Public Reward Vault still displays unavailable without a verified source.
 - Private CP follow-up adds player-funded bounty lock, proof-bound payout and issuer refunds within the existing CP transaction. Global state migrates legacy v1 on write. Reserve plus liquid player balances plus escrow is 1B. A kill receipt cannot be reused across bounties. Missing initialization marker fails closed. SQLite close/reopen and seven additional tests passed, including concurrent claims, rollback and ambiguous commits. Fresh exact CI required.
@@ -195,6 +203,12 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 ---
 
+## Private inventory and Personal Storage Vault — 2026-11-28 PHT
+
+- Implements one versioned owner row with a 20-slot weighted backpack and a separate 30-slot vault. Stack ownership is globally unique within the fixture ledger. Whole-stack movement and the receipt commit together. Sanctuary, Expedition Menu and Profile use the same account row. Entry, revision, stack, direction, alive state, combat state and movement safety are bound to the authority proof. Remote entry also requires a completed channel.
+- Uses the recorded draft 30 kg capacity and graduated penalties as test defaults. The catalog provider supplies trusted per-item grams and stack limits. Vault contents contribute no weight. Withdrawing above the carrying limit is denied. If a catalog weight increases, an existing overweight owner can still deposit.
+- Four focused tests passed covering shared access, slot and weight limits, owner isolation, remote denial, revision races, rollback on revocation and reinspection. The implementation is private. Movement and combat enforcement, actual live ownership binding, authoritative death/vault races, CP-funded expansions and production remote channel timing still need integration.
+
 ## Phase 05 private equipment enhancement — 2026-11-28 PHT
 
 - A private account-scoped fixture provisions one synthetic pair of climbing gloves. Inspection resolves the verified owner. Enhancement advances exactly one rank from +0 to +10, deducts the authored test materials in the same transaction, and rejects a stale expected level.
@@ -256,6 +270,12 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 ---
 
+## Local death-loot recovery window — 2026-11-28 PHT
+
+- New local carried-loot drops now use the approved 90-second deadline. Existing v1 bags retain their original absolute deadlines so updating the browser does not destroy or renew already-issued drops. The bag keeps the existing per-account local key and emits the actual deadline. Respawn behavior remains at its existing Sanctuary point.
+- Playable Chromium with the original Jarrell GLB measured 90,000 ms from the test clock. It passed carried-stock removal, Sanctuary respawn, map marker, scoped rehydration, four-metre recovery, expiry, historic v1 deadline preservation and v2 rejection of an overlong deadline. Exact GitHub CI and authoritative shared ownership/cause integration remain open.
+- Recovery observes the Game's 20 distinct starting slots. A full backpack leaves the bag and stock intact. An already-carried legacy bag may restore its own slot count without increasing that allowance. The updated original-GLB browser run verified denial with all 20 slots occupied and a successful claim after freeing space.
+
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 
 - The recovery cue and pickup now use the same exact four-meter range. At 4.25 meters the direction cue remains visible and pickup is rejected. At exactly four meters the recovery prompt appears and pickup succeeds.
@@ -310,6 +330,13 @@ runtime restart, and an expired regional slot stays closed after the clock moves
 backward. The fixture uses synthetic identities and time. Its outer Worker
 returns HTTP 404.
 
+## Local chest reachability — 2026-11-28 PHT
+
+- Jump-state follow-up rejects takeoff and descent even when terrain-distance tolerance alone would still accept them. Ground contact at landing remains eligible. The original-Jarrell browser check verified near-ground takeoff denial before a successful normal claim. The general chest smoke now asserts one actual awarded item and chest opening, with the probe using the real terrain sampler.
+
+- Ported the Game-only reachability direction from #1143 to current main. Local chest pickup requires a dry walking player on the sampled terrain within four horizontal metres and less than 2.5 metres of the chest’s ground elevation. The campsite prompt yields only to an actually reachable chest.
+- All 507 Game Node tests passed, including the corrected campsite fixture and dry ground, swim and range cases. Playable Chromium with the original Jarrell GLB ran the real geode interaction: above-floor and swimming attempts preserved chest and stock, a full backpack preserved the chest, then one grounded claim added one item and the chest respawned at floor height. Exact GitHub CI, authorized shared ownership and physical device checks remain open.
+
 ## Phase 06 Geode chamber field discovery — 2026-11-28 PHT
 
 - The Torchlit chamber journal entry hints at mineral seams in a side passage. Grounded explorers who visit the existing Geode chamber record a distinct field note. Discovery uses the authored chest position and floor elevation.
@@ -344,6 +371,11 @@ returns HTTP 404.
 
 - An active cast is tied to its fishing spot. Leaving the interaction range or entering swimming cancels it before a reward can resolve. Respawn and position restore clear the cast along with the old movement state.
 - Gameplay smoke checks that leaving at the interaction boundary awards no catch and that a respawn drops the old cast. In-range catches still follow backpack capacity rules. Local Chromium verified a real sea-dock cast canceled on departure, the respawn reset, and both in-range capacity paths.
+
+## Private Vengeance authority — 2026-11-28 PHT
+
+- Stores verified registered-player defeats and permanent per-target eligibility. Use leaves history intact. Trusted room snapshots gate live target, Sanctuary and party consent. Among the supplied collision candidates, the authority picks closest valid distinct landings. That plan and one stone consumption share the same private transaction. Failures roll everything back and expose no coordinates.
+- Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
 
 ## Phase 04 private drop expiry — 2026-11-28 PHT
 
@@ -3933,8 +3965,10 @@ See [owner-approved cross-workstream direction](CLIMBORIA_BASE_FIRST_ECOSYSTEM_D
 
 ## Master Game order integration checkpoint — 2026-11-28 PHT
 
-- The [Pages deployment](https://github.com/CryptoDilis/Climboria/actions/runs/46158321475) of the selected-hero Profile succeeded. The [exact read-only rerun](https://github.com/CryptoDilis/Climboria/actions/runs/46158065381/attempts/2) passed gameplay HTML, menu HTML, presence script hashes, room and Nearby Chat readiness. The publication trigger [#1177](https://github.com/CryptoDilis/Climboria/pull/1177) merged as `894902f8de054b3c1545e21569e4382b20d35fc8` after exact validation and readiness passed.
-- The Game gear catalog [#1174](https://github.com/CryptoDilis/Climboria/pull/1174) merged as `1c4e01caaf46760ce2aeb398e47c5669f2563d08` after five exact checks. Its [Pages build](https://github.com/CryptoDilis/Climboria/actions/runs/46159644946) is pending at this checkpoint. The parity follow-up explicitly verifies the configured versioned save adapter and referenced gear module, retaining strict MIME, same URL and hash checks. Twenty-four focused tests passed. Exact published module verification remains open until the catalog build succeeds.
+- The Player Profile source-push readiness check initially failed byte parity after its Pages run was superseded. [Pages publication](https://github.com/CryptoDilis/Climboria/actions/runs/46158321475) then delivered identical Game bytes. [The exact retry](https://github.com/CryptoDilis/Climboria/actions/runs/46158065381/attempts/2) passed. [#1177](https://github.com/CryptoDilis/Climboria/pull/1177) merged at `894902f8de054b3c1545e21569e4382b20d35fc8` and now checks the deployed SHA on successful Pages status.
+- The modern catalog [#1174](https://github.com/CryptoDilis/Climboria/pull/1174) merged at `1c4e01caaf46760ce2aeb398e47c5669f2563d08` after five exact checks. [Pages](https://github.com/CryptoDilis/Climboria/actions/runs/46159644946) and the new [automatic deployment-status readiness](https://github.com/CryptoDilis/Climboria/actions/runs/46159950470) passed on that release. The credential-free live probe also matched the configured save script and modern gear module bytes and accepted their JavaScript content types. [#1178](https://github.com/CryptoDilis/Climboria/pull/1178) adds these dependencies to repeatable parity, with 24 offline tests and the read-only retry green.
+- Current reconciled Game heads awaiting exact checks are chest [#1161](https://github.com/CryptoDilis/Climboria/pull/1161) `a7ca7fd`, local 90-second recovery [#1163](https://github.com/CryptoDilis/Climboria/pull/1163) `4636eb1`, notification recurrence [#1165](https://github.com/CryptoDilis/Climboria/pull/1165) `68d3090`, private storage [#1168](https://github.com/CryptoDilis/Climboria/pull/1168) `5d5b072`, and private Vengeance [#1173](https://github.com/CryptoDilis/Climboria/pull/1173) `2c1d41c`. [#1167](https://github.com/CryptoDilis/Climboria/pull/1167) `0cec686` remains the Game profile stack-inspection candidate. [#1176](https://github.com/CryptoDilis/Climboria/pull/1176) `02c9e3d` adds stable private CP roll proofs and passed ten focused tests. Integrate each green exact head against current main, preserving the deployed catalog in the save follow-up. Then retarget the storage children [#1170](https://github.com/CryptoDilis/Climboria/pull/1170), [#1171](https://github.com/CryptoDilis/Climboria/pull/1171), and [#1172](https://github.com/CryptoDilis/Climboria/pull/1172) in dependency order.
+- The combined local run including the catalog, storage, Vengeance and CP proof candidates passed all 545 Game Node tests. The latest separate chest run verified early takeoff denial and normal reward/respawn. Original-model desktop and landscape touch profile browsers showed cached reopening. Software-rendered timing does not establish physical-device performance. Registered-player room acceptance, real item/CP sources and funded rewards remain open.
 
 - Profile [read-only run 46158065381](https://github.com/CryptoDilis/Climboria/actions/runs/46158065381) passed registered Game config, room health, Nearby Chat and Durable Object readiness, then failed exact published-file parity. Its [Pages run 46158065225](https://github.com/CryptoDilis/Climboria/actions/runs/46158065225) was cancelled by a newer deployment with identical Game gameplay HTML, hub HTML and presence script. The Game-only workflow follow-up also checks the exact deployment SHA after a successful main-branch github-pages deployment status. Source/PR/manual checks retain byte parity and existing safety tests. Twenty-two offline tests passed. The credential-free hosted probe matched all three assets at prior release `408533c` and rejected the newer profile HTML hash. [Pages run 46158321475](https://github.com/CryptoDilis/Climboria/actions/runs/46158321475) remains queued for the equivalent Game bytes. Exact published profile parity still needs the newer deployment and a fresh read-only check.
 
