@@ -11,6 +11,8 @@ The [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) and 
 - [ ] Bind authoritative CP, inventory/weight, equipment, Personal Storage Vault, history, and Reward Vault adapters; unavailable until verified. No invented values or financial activation.
 - [ ] Owner-exclusive, separately prefunded cryptocurrency treasure; no official reserves or automatic Treasury-funded rewards. Marketplace 2% split 1% Reward Vault and 1% internal Treasury Vault; no separate revenue fee. Preserve official token infrastructure and all gates.
 
+- [ ] Verify private CP bounty escrow in exact CI, then bind authoritative combat eligibility and anti-abuse proofs before protected UI integration. SQLite restart verified reserve recycling, aggregate conservation and duplicate kill denial across bounties.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

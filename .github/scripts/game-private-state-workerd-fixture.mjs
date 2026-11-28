@@ -1,3 +1,4 @@
+import { createPrivateExpeditionCooking } from '../../game/multiplayer/private-expedition-cooking.mjs';
 import { createPrivateCampsiteRegistry } from '../../game/multiplayer/private-campsite-registry.mjs';
 import { createPrivateCraftingLedger } from '../../game/multiplayer/private-crafting-ledger.mjs';
 import { createPrivateSurvivalLedger } from '../../game/multiplayer/private-survival-ledger.mjs';
@@ -103,6 +104,38 @@ export class PrivateFixture {
         const extinguished = await camps.extinguish(sessionId, slot, 2);
         return Response.json({ ok: stock.ok && placed.ok && lit.ok && extinguished.ok });
       }
+      case '/expedition-prepare':
+      case '/expedition-cook':
+      case '/expedition-extinguish':
+      case '/expedition-refuel':
+      case '/expedition-stock':
+      case '/expedition-camp': {
+        // Separate local DO identity in the smoke driver; no production routing.
+        // Reconstruct the private authored approach on every request, while
+        // durable campsite and inventory state remain in the same SQLite DO.
+        if (!Number.isSafeInteger(now) || now < 400) return Response.json({ ok: false, reason: 'invalid-fixture-time' });
+        let tickTime = now - 400;
+        const owner = (id, roomId) => id === sessionId ? { sessionId, accountId, roomId } : null;
+        const expedition = createPrivateExpeditionCooking({
+          roomId: 'preview-crafting-fixture', storage: this.storage, clock: () => tickTime, resolveOwner: owner,
+        });
+        if (!expedition.join(sessionId).ok) throw Error('Expedition fixture join failed');
+        for (let sequence = 0; sequence < 4; sequence++) {
+          if (!expedition.input(sessionId, { x: 1, z: 0, sequence }).ok) throw Error('Expedition fixture input failed');
+          tickTime += 100;
+          if (!expedition.tick().ok) throw Error('Expedition fixture tick failed');
+        }
+        const revision = Number(url.searchParams.get('revision'));
+        if (url.pathname === '/expedition-stock') return Response.json(await expedition.inspectStock(sessionId));
+        if (url.pathname === '/expedition-camp') return Response.json(await expedition.inspectCamp(sessionId));
+        if (url.pathname === '/expedition-cook') return Response.json(await expedition.cook(sessionId, revision));
+        if (url.pathname === '/expedition-extinguish') return Response.json(await expedition.extinguish(sessionId, revision));
+        if (url.pathname === '/expedition-refuel') return Response.json(await expedition.refuel(sessionId, revision, Number(url.searchParams.get('inventoryRevision'))));
+        const stock = await expedition.provision(accountId, { fiber: 0, wood: 4, 'raw-fish': 3, 'repair-kit': 0, 'cooked-fish': 0 });
+        const placed = await expedition.place(sessionId, 0);
+        const lit = await expedition.ignite(sessionId, 1);
+        return Response.json({ ok: stock.ok && placed.ok && lit.ok });
+      }
       case '/survival-inspect':
       case '/survival-stock':
       case '/survival-provision':
@@ -120,6 +153,61 @@ export class PrivateFixture {
         if (url.pathname === '/survival-provision') return Response.json(await survival.provisionSupplies(accountId, 2, 1));
         if (url.pathname === '/survival-active') return Response.json(await survival.recordActiveInterval(sessionId, intervalId));
         return Response.json(await survival.consumeSupply(sessionId, 'food', 0));
+      }
+      case '/crafted-provision':
+      case '/crafted-stock':
+      case '/crafted-cook':
+      case '/crafted-kit':
+      case '/crafted-equipment-provision':
+      case '/crafted-equipment-enhance':
+      case '/crafted-equipment-wear':
+      case '/crafted-equipment-inspect':
+      case '/crafted-survival-active':
+      case '/crafted-survival-inspect':
+      case '/crafted-eat':
+      case '/crafted-repair': {
+        // Separate synthetic account from the original fixtures.
+        const sessionId = 'fixture_session_crafted';
+        const accountId = 'fixture_account_crafted';
+        const craftRoom = 'preview-crafting-fixture';
+        const equipmentRoom = 'preview-equipment-fixture';
+        const survivalRoom = 'preview-survival-fixture';
+        const intervalId = 'fixture_crafted_interval_1';
+        const useId = 'fixture_crafted_equipment_use_1';
+        const owner = (candidate, roomId) => candidate === sessionId ? { sessionId, accountId, roomId } : null;
+        const station = (candidate, roomId) => ({
+          ...owner(candidate, roomId), station: url.pathname === '/crafted-cook' ? 'campfire' : 'workbench', inRange: true,
+        });
+        const crafting = createPrivateCraftingLedger({
+          roomId: craftRoom, storage: this.storage, resolveOwner: owner, resolveStation: station,
+        });
+        const equipment = createPrivateEquipmentEnhancement({
+          roomId: equipmentRoom, storage: this.storage, resolveOwner: owner,
+          resolveUse: () => ({
+            sessionId, accountId, roomId: equipmentRoom, item: 'training-climbing-gloves', useId, sequence: 1, maintenanceRevision: 0,
+          }),
+          craftingOwner: owner, craftingStation: station,
+        });
+        const survival = createPrivateSurvivalLedger({
+          roomId: survivalRoom, storage: this.storage, resolveOwner: owner, hungerRate: 50, thirstRate: 60,
+          resolveActiveInterval: () => ({ sessionId, accountId, roomId: survivalRoom, intervalId, sequence: 1, activeSeconds: 60 }),
+          craftingOwner: owner, craftingStation: station,
+        });
+        switch (url.pathname) {
+          case '/crafted-provision': return Response.json(await crafting.provision(accountId, { fiber: 4, wood: 4, 'raw-fish': 2, 'repair-kit': 0, 'cooked-fish': 0 }));
+          case '/crafted-stock': return Response.json(await crafting.inspect(sessionId));
+          case '/crafted-cook': return Response.json(await crafting.craft(sessionId, 'cooked-fish', 0));
+          case '/crafted-kit': return Response.json(await crafting.craft(sessionId, 'repair-kit', 1));
+          case '/crafted-equipment-provision': return Response.json(await equipment.provision(accountId));
+          case '/crafted-equipment-enhance': return Response.json(await equipment.enhance(sessionId, 0));
+          case '/crafted-equipment-wear': return Response.json(await equipment.recordWear(sessionId, useId));
+          case '/crafted-equipment-inspect': return Response.json(await equipment.inspect(sessionId));
+          case '/crafted-survival-active': return Response.json(await survival.recordActiveInterval(sessionId, intervalId));
+          case '/crafted-survival-inspect': return Response.json(await survival.inspect(sessionId));
+          case '/crafted-eat': return Response.json(await survival.consumeCraftedMeal(sessionId, 2));
+          case '/crafted-repair': return Response.json(await equipment.repairWithCraftedKit(sessionId, 3, 1));
+        }
+        break;
       }
       case '/cave': {
         const events = createPrivateRegionEvents({
