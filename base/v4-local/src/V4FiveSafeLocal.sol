@@ -6,7 +6,7 @@ import {V4DistributionLocal,IV4DistributionControl} from "./V4DistributionLocal.
 import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "./V4MilestoneLocal.sol";
-import {V4FiveGenesisStageLocal} from "./V4FiveGenesisStageLocal.sol";
+import {V4FiveStageVerifierLocal} from "./V4FiveStageVerifierLocal.sol";
 import {V4VoteSourceLocal,V4DaoAuthorizationLocal} from "./V4DaoAuthorizationLocal.sol";
 
 interface ISealedIdentity {
@@ -24,6 +24,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     bytes32 public tokenHash;
     address public genesisStage;
     bytes32 public genesisManifest;
+    V4FiveStageVerifierLocal public immutable stageVerifier;
+    bytes32 public immutable stageVerifierHash;
     V4SharedEvidenceLocal private shared;
     bytes32 public registryHash;
     address public immutable reviewer;
@@ -46,6 +48,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
     constructor(Safe w,address implementation,address r,V4VoteSourceLocal s) V4LocalEpochGuard(w,implementation){
         if(uint160(r)<=0xffff||r.code.length!=0||address(s).code.length==0||s.weight(r)!=0)revert InvalidConfig();
         reviewer=r;source=s;sourceHash=address(s).codehash;
+        V4FiveStageVerifierLocal v=new V4FiveStageVerifierLocal();
+        stageVerifier=v;stageVerifierHash=address(v).codehash;
     }
     function _id(uint256 i) private pure returns(uint256){return i==0?1:i==1?2:i==2?5:i==3?6:8;}
     function _amount(uint256 i) private pure returns(uint256){
@@ -111,10 +115,8 @@ contract V4FiveSafeLocal is V4LocalEpochGuard {
         binding=false;_bound();
     }
     function _validateStage(address stage,bytes32 expected,address m) private view returns(address asset,bytes32 h){
-        if(stage.codehash!=keccak256(type(V4FiveGenesisStageLocal).runtimeCode))revert InvalidConfig();
-        V4FiveGenesisStageLocal s=V4FiveGenesisStageLocal(stage);
-        if(s.controller()!=address(this)||s.marketing()!=m)revert InvalidConfig();
-        s.validate(expected);asset=address(s.token());h=asset.codehash;
+        if(address(stageVerifier).codehash!=stageVerifierHash)revert InvalidConfig();
+        return stageVerifier.verify(stage,expected,address(this),m);
     }
     function recipientAllowed(address a) external view returns(bool){
         validateConfig();_bound();

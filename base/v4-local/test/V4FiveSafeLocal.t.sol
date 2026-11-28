@@ -5,6 +5,7 @@ import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
 import {V4FiveSafeLocal} from "../src/V4FiveSafeLocal.sol";
+import {V4FiveStageVerifierLocal} from "../src/V4FiveStageVerifierLocal.sol";
 import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
@@ -47,7 +48,10 @@ contract V4FiveSafeLocalTest {
         bytes memory data=abi.encodeCall(guard.bindGenesis,(address(stage),stage.manifest(),MARKETING,START,START+1 hours));
         reject(abi.encodeCall(guard.bindGenesis,(address(stage),bytes32(uint256(1)),MARKETING,START,START+1 hours)),3);
         reject(abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,START,START+1 hours)),3);
-        reject(data,2);quorum(data);
+        reject(data,2);
+        address verifier=address(guard.stageVerifier());bytes memory original=verifier.code;
+        vm.etch(verifier,hex"60006000f3");reject(data,3);vm.etch(verifier,original);
+        quorum(data);
         milestone=V4GovernancePaymentLocal(guard.vault(5)).milestone();
         dao=V4GovernancePaymentLocal(guard.vault(6)).dao();
     }
@@ -209,5 +213,18 @@ contract V4FiveSafeLocalTest {
         vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
         vm.chainId(84532);vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
         vm.chainId(31337);stage.validate(expected);
+    }
+
+    function testExactVerifierAndStageDomain() public {
+        V4FiveStageVerifierLocal verifier=guard.stageVerifier();
+        require(address(verifier).codehash==guard.stageVerifierHash());
+        require(address(verifier).codehash==keccak256(type(V4FiveStageVerifierLocal).runtimeCode));
+        bytes32 expected=stage.manifest();
+        (address asset,bytes32 h)=verifier.verify(address(stage),expected,address(guard),MARKETING);
+        require(asset==address(token)&&h==address(token).codehash);
+        vm.expectRevert();verifier.verify(address(stage),expected,address(this),MARKETING);
+        vm.expectRevert();verifier.verify(address(stage),expected,address(guard),PAYEE);
+        vm.expectRevert();verifier.verify(address(token),expected,address(guard),MARKETING);
+        vm.expectRevert();verifier.verify(address(stage),bytes32(uint256(1)),address(guard),MARKETING);
     }
 }
