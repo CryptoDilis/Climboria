@@ -2121,7 +2121,8 @@ let inventoryStorageKey = INVENTORY_KEY;
 const inventory=readInventory(INVENTORY_KEY) || [];
 /* Single-player carried-loot recovery, saved per local guest/account scope.
    Not server inventory, cross-player drops, or cloud custody. */
-const DEATH_LOOT_RECOVERY_SECONDS=180;
+const DEATH_LOOT_RECOVERY_SECONDS=90;
+const LEGACY_DEATH_LOOT_RECOVERY_SECONDS=180;
 const DEATH_LOOT_RECOVERY_RANGE=4;
 let deathLootBag=null;
 const deathLootPrompt=document.createElement('div');
@@ -2134,7 +2135,7 @@ function saveDeathLootBag(){
  try{
   if(!deathLootBag){localStorage.removeItem(deathLootStorageKey());return;}
   const {items,x,z,expiresAt}=deathLootBag;
-  localStorage.setItem(deathLootStorageKey(),JSON.stringify({version:1,items,x,z,expiresAt}));
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({version:2,items,x,z,expiresAt}));
  }catch(error){console.warn('[Climboria] Could not persist local death loot:',error)}
 }
 function clearDeathLootBag(preserveStored=false){
@@ -2167,9 +2168,12 @@ function loadDeathLootBag(){
  let data=null;
  try{data=JSON.parse(localStorage.getItem(deathLootStorageKey())||'null')}catch(_){}
  const now=Date.now();
- const valid=data?.version===1&&Number.isFinite(data.x)&&Number.isFinite(data.z)&&
+ // Preserve an already-issued v1 deadline. Every newly dropped bag uses v2.
+ const windowSeconds=data?.version===2?DEATH_LOOT_RECOVERY_SECONDS:
+  data?.version===1?LEGACY_DEATH_LOOT_RECOVERY_SECONDS:0;
+ const valid=windowSeconds>0&&Number.isFinite(data.x)&&Number.isFinite(data.z)&&
   Math.abs(data.x)<=100000&&Math.abs(data.z)<=100000&&
-  Number.isFinite(data.expiresAt)&&data.expiresAt>now&&data.expiresAt<=now+DEATH_LOOT_RECOVERY_SECONDS*1000&&
+  Number.isFinite(data.expiresAt)&&data.expiresAt>now&&data.expiresAt<=now+windowSeconds*1000&&
   Array.isArray(data.items)&&data.items.length>0&&data.items.length<=50&&
   data.items.every(item=>item&&typeof item.name==='string'&&item.name.length>0&&item.name.length<=64&&
    Number.isInteger(item.qty)&&item.qty>0&&item.qty<=9999);
@@ -2878,7 +2882,7 @@ function sprintStaminaAudit(){
 const CAVE_SPIKE_DAMAGE=25;
 function caveSpikeContact(lx,lz,feetLocal,spike){return feetLocal<spike.s.position.y+1.4&&spike.s.position.y>0&&Math.abs(lx-spike.s.position.x)<.9&&Math.abs(lz-spike.s.position.z)<.9}
 function hurt(n,why){if(P.mode!='walk'||P.inv>0)return;P.hp=Math.max(0,P.hp-n);P.inv=.6;toast(why);
- if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot dropped for 3 minutes · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
+ if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
 /* Game smoke only: exercise real death, dropped-backpack recovery and expiry.
    Restore all player/backpack state so other cave and movement checks stay valid. */
 function deathLootLifecycleAudit(){
@@ -2900,10 +2904,12 @@ function deathLootLifecycleAudit(){
   Object.assign(P,{jumpState:'descent',jumpStateTimer:.2,jumpTrace:{jumpCount},
    vy:-3,swim:true,swimDepth:1,waterBodyId:'smoke',moveTarget:{x:1,z:1},
    fish:.2,fishSource:'open_sea',fishingSpot:{x:P.x,z:P.z}});
+  const deathStartedAt=Date.now();
   hurt(1,'Smoke death with carried loot');
   const dropped=deathLootBag?{
    x:deathLootBag.x,z:deathLootBag.z,stacks:deathLootBag.items.length,
    qty:deathLootBag.items[0]?.qty,ttl:deathLootBag.expiresAt-Date.now(),
+   deadlineFromStart:deathLootBag.expiresAt-deathStartedAt,
    markerVisible:deathLootBag.group.parent===scene
   }:null;
   const inventoryCleared=inventory.length===0;
@@ -2920,7 +2926,7 @@ function deathLootLifecycleAudit(){
    /[↑↗→↘↓↙←↖] DROPPED LOOT/.test(farDirectionPrompt)&&
    farDirectionPrompt.includes('remaining');
   const serialized=JSON.parse(localStorage.getItem(deathLootStorageKey())||'null');
-  const persisted=serialized?.version===1&&serialized.items?.[0]?.qty===2&&serialized.x===125&&
+  const persisted=serialized?.version===2&&serialized.items?.[0]?.qty===2&&serialized.x===125&&
    serialized.z===125&&serialized.expiresAt===deathLootBag?.expiresAt;
   // Simulate navigation reload and account change without rebooting the world.
   clearDeathLootBag(true);
@@ -2952,16 +2958,22 @@ function deathLootLifecycleAudit(){
   const expired=deathLootBag===null&&!inventory.length&&deathLootPrompt.style.display==='none'&&
    localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterExpiry=deathLootMapMarkerAudit();
+  const oldDeadline=Date.now()+150000;
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:1,expiresAt:oldDeadline}));
+  const legacyDeadlinePreserved=loadDeathLootBag()&&deathLootBag.expiresAt===oldDeadline;
+  clearDeathLootBag();
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:2,expiresAt:oldDeadline}));
+  const overlongDeadlineRejected=!loadDeathLootBag()&&localStorage.getItem(deathLootStorageKey())===null;
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
-    dropped.ttl>0&&dropped.ttl<=180000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
+    dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
     survivesUnload&&isolated&&rehydrated&&recovered&&recoveredStored&&
-    clearedOnRecovery&&expired&&droppedEvents===2&&recoveredEvents===1&&
+    clearedOnRecovery&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
     !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   recovered,recoveredStored,clearedOnRecovery,expired,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
    farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected};
  }finally{

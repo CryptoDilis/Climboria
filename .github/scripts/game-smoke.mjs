@@ -714,12 +714,13 @@ try {
   if(!deathLoot?.ok||!deathLoot.inventoryCleared||!deathLoot.respawned||!deathLoot.locomotionReset||!deathLoot.castCleared||!deathLoot.persisted||
     !deathLoot.survivesUnload||!deathLoot.isolated||!deathLoot.rehydrated||!deathLoot.recovered||
     !deathLoot.recoveredStored||!deathLoot.clearedOnRecovery||!deathLoot.expired||
+    !deathLoot.legacyDeadlinePreserved||!deathLoot.overlongDeadlineRejected||
     !deathLoot.mapAfterDeath?.visible||!deathLoot.mapAfterDeath?.orange||
     !deathLoot.mapAfterReload?.visible||!deathLoot.mapAfterReload?.orange||
     !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||
     deathLoot.mapAfterRecovery?.visible||deathLoot.mapAfterExpiry?.visible||
     deathLoot.droppedEvents!==2||deathLoot.recoveredEvents!==1)
-    errors.push('Jarrell death carried-loot drop/E recover/3-minute expiry lifecycle failed: '+JSON.stringify(deathLoot));
+    errors.push('Jarrell death carried-loot drop/E recover/90-second expiry lifecycle failed: '+JSON.stringify(deathLoot));
   console.log('Jarrell death-loot recovery audit:',JSON.stringify(deathLoot));
   const lootDirection=await page.evaluate(()=>window.__climboriaJarrellsPeak?.lootRecoveryDirectionAudit?.()??null);
   if(!lootDirection||lootDirection.front?.arrow!=='↑'||lootDirection.right?.arrow!=='→'||

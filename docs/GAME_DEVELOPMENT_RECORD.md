@@ -12,6 +12,12 @@
 - Next exact-head native and browser CI; diagnose regressions (especially mobile geometry, existing UI tests, pointer/touch isolation and settings visibility). Reconcile overlapping #1143/#1145, then continue authoritative CP escrow, inventory/weight/vault and profile integration. Owner-exclusive Reward Vault financial adapter blocked on verified funding, owner role, asset/chain manifest, independent legal/security and release approval. Public website changes outside Game remain outside scope; no official token transparency or Treasury infrastructure changes. All security gates unchanged.
 
 
+
+## Local death-loot recovery window — 2026-11-28 PHT
+
+- New local carried-loot drops now use the approved 90-second deadline. Existing v1 bags retain their original absolute deadlines so updating the browser does not destroy or renew already-issued drops. The bag keeps the existing per-account local key and emits the actual deadline. Respawn behavior remains at its existing Sanctuary point.
+- Playable Chromium with the original Jarrell GLB measured 90,000 ms from the test clock. It passed carried-stock removal, Sanctuary respawn, map marker, scoped rehydration, four-metre recovery, expiry, historic v1 deadline preservation and v2 rejection of an overlong deadline. Exact GitHub CI and authoritative shared ownership/cause integration remain open.
+
 ## Economy correction and CP authority — 2026-11-28 PHT
 
 - Owner's mandatory correction: no automatic official CLIMB smart-contract/gameplay issuance, official reserve allocation or Treasury-funded gameplay payouts. CP is the primary earnable currency (immutable 1B design ceiling); CLIMB is marketplace settlement and exclusively issuer-funded CLIMB KOS, with CP KOS also player-funded. No NPC CP earnings or bounty claims. Historical entries below are not active authority where inconsistent. No Base contracts, treasury infrastructure or release gate changes.
