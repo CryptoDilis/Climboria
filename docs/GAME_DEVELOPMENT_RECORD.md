@@ -15,6 +15,8 @@
 
 ## Private inventory and Personal Storage Vault — 2026-11-28 PHT
 
+- Private access follow-up implements the proposed 60-second combat quiet period and 10-second stationary transfer channel. Sanctuary requires verified location. Movement, attack, damage, account change, death, expired proof, disconnect and rollback invalidate the intent. Eight tests passed, including a shared vault transfer rolled back when actor authority reports death during the transaction. Timing is configurable and needs protected real-room acceptance.
+
 - Implements one versioned owner row with a 20-slot weighted backpack and a separate 30-slot vault. Stack ownership is globally unique within the fixture ledger. Whole-stack movement and the receipt commit together. Sanctuary, Expedition Menu and Profile use the same account row. Entry, revision, stack, direction, alive state, combat state and movement safety are bound to the authority proof. Remote entry also requires a completed channel.
 - Uses the recorded draft 30 kg capacity and graduated penalties as test defaults. The catalog provider supplies trusted per-item grams and stack limits. Vault contents contribute no weight. Withdrawing above the carrying limit is denied. If a catalog weight increases, an existing overweight owner can still deposit.
 - Four focused tests passed covering shared access, slot and weight limits, owner isolation, remote denial, revision races, rollback on revocation and reinspection. The implementation is private. Movement and combat enforcement, actual live ownership binding, authoritative death/vault races, CP-funded expansions and production remote channel timing still need integration.
