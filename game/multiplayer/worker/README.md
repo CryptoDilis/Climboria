@@ -112,6 +112,7 @@ or production-ready PvP.**
 
 The endpoint is read-only. The activity proof producers, ledger provisioning procedure and protected registered-account deployment are separate work.
 
+Set `GAME_STORAGE_PROFILE_ENABLED=true` only after the same named object has verified storage records. The same authenticated request then returns a separate storage summary. Currently supported gear uses the modern weapon/shield weight catalog and one unit per gear stack. Unknown weights leave the summary unavailable. Protected transfer and equipment actions are not enabled by the read flag.
 
 ### Operator-led CP initialization
 
