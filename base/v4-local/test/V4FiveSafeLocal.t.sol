@@ -106,7 +106,7 @@ contract V4FiveSafeLocalTest {
         vm.warp(START+3 days);V4DistributionLocal(v).execute(id);reject(md(x),3);
         require(token.balanceOf(PAYEE)==5&&milestone.spent()==0);
     }
-    function testFailedPaymentRestoresScheduleAndEvidence() public {
+    function testPaymentFailureRestoresScheduleAndEvidence() public {
         V4DaoAuthorizationLocal.Request memory x=dreq(1);vote(x);bytes32 id=dao.digest(x);quorum(sched(6,id));
         address v=guard.vault(6);uint256 balance=token.balanceOf(v);
         vm.prank(v);require(token.transfer(address(this),balance));
