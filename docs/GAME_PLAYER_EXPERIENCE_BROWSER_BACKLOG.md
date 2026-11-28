@@ -19,7 +19,7 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] CP-PROFILE-01: provision and verify the authenticated CP Profile route in the protected Game Worker. Local browser and ledger integration verified. Then bind trusted activity completions to CP earning.
 
-- [ ] Verify the registered storage summary with provisioned accounts, then bind authoritative transfer and equipment actions. The shared Profile read uses verified ledger counts and weights.
+- [ ] Verify the registered storage summary with provisioned accounts, then bind authoritative transfer and equipment actions. The shared Profile read uses verified ledger counts and weights and provides registered weapon and shield inspection with catalog base attributes.
 
 - [ ] Verify one-time CP initialization through the protected operator queue and remove provisioning access after checking the ledger. The private local workerd Queue and SQLite path passed.
 

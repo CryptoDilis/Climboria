@@ -792,9 +792,19 @@
      inventory.vaultSlots>=30&&inventory.vaultOccupied<=inventory.vaultSlots&&
      inventory.capacityGrams>0&&inventory.movementPenalty<=100&&inventory.attackSpeedPenalty<=100&&
      inventory.staminaCostIncrease<=100;
-    if(cpAvailable||storageAvailable)publishCpProfile({
-     ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),
-     storage:storageAvailable?inventory:null
+    let storage=null;
+    if(storageAvailable){
+     const items=inventory.backpackItems;
+     const validItems=Array.isArray(items)&&items.length===inventory.occupied&&items.every(item=>
+      typeof item?.name==='string'&&item.name.length>0&&item.name.length<=80&&
+      Number.isSafeInteger(item.quantity)&&item.quantity>0&&
+      Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
+      (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20:
+       item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
+     storage={...inventory,backpackItems:validItems?items:null};
+    }
+    if(cpAvailable||storage)publishCpProfile({
+     ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),storage
     });
    }catch{}
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
