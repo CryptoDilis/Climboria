@@ -15,6 +15,8 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] Verify private CP bounty escrow in exact CI, then bind authoritative combat eligibility and anti-abuse proofs before protected UI integration. SQLite restart verified reserve recycling, aggregate conservation and duplicate kill denial across bounties.
 
+- [ ] Verify local chest elevation and swim denial in exact CI. Chromium passed the actual Geode Chest lifecycle including denied attempts, full backpack, grounded pickup, and cave-floor respawn.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

@@ -310,6 +310,13 @@ runtime restart, and an expired regional slot stays closed after the clock moves
 backward. The fixture uses synthetic identities and time. Its outer Worker
 returns HTTP 404.
 
+## Local chest reachability — 2026-11-28 PHT
+
+- Jump-state follow-up rejects takeoff and descent even when terrain-distance tolerance alone would still accept them. Ground contact at landing remains eligible. The original-Jarrell browser check verified near-ground takeoff denial before a successful normal claim. The general chest smoke now asserts one actual awarded item and chest opening, with the probe using the real terrain sampler.
+
+- Ported the Game-only reachability direction from #1143 to current main. Local chest pickup requires a dry walking player on the sampled terrain within four horizontal metres and less than 2.5 metres of the chest’s ground elevation. The campsite prompt yields only to an actually reachable chest.
+- All 507 Game Node tests passed, including the corrected campsite fixture and dry ground, swim and range cases. Playable Chromium with the original Jarrell GLB ran the real geode interaction: above-floor and swimming attempts preserved chest and stock, a full backpack preserved the chest, then one grounded claim added one item and the chest respawned at floor height. Exact GitHub CI, authorized shared ownership and physical device checks remain open.
+
 ## Phase 06 Geode chamber field discovery — 2026-11-28 PHT
 
 - The Torchlit chamber journal entry hints at mineral seams in a side passage. Grounded explorers who visit the existing Geode chamber record a distinct field note. Discovery uses the authored chest position and floor elevation.
