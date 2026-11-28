@@ -279,7 +279,7 @@ body.free #game-utility{display:block}
 #game-info-panel{position:fixed;z-index:1800;top:50%;left:50%;transform:translate(-50%,-50%);width:min(500px,calc(100vw - 24px));max-height:82dvh;overflow:auto;background:linear-gradient(145deg,#142235,#080e18);border:1px solid #b89658;border-radius:12px;padding:16px;color:#f4ecd8;font:14px/1.5 system-ui;box-shadow:0 12px 40px #000b}
 .game-info-header{display:flex;justify-content:space-between;align-items:center;gap:12px}.game-info-header h2{font-size:20px;color:#ffe3a3;margin:0}.game-info-header button{background:#253448;color:#ffe3a3;border:1px solid #b89658;border-radius:6px;padding:8px;cursor:pointer}.game-info-panel a{color:#ffe3a3}.game-info-panel dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.game-info-panel dt{color:#c6d2df}.game-info-panel dd{margin:0;text-align:right}.game-info-panel p{color:#d2dbe6}
 #climboria-world-chat-panel{left:max(2px,env(safe-area-inset-left))!important;bottom:max(2px,env(safe-area-inset-bottom))!important;top:auto!important}
-.profile-overview{display:flex;align-items:center;gap:12px;margin:12px 0}.profile-overview h2{font-size:20px;margin:0;color:#ffe3a3}.profile-section{margin:14px 0}.profile-section h3{font-size:14px;color:#e8c77f;margin:8px 0}.profile-section dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 12px;margin:0}.profile-section dt{color:#c8d3de}.profile-section dd{margin:0;text-align:right;overflow-wrap:anywhere}.profile-section dt,.profile-section dd{font-size:13px}.inventory-backpack-grid small,.inventory-backpack-grid span,.inventory-backpack-grid b{font-size:11px!important}
+.profile-overview{display:flex;align-items:center;gap:12px;margin:12px 0}.profile-hero-preview{width:120px;height:144px;flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid #9b7b4c88;border-radius:10px;background:#111d2a;color:#c7cdd1;text-align:center;font-size:11px;padding:5px}.profile-hero-preview canvas{width:100%;height:100%;object-fit:contain}.inventory-backpack-grid button{font:inherit;color:inherit;cursor:pointer}.inventory-backpack-grid button:focus-visible,.inventory-backpack-grid button[aria-pressed="true"]{outline:2px solid #ffe3a3;outline-offset:-2px}.profile-item-details{margin:8px 0 12px;padding:10px 12px;border:1px solid #9b7b4c88;border-radius:8px;background:#121f2b}.profile-item-details[hidden]{display:none}.profile-item-details h3{margin:0 0 3px;color:#ffe3a3;overflow-wrap:anywhere}.profile-item-details p{margin:0;color:#d9e1e4}.profile-overview h2{overflow-wrap:anywhere;font-size:20px;margin:0;color:#ffe3a3}.profile-section{margin:14px 0}.profile-section h3{font-size:14px;color:#e8c77f;margin:8px 0}.profile-section dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 12px;margin:0}.profile-section dt{color:#c8d3de}.profile-section dd{margin:0;text-align:right;overflow-wrap:anywhere}.profile-section dt,.profile-section dd{font-size:13px}.inventory-backpack-grid small,.inventory-backpack-grid span,.inventory-backpack-grid b{font-size:11px!important}
 #climboriaInventoryPanel{z-index:1800!important;touch-action:pan-y;background:linear-gradient(145deg,#142235,#080e18)!important}
 #game-utility button:focus-visible,#player-profile-toggle:focus-visible,#game-info-panel button:focus-visible{outline:2px solid #ffe3a3;outline-offset:2px}
 @media(max-width:900px) and (orientation:landscape){#player-card{width:156px;padding:6px!important}#player-name{font-size:12px!important}#player-card #status-card{font-size:10px!important}#game-utility{width:58px}#game-utility-toggle{min-height:32px;font-size:11px;gap:2px}#game-utility-toggle svg{width:15px}#game-utility-actions button{min-height:36px}}
@@ -2121,7 +2121,8 @@ let inventoryStorageKey = INVENTORY_KEY;
 const inventory=readInventory(INVENTORY_KEY) || [];
 /* Single-player carried-loot recovery, saved per local guest/account scope.
    Not server inventory, cross-player drops, or cloud custody. */
-const DEATH_LOOT_RECOVERY_SECONDS=180;
+const DEATH_LOOT_RECOVERY_SECONDS=90;
+const LEGACY_DEATH_LOOT_RECOVERY_SECONDS=180;
 const DEATH_LOOT_RECOVERY_RANGE=4;
 let deathLootBag=null;
 const deathLootPrompt=document.createElement('div');
@@ -2134,7 +2135,7 @@ function saveDeathLootBag(){
  try{
   if(!deathLootBag){localStorage.removeItem(deathLootStorageKey());return;}
   const {items,x,z,expiresAt}=deathLootBag;
-  localStorage.setItem(deathLootStorageKey(),JSON.stringify({version:1,items,x,z,expiresAt}));
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({version:2,items,x,z,expiresAt}));
  }catch(error){console.warn('[Climboria] Could not persist local death loot:',error)}
 }
 function clearDeathLootBag(preserveStored=false){
@@ -2167,9 +2168,12 @@ function loadDeathLootBag(){
  let data=null;
  try{data=JSON.parse(localStorage.getItem(deathLootStorageKey())||'null')}catch(_){}
  const now=Date.now();
- const valid=data?.version===1&&Number.isFinite(data.x)&&Number.isFinite(data.z)&&
+ // Preserve an already-issued v1 deadline. Every newly dropped bag uses v2.
+ const windowSeconds=data?.version===2?DEATH_LOOT_RECOVERY_SECONDS:
+  data?.version===1?LEGACY_DEATH_LOOT_RECOVERY_SECONDS:0;
+ const valid=windowSeconds>0&&Number.isFinite(data.x)&&Number.isFinite(data.z)&&
   Math.abs(data.x)<=100000&&Math.abs(data.z)<=100000&&
-  Number.isFinite(data.expiresAt)&&data.expiresAt>now&&data.expiresAt<=now+DEATH_LOOT_RECOVERY_SECONDS*1000&&
+  Number.isFinite(data.expiresAt)&&data.expiresAt>now&&data.expiresAt<=now+windowSeconds*1000&&
   Array.isArray(data.items)&&data.items.length>0&&data.items.length<=50&&
   data.items.every(item=>item&&typeof item.name==='string'&&item.name.length>0&&item.name.length<=64&&
    Number.isInteger(item.qty)&&item.qty>0&&item.qty<=9999);
@@ -2197,7 +2201,12 @@ function recoverDeathLoot(){
  if(!bag||Math.hypot(P.x-bag.x,P.z-bag.z)>DEATH_LOOT_RECOVERY_RANGE)return false;
  if(Date.now()>=bag.expiresAt){clearDeathLootBag();return false;}
  const newSlots=bag.items.filter(item=>!inventory.some(owned=>owned.name===item.name)).length;
- if(inventory.length+newSlots>50){toast('Backpack full · make room for your loot');return true;}
+ // A previously carried legacy bag may restore its own slot count without increasing it.
+ const capacity=Math.max(STARTING_BAG_SLOTS,bag.items.length);
+ if(newSlots>0&&inventory.length+newSlots>capacity){
+  toast('Backpack full · make room for your loot');
+  return true;
+ }
  for(const item of bag.items){
   const existing=inventory.find(owned=>owned.name===item.name);
   if(existing)existing.qty+=item.qty;else inventory.push({name:item.name,qty:item.qty});
@@ -2249,31 +2258,167 @@ function updateDeathLootBag(){
 loadDeathLootBag();
 const invPanel=css(document.createElement('section'),'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);right:auto;z-index:1002;width:min(620px,calc(100vw - 28px));max-height:82vh;overflow:auto;padding:14px 16px;background:rgba(8,13,20,.94);border:1px solid #d8b46b88;border-radius:12px;box-shadow:0 12px 40px #000b;color:#f4ecd8;font:13px/1.5 system-ui;display:none;backdrop-filter:blur(12px)');
 invPanel.id='climboriaInventoryPanel';
+invPanel.setAttribute('role','dialog');
+invPanel.setAttribute('aria-labelledby','player-profile-heading');
+invPanel.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'&&event.code!=='KeyI')event.stopPropagation();
+});
+const profileToggle=document.getElementById('player-profile-toggle');
+let inspectedProfileItem=null;
+function closePlayerProfile(restoreFocus=false){
+ inspectedProfileItem=null;
+ invPanel.style.display='none';
+ profileToggle.setAttribute('aria-expanded','false');
+ if(restoreFocus)profileToggle.focus();
+}
 const invToggle={addEventListener:()=>{}};
 const STARTING_BAG_SLOTS=20;
 function visibleBagSlots(){return Math.max(STARTING_BAG_SLOTS,inventory.length)}
  const saveInventory=()=>{try{localStorage.setItem(inventoryStorageKey,JSON.stringify(inventory))}catch(_){}};
+let profileHeroAsset=null,profileHeroCanvas=null,failedProfileHeroAsset=null;
+function updateProfileHeroPreview(){
+ const preview=invPanel.querySelector('.profile-hero-preview');
+ if(!preview)return;
+ if(assetHero&&profileHeroAsset===assetHero){
+  if(preview.firstChild!==profileHeroCanvas)preview.replaceChildren(profileHeroCanvas);
+  return;
+ }
+ const unavailable=assetHero?assetHero===failedProfileHeroAsset:heroReady;
+ const message=unavailable?'Hero preview unavailable':'Loading hero preview…';
+ if(preview.textContent!==message)preview.textContent=message;
+}
+function captureProfileHero(){
+ if(invPanel.style.display==='none')return;
+ if(!assetHero){
+  if(heroReady)updateProfileHeroPreview();
+  return;
+ }
+ if(profileHeroAsset===assetHero||failedProfileHeroAsset===assetHero)return;
+ const model=assetHero;
+ const parent=model.parent;
+ const position=model.position.clone(),rotation=model.rotation.clone(),visible=model.visible;
+ const previousTarget=renderer.getRenderTarget();
+ let target;
+ try{
+  const width=144,height=176;
+  const portraitScene=new T3.Scene();
+  portraitScene.background=L('#111d2a');
+  portraitScene.add(new T3.HemisphereLight(0xffffff,0x61708b,2));
+  const light=new T3.DirectionalLight(0xffe0ac,2.2);
+  light.position.set(3,7,5);
+  portraitScene.add(light,model);
+  model.position.set(0,assetHeroGroundOffset,0);
+  model.rotation.set(0,.20,0);
+  model.visible=true;
+  const camera=new T3.PerspectiveCamera(38,width/height,.1,20);
+  camera.position.set(0,1.05,3.4);
+  camera.lookAt(0,1.0,0);
+  target=new T3.WebGLRenderTarget(width,height);
+  target.texture.encoding=renderer.outputEncoding;
+  renderer.setRenderTarget(target);
+  renderer.render(portraitScene,camera);
+  const pixels=new Uint8Array(width*height*4);
+  renderer.readRenderTargetPixels(target,0,0,width,height,pixels);
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label',savedHeroName+' hero preview');
+  const context=canvas.getContext('2d');
+  const image=context.createImageData(width,height);
+  const stride=width*4;
+  for(let row=0;row<height;row++){
+   image.data.set(pixels.subarray(row*stride,(row+1)*stride),(height-1-row)*stride);
+  }
+  context.putImageData(image,0,0);
+  profileHeroAsset=model;
+  profileHeroCanvas=canvas;
+ }catch(error){
+  failedProfileHeroAsset=model;
+  console.warn('[Climboria] Hero profile preview unavailable',error);
+ }finally{
+  renderer.setRenderTarget(previousTarget);
+  target?.dispose();
+  parent.add(model);
+  model.position.copy(position);
+  model.rotation.copy(rotation);
+  model.visible=visible;
+ }
+ updateProfileHeroPreview();
+}
 function renderInventory(){
+ const activeElement=document.activeElement;
+ const priorItemFocus=activeElement?.dataset?.inventoryItem;
+ const restoreCloseFocus=invPanel.contains(activeElement);
  invPanel.replaceChildren();
- const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';head.textContent='PLAYER PROFILE';
- const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>{invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')});head.append(close);invPanel.append(head);
- const overview=document.createElement('section');overview.className='profile-overview';const portrait=document.createElement('img');portrait.src='../climboria-favicon.png';portrait.alt='Character profile emblem';portrait.width=48;portrait.height=48;const name=document.createElement('h2');name.textContent=savedHeroName;overview.append(portrait,name);invPanel.append(overview);
+ const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';const heading=document.createElement('span');heading.id='player-profile-heading';heading.textContent='PLAYER PROFILE';head.append(heading);
+ const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>closePlayerProfile(true));head.append(close);invPanel.append(head);
+ if(restoreCloseFocus)close.focus({preventScroll:true});
+ const overview=document.createElement('section');overview.className='profile-overview';
+ const portrait=document.createElement('div');portrait.className='profile-hero-preview';
+ const name=document.createElement('h2');name.textContent=savedHeroName;
+ overview.append(portrait,name);invPanel.append(overview);
+ updateProfileHeroPreview();
  function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
- profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
+ profileRows('Overview',[['CP balance','Unavailable — server ledger not connected'],['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
   [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
   const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · '+visibleBagSlots()+' SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
   const bag=document.createElement('div');bag.className='inventory-backpack-grid';
-  const slots=Array.from({length:visibleBagSlots()},()=>null);
-  inventory.forEach((item,i)=>slots[i]=item);
-  slots.forEach((item,i)=>{const cell=document.createElement('div');cell.style.cssText='aspect-ratio:1;min-width:0;border:1px solid #9b7b4c88;border-radius:6px;background:linear-gradient(145deg,#17232b,#090e13);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;overflow:hidden';const num=document.createElement('small');num.textContent=String(i+1).padStart(2,'0');num.style.cssText='font-size:8px;color:#8f9aa2;align-self:flex-start';cell.append(num);if(item){const name=document.createElement('span');name.textContent=item.name;name.title=item.name;name.style.cssText='font-size:9px;color:#f4ecd8;text-align:center;overflow-wrap:anywhere;line-height:1.1';const qty=document.createElement('b');qty.textContent='×'+item.qty;qty.style.cssText='font-size:9px;color:#e8c77f';cell.append(name,qty)}else{const empty=document.createElement('span');empty.textContent='—';empty.style.cssText='font-size:12px;color:#53606a';cell.append(empty)}bag.append(cell)});invPanel.append(bag);
+  const details=document.createElement('section');details.id='profile-item-details';details.className='profile-item-details';
+  const detailsTitle=document.createElement('h3');detailsTitle.id='profile-item-name';
+  const detailsQuantity=document.createElement('p');
+  details.setAttribute('aria-labelledby',detailsTitle.id);
+  details.setAttribute('aria-live','polite');
+  details.append(detailsTitle,detailsQuantity);
+  function showItem(name){
+   const owned=inventory.find(item=>item.name===name);
+   inspectedProfileItem=owned?.name??null;
+   details.hidden=!owned;
+   if(owned){
+    detailsTitle.textContent=owned.name;
+    detailsQuantity.textContent='Local backpack quantity: '+owned.qty;
+   }
+   for(const button of bag.querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(button.dataset.inventoryItem===inspectedProfileItem));
+   }
+  }
+  for(let i=0;i<visibleBagSlots();i++){
+   const item=inventory[i];
+   const cell=document.createElement(item?'button':'div');
+   cell.style.cssText='aspect-ratio:1;min-width:0;border:1px solid #9b7b4c88;border-radius:6px;background:linear-gradient(145deg,#17232b,#090e13);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;overflow:hidden';
+   const num=document.createElement('small');num.textContent=String(i+1).padStart(2,'0');num.style.cssText='font-size:8px;color:#8f9aa2;align-self:flex-start';num.setAttribute('aria-hidden','true');cell.append(num);
+   if(item){
+    cell.type='button';cell.dataset.inventoryItem=item.name;cell.setAttribute('aria-controls',details.id);
+    cell.setAttribute('aria-label',item.name+', quantity '+item.qty);
+    cell.addEventListener('click',()=>{showItem(item.name);details.scrollIntoView({block:'nearest'});});
+    const name=document.createElement('span');name.textContent=item.name;name.title=item.name;name.style.cssText='font-size:9px;color:#f4ecd8;text-align:center;overflow-wrap:anywhere;line-height:1.1';
+    const qty=document.createElement('b');qty.textContent='×'+item.qty;qty.style.cssText='font-size:9px;color:#e8c77f';
+    cell.append(name,qty);
+   }else{
+    const empty=document.createElement('span');empty.textContent='—';empty.style.cssText='font-size:12px;color:#53606a';cell.append(empty);
+   }
+   bag.append(cell);
+  }
+  invPanel.append(bag,details);
+  showItem(inspectedProfileItem);
+  if(priorItemFocus){
+   const matching=Array.from(bag.querySelectorAll('button')).find(button=>button.dataset.inventoryItem===priorItemFocus);
+   matching?.focus({preventScroll:true});
+  }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
  profileRows('Inventory capacity',[['Starting slots','20'],['Carrying weight','Unavailable'],['Maximum carrying capacity','Unavailable'],['Encumbrance','Unavailable'],['Bag upgrade','Unavailable — CP service not connected']]);
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],['Stored items / current capacity','Unavailable'],['Deposit / withdrawal / expansion','Unavailable — persistent authority not connected']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
- profileRows('Attributes',['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance','Cut Resistance','Pierce Resistance','Movement Speed','Carrying Capacity','Stamina Recovery','Luck','Hunger / Hydration / Fatigue / Temperature'].map(label=>[label,'Unavailable']));
+ profileRows('Attributes',[
+  ['Ground Movement Speed',GROUND_WALK_SPEED+' m/s walk · '+GROUND_SPRINT_SPEED+' m/s sprint'],
+  ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
+  ['Local Punch Cooldown',PUNCH_COOLDOWN_MS/1000+' s'],
+  ...['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance',
+   'Cut Resistance','Pierce Resistance','Carrying Capacity','Luck','Hunger / Hydration / Fatigue / Temperature']
+   .map(label=>[label,'Unavailable']),
+ ]);
 }
 function addInventoryItem(name,qty=1){
  const item=inventory.find(x=>x.name===name);
@@ -2388,7 +2533,18 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
 };
 setInterval(()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.(),5000);
 window.addEventListener('pagehide',()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.());
-function toggleInventory(){renderInventory();const opening=invPanel.style.display==='none';invPanel.style.display=opening?'block':'none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded',String(opening));if(opening){releaseGameplayInput();mapPanel.classList.remove('map-expanded');document.getElementById('game-info-panel').hidden=true;settingsPanel.style.display='none';closeUtility()}}
+function toggleInventory(){
+ if(invPanel.style.display!=='none'){closePlayerProfile(true);return}
+ renderInventory();
+ invPanel.style.display='block';
+ profileToggle.setAttribute('aria-expanded','true');
+ releaseGameplayInput();
+ mapPanel.classList.remove('map-expanded');
+ document.getElementById('game-info-panel').hidden=true;
+ settingsPanel.style.display='none';
+ closeUtility();
+ invPanel.querySelector('button').focus({preventScroll:true});
+}
 document.getElementById('player-card').addEventListener('click',toggleInventory);
 
 const mapToggle=document.getElementById('world-map-toggle'),mapPanel=document.getElementById('world-map-panel'),mapCanvas=document.getElementById('world-map'),mapCtx=mapCanvas.getContext('2d');
@@ -2399,18 +2555,30 @@ const utility=document.getElementById('game-utility'),utilityToggle=document.get
 function closeUtility(){utilityActions.hidden=true;utilityToggle.setAttribute('aria-expanded','false')}
 function alignUtility(){const r=mapPanel.getBoundingClientRect();if(r.width>0)utility.style.setProperty('--utility-right',Math.max(6,innerWidth-r.left+6)+'px')}
 if(typeof ResizeObserver==='function')new ResizeObserver(alignUtility).observe(mapPanel);addEventListener('resize',alignUtility);alignUtility();
-utilityToggle.addEventListener('click',()=>{const opening=utilityActions.hidden;utilityActions.hidden=!opening;utilityToggle.setAttribute('aria-expanded',String(opening));if(opening){releaseGameplayInput();infoPanel.hidden=true;invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')}});
+utilityToggle.addEventListener('click',()=>{const opening=utilityActions.hidden;utilityActions.hidden=!opening;utilityToggle.setAttribute('aria-expanded',String(opening));if(opening){releaseGameplayInput();infoPanel.hidden=true;closePlayerProfile()}});
 for(const panel of [utility,infoPanel,invPanel]){panel.addEventListener('pointerdown',e=>{e.stopPropagation();releaseGameplayInput()});panel.addEventListener('click',e=>e.stopPropagation());panel.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});panel.addEventListener('touchmove',e=>e.stopPropagation(),{passive:true});}
-const notificationState={unread:false,text:'No verified session notifications.'};
-function readSaveNotice(){const node=document.getElementById('climboria-cloud-save-status');if(!node)return;const state=node.dataset.state;const failure=['error','conflict','unsupported','size-limit','unavailable'].includes(state);if(failure&&notificationState.text!==node.textContent){notificationState.text=node.textContent;notificationState.unread=true;document.getElementById('game-utility-unread').hidden=false;document.getElementById('game-notifications-button').textContent='Notifications •';}}
+const notificationState={activeFailure:null,text:'No verified session notifications.'};
+function readSaveNotice(){
+ const node=document.getElementById('climboria-cloud-save-status');
+ if(!node)return;
+ const state=node.dataset.state;
+ const failure=['error','conflict','unsupported','size-limit','unavailable'].includes(state);
+ const current=failure?state+'\n'+node.textContent:null;
+ const newFailure=current!==null&&current!==notificationState.activeFailure;
+ notificationState.activeFailure=current;
+ if(!newFailure)return;
+ notificationState.text=node.textContent;
+ document.getElementById('game-utility-unread').hidden=false;
+ document.getElementById('game-notifications-button').textContent='Notifications •';
+}
 const saveObserver=new MutationObserver(readSaveNotice);saveObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-climboria-cloud-save']});readSaveNotice();
 function appendInfo(text){const p=document.createElement('p');p.textContent=text;infoContent.append(p)}
 function appendInfoLink(label,href){const a=document.createElement('a');a.href=href;a.textContent=label;a.target='_blank';a.rel='noopener';infoContent.append(a)}
-function openGameInfo(kind){closeUtility();releaseGameplayInput();settingsPanel.style.display='none';invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false');infoContent.replaceChildren();infoTitle.textContent={announcements:'Announcements',support:'Support',notifications:'Notifications',rewards:'Reward Vault'}[kind];if(kind==='rewards'){appendInfo('Read-only • No verified funding or reward distribution feed is connected. Ordinary gameplay earns CP; cryptocurrency treasure requires separate owner authorization and confirmed funding.');const dl=document.createElement('dl');for(const label of ['Supported assets / networks','Available in Vault','Active in Game','Undiscovered rewards','Pending verified claims','Distributed rewards','Funding history','Distribution history','Verified transactions','Last verified update']){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent='Unavailable';dl.append(dt,dd)}infoContent.append(dl)}else if(kind==='notifications'){readSaveNotice();appendInfo(notificationState.text);notificationState.unread=false;document.getElementById('game-utility-unread').hidden=true;document.getElementById('game-notifications-button').textContent='Notifications'}else if(kind==='announcements'){appendInfo('No verified Game announcement feed is connected.');appendInfoLink('Visit Climboria announcements','/')}else{appendInfo('For account or gameplay assistance, use the official Climboria support page.');appendInfoLink('Open support','/support/')}infoPanel.hidden=false;document.getElementById('game-info-close').focus()}
+function openGameInfo(kind){closeUtility();releaseGameplayInput();settingsPanel.style.display='none';closePlayerProfile();infoContent.replaceChildren();infoTitle.textContent={announcements:'Announcements',support:'Support',notifications:'Notifications',rewards:'Reward Vault'}[kind];if(kind==='rewards'){appendInfo('Read-only • No verified funding or reward distribution feed is connected. Climboria Points (CP) are the gameplay reward currency. CP earning is unavailable in this build. Cryptocurrency treasure requires separate owner authorization and confirmed funding.');const dl=document.createElement('dl');for(const label of ['Supported assets / networks','Available in Vault','Active in Game','Undiscovered rewards','Pending verified claims','Distributed rewards','Funding history','Distribution history','Verified transactions','Last verified update']){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent='Unavailable';dl.append(dt,dd)}infoContent.append(dl)}else if(kind==='notifications'){readSaveNotice();appendInfo(notificationState.text);document.getElementById('game-utility-unread').hidden=true;document.getElementById('game-notifications-button').textContent='Notifications'}else if(kind==='announcements'){appendInfo('No verified Game announcement feed is connected.');appendInfoLink('Visit Climboria announcements','/')}else{appendInfo('For account or gameplay assistance, use the official Climboria support page.');appendInfoLink('Open support','/support/')}infoPanel.hidden=false;document.getElementById('game-info-close').focus()}
 for(const button of utility.querySelectorAll('[data-game-info]'))button.addEventListener('click',()=>openGameInfo(button.dataset.gameInfo));
 document.getElementById('game-info-close').addEventListener('click',()=>{infoPanel.hidden=true;utilityToggle.focus()});
-document.getElementById('expedition-settings-toggle').addEventListener('click',()=>{closeUtility();infoPanel.hidden=true;invPanel.style.display='none';document.getElementById('player-profile-toggle').setAttribute('aria-expanded','false')});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(!infoPanel.hidden){infoPanel.hidden=true;utilityToggle.focus()}closeUtility()}});
+document.getElementById('expedition-settings-toggle').addEventListener('click',()=>{closeUtility();infoPanel.hidden=true;closePlayerProfile()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(invPanel.style.display!=='none'){closePlayerProfile(true);return}if(!infoPanel.hidden){infoPanel.hidden=true;utilityToggle.focus()}closeUtility()}});
 
 
 const caveApproach={x:0,z:-20},caveChamber={x:30,z:25},caveGeodeChamber={x:54,z:42};
@@ -2860,6 +3028,7 @@ function moveWalk(mx,mz){
 P.hp=500;P.maxHp=500;P.stamina=200;P.maxStamina=200;P.sprintExhausted=false;P.damage=5;P.inv=0;
 /* Survival sprint uses the existing stamina bar. Regeneration is automatic when walking/resting. */
 // ~16.7 seconds sustained sprint and ~25 seconds full rest recovery.
+const GROUND_WALK_SPEED=9,GROUND_SPRINT_SPEED=22;
 const STAMINA_SPRINT_DRAIN=12,STAMINA_RECOVERY=8,STAMINA_RESTART=40;
 function sprintStaminaStep(current,exhausted,wantsSprint,dt){
  const clamped=Math.max(0,Math.min(200,Number(current)||0)),delta=Math.max(0,Math.min(.1,dt));
@@ -2878,7 +3047,7 @@ function sprintStaminaAudit(){
 const CAVE_SPIKE_DAMAGE=25;
 function caveSpikeContact(lx,lz,feetLocal,spike){return feetLocal<spike.s.position.y+1.4&&spike.s.position.y>0&&Math.abs(lx-spike.s.position.x)<.9&&Math.abs(lz-spike.s.position.z)<.9}
 function hurt(n,why){if(P.mode!='walk'||P.inv>0)return;P.hp=Math.max(0,P.hp-n);P.inv=.6;toast(why);
- if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot dropped for 3 minutes · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
+ if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
 /* Game smoke only: exercise real death, dropped-backpack recovery and expiry.
    Restore all player/backpack state so other cave and movement checks stay valid. */
 function deathLootLifecycleAudit(){
@@ -2900,10 +3069,12 @@ function deathLootLifecycleAudit(){
   Object.assign(P,{jumpState:'descent',jumpStateTimer:.2,jumpTrace:{jumpCount},
    vy:-3,swim:true,swimDepth:1,waterBodyId:'smoke',moveTarget:{x:1,z:1},
    fish:.2,fishSource:'open_sea',fishingSpot:{x:P.x,z:P.z}});
+  const deathStartedAt=Date.now();
   hurt(1,'Smoke death with carried loot');
   const dropped=deathLootBag?{
    x:deathLootBag.x,z:deathLootBag.z,stacks:deathLootBag.items.length,
    qty:deathLootBag.items[0]?.qty,ttl:deathLootBag.expiresAt-Date.now(),
+   deadlineFromStart:deathLootBag.expiresAt-deathStartedAt,
    markerVisible:deathLootBag.group.parent===scene
   }:null;
   const inventoryCleared=inventory.length===0;
@@ -2920,7 +3091,7 @@ function deathLootLifecycleAudit(){
    /[↑↗→↘↓↙←↖] DROPPED LOOT/.test(farDirectionPrompt)&&
    farDirectionPrompt.includes('remaining');
   const serialized=JSON.parse(localStorage.getItem(deathLootStorageKey())||'null');
-  const persisted=serialized?.version===1&&serialized.items?.[0]?.qty===2&&serialized.x===125&&
+  const persisted=serialized?.version===2&&serialized.items?.[0]?.qty===2&&serialized.x===125&&
    serialized.z===125&&serialized.expiresAt===deathLootBag?.expiresAt;
   // Simulate navigation reload and account change without rebooting the world.
   clearDeathLootBag(true);
@@ -2941,6 +3112,13 @@ function deathLootLifecycleAudit(){
   const nearDirectionPrompt=deathLootPrompt.textContent;
   const nearDirectionVisible=deathLootPrompt.style.display==='block'&&
    nearDirectionPrompt.startsWith((MOB?'USE':'E')+' · RECOVER DROPPED LOOT');
+  const fullBag=Array.from({length:STARTING_BAG_SLOTS},(_,i)=>({name:'Smoke recovery filler '+i,qty:1}));
+  inventory.push(...fullBag);
+  const pendingBag=deathLootBag;
+  interact();
+  const fullBackpackPreserved=deathLootBag===pendingBag&&inventory.length===STARTING_BAG_SLOTS&&
+   inventory.every((item,i)=>item===fullBag[i])&&localStorage.getItem(deathLootStorageKey())!==null;
+  inventory.splice(0,inventory.length);
   interact();
   const recovered=deathLootBag===null&&inventory.length===1&&inventory[0].name==='Smoke Recovery Relic'&&inventory[0].qty===2;
   const recoveredStored=readInventory(inventoryStorageKey)?.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
@@ -2952,16 +3130,22 @@ function deathLootLifecycleAudit(){
   const expired=deathLootBag===null&&!inventory.length&&deathLootPrompt.style.display==='none'&&
    localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterExpiry=deathLootMapMarkerAudit();
+  const oldDeadline=Date.now()+150000;
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:1,expiresAt:oldDeadline}));
+  const legacyDeadlinePreserved=loadDeathLootBag()&&deathLootBag.expiresAt===oldDeadline;
+  clearDeathLootBag();
+  localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:2,expiresAt:oldDeadline}));
+  const overlongDeadlineRejected=!loadDeathLootBag()&&localStorage.getItem(deathLootStorageKey())===null;
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
-    dropped.ttl>0&&dropped.ttl<=180000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
-    survivesUnload&&isolated&&rehydrated&&recovered&&recoveredStored&&
-    clearedOnRecovery&&expired&&droppedEvents===2&&recoveredEvents===1&&
+    dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
+    survivesUnload&&isolated&&rehydrated&&fullBackpackPreserved&&recovered&&recoveredStored&&
+    clearedOnRecovery&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
     !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   recovered,recoveredStored,clearedOnRecovery,expired,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
    farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected};
  }finally{
@@ -3212,9 +3396,16 @@ campfirePrompt.id='expedition-campfire-prompt';
 campfirePrompt.setAttribute('role','status');
 campfirePrompt.hidden=true;
 document.body.appendChild(campfirePrompt);
-function canReachCampSite(site){
- return P.mode==='walk'&&!P.swim&&Math.hypot(P.x-site.x,P.z-site.z)<FACILITY_USE_RANGE&&
+function isGroundedForInteraction(){
+ return P.mode==='walk'&&!P.swim&&(P.jumpState==='grounded'||P.jumpState==='land')&&
   Math.abs(P.y-groundAt(P.x,P.z)-1.75)<.6;
+}
+function canReachCampSite(site){
+ return Math.hypot(P.x-site.x,P.z-site.z)<FACILITY_USE_RANGE&&isGroundedForInteraction();
+}
+function canReachTreasureChest(chest){
+ return !chest.open&&Math.hypot(P.x-chest.x,P.z-chest.z)<4&&
+  Math.abs(P.y-1.75-chest.g.position.y)<2.5&&isGroundedForInteraction();
 }
 function canReachCampfire(){return canReachCampSite(POI.camp)}
 function setExpeditionShelter(deployed){
@@ -3239,7 +3430,7 @@ function updateExpeditionCamp(dt){
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  campfirePrompt.hidden=(!nearFire&&!nearShelter)||deathLootPrompt.style.display==='block'||
-  chests.some(c=>!c.open&&Math.hypot(c.x-P.x,c.z-P.z)<4);
+  chests.some(canReachTreasureChest);
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
  const action=nearShelter?use+(shelter.tent.visible?' · Pack shelter':' · Pitch shelter'):
@@ -3253,7 +3444,7 @@ function underShelterRoof(x,y,z){
 }
 function interact(){if(P.mode!='walk')return;
  if(recoverDeathLoot())return;
- for(const c of chests)if(!c.open&&Math.hypot(c.x-P.x,c.z-P.z)<4){
+ for(const c of chests)if(canReachTreasureChest(c)){
   const reward=c.reward;
   if(!addInventoryItem(reward.item,1))return;
   c.open=true;
@@ -3488,9 +3679,23 @@ function geodeChestLifecycleAudit(){
  if(!c)return {ok:false,reason:'geode chest missing'};
  const saved={...P},before=inventory.reduce((n,item)=>n+(item.qty||1),0);
  try{
-  P.mode='walk';P.x=c.x;P.z=c.z;P.y=caveG.position.y+1.75;
+  P.mode='walk';P.swim=false;P.jumpState='grounded';P.x=c.x;P.z=c.z;P.y=groundAt(c.x,c.z)+1.75;
   c.open=false;c.g.visible=true;
-  const savedItems=inventory.slice(),closedTimer=c.t;
+  const savedItems=inventory.slice(),closedTimer=c.t,standingY=P.y;
+  const chestUntouched=()=>!c.open&&c.g.visible&&c.t===closedTimer&&
+   inventory.length===savedItems.length&&inventory.every((item,i)=>item===savedItems[i])&&
+   inventory.reduce((n,item)=>n+(item.qty||1),0)===before;
+  P.y=standingY+8;
+  interact();
+  const wrongHeightDenied=chestUntouched();
+  P.y=standingY+.05;P.jumpState='takeoff';
+  interact();
+  const takeoffDenied=chestUntouched();
+  P.y=standingY;P.jumpState='grounded';P.swim=true;
+  interact();
+  const swimmingDenied=chestUntouched();
+  P.swim=false;
+  if(!wrongHeightDenied||!takeoffDenied||!swimmingDenied)return {ok:false,wrongHeightDenied,takeoffDenied,swimmingDenied};
   const filled=Array.from({length:50},(_,i)=>({name:'Smoke filler '+i,qty:1}));
   let fullBackpackPreserved;
   try{
@@ -3508,7 +3713,7 @@ function geodeChestLifecycleAudit(){
   gameTick(.02,{x:P.x,y:P.y,z:P.z});
   const floor=groundAt(c.x,c.z);
   const respawned=!c.open&&c.g.visible&&Math.abs(c.g.position.y-floor)<=.02;
-  return {ok:fullBackpackPreserved&&opened&&rewarded&&respawned,fullBackpackPreserved,opened,rewarded,respawned,timer,inventoryBefore:before,inventoryAfter:after,visible:c.g.visible,open:c.open,floorY:floor,chestY:c.g.position.y};
+  return {ok:fullBackpackPreserved&&opened&&rewarded&&respawned,wrongHeightDenied,takeoffDenied,swimmingDenied,fullBackpackPreserved,opened,rewarded,respawned,timer,inventoryBefore:before,inventoryAfter:after,visible:c.g.visible,open:c.open,floorY:floor,chestY:c.g.position.y};
  }finally{Object.assign(P,saved)}
 }
 function positionAtMountainCliffForSmoke(){
@@ -4867,7 +5072,7 @@ function update(dt){
   if(!wasExhausted&&P.sprintExhausted)toast('Out of stamina · rest to recover');
   const sprinting=staminaStep.sprinting;
   document.documentElement.dataset.climboriaSprint=sprinting?'running':P.sprintExhausted?'exhausted':'ready';
-  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?22:9;
+  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED;
   let gh=groundAt(P.x,P.z),activeWater=waterBodyAt(P.x,P.z),sw=activeWater&&gh<activeWater.surfaceY-.2?.5:1,l=Math.max(1,Math.hypot(fw,rt));
   if(Math.hypot(fw,rt)>.08){const moveX=(-sy*fw+cy*rt)/l,moveZ=(-cy*fw-sy*rt)/l,targetYaw=Math.atan2(-moveX,-moveZ),yawDelta=Math.atan2(Math.sin(targetYaw-P.yaw),Math.cos(targetYaw-P.yaw));P.yaw+=yawDelta*Math.min(1,dt*24);}
   {const mx=(-sy*fw+cy*rt)/l*sp*sw*dt,mz=(-cy*fw-sy*rt)/l*sp*sw*dt;moveWalk(mx,mz);}
@@ -4980,6 +5185,7 @@ function animate(now){
   console.error('[Climboria frame update]',err);
  }
  try{
+  captureProfileHero();
   renderer.render(scene,cam);
   window.__climboriaRenderState.frames=renderer.info.render.frame;
   window.__climboriaRenderState.objects=scene.children.length;
