@@ -1,5 +1,12 @@
 # Climboria Game Development Record
 
+## Authenticated CP Player Profile integration — 2026-11-29 PHT
+
+- CP-PROFILE-01 is implemented in the playable Profile, presence transport and Game Worker. Opening the Profile reads the registered account through the existing Supabase authentication path. It displays persisted balance, Unmined CP Reserve and Circulating CP Supply. The Worker reads a distinct singleton Durable Object, with an explicit enable flag and initialized ledger required. No earning, spending or initialization operation is exposed by this read route.
+- The Worker/client suites passed an authenticated gateway and real-ledger test covering verified balance and supply, account isolation, guest denial, uninitialized storage and internal-route rejection. Browser tests cover sign-out while a read remains in flight. Local Chromium exercised the actual Profile with an intercepted account/API response on desktop and landscape touch. Real registered-account deployment remains open.
+- Exact prior pending merges were verified and integrated: chest #1161 `d3626a7`, death loot #1163 `aebb651`, save alerts #1165 `e308140`, item inspection #1167 `3f3d1dc`, private storage #1168 `9456e96`, Vengeance #1173 `3ef79bb`, and CP randomness #1176 `231acbb`. Current stack follow-ups #1170, #1171, #1172 and asset verification #1178 require fresh CI after reconciliation.
+- Next: verify exact CI and then provision the protected CP ledger, configure the Game Worker and verify two registered accounts. Bind an authoritative activity source to the merged CP reward proof and ledger. Browser-only chest, farming and fighting state cannot authorize CP issuance.
+
 ## Premium Game HUD and Reward Vault policy — 2026-11-28 PHT
 
 - HUD-01 notification follow-up distinguishes an active cloud-save failure from the last message displayed. Reading clears the unread indicator. An identical error after a successful or local-only state raises it again. In playable Chromium with the original Jarrell GLB and an isolated save API adapter, the real save script reported a failure, hidden successful sync, and the recurring failure. Both errors raised unread and reading cleared it. Production account acceptance remains open.

@@ -751,7 +751,7 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
- let cpProfileRead=null;
+ let cpProfileRead=null,cpAuthEpoch=0;
  function clearCpProfile(){
   cpProfileRead?.abort();
   cpProfileRead=null;
@@ -790,6 +790,12 @@
  }
  document.addEventListener('climboria:cp-profile-open',refreshCpProfile);
  document.addEventListener('climboria:cp-profile-close',clearCpProfile);
+ window.addEventListener('pagehide',()=>{
+  ++cpAuthEpoch;
+  clearCpProfile();
+  if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
+ });
+ window.addEventListener('pageshow',event=>{if(event.persisted)refreshCpProfile()});
  function stop(){
   if(disposed)return;
   disposed=true;
@@ -801,10 +807,11 @@
  document.addEventListener('climboria:visual-punch',()=>{if(selfId&&spawnConfirmed)send({type:'punch'});});
  authSubscription=auth.auth.onAuthStateChange((_event,session)=>{
   if(disposed)return;
+  const profileEpoch=++cpAuthEpoch;
   clearCpProfile();
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true'){
    publishCpProfile(null);
-   if(session?.user?.id)setTimeout(refreshCpProfile,0);
+   if(session?.user?.id)setTimeout(()=>{if(profileEpoch===cpAuthEpoch)refreshCpProfile()},0);
   }
   // Guest JWTs must behave like signed-out state even when Supabase returns
   // a valid user.id. This also closes any prior registered user's socket on
