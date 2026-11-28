@@ -55,9 +55,7 @@ Rankings may track verified nonfinancial progression and CP earnings, with publi
 
 Player marketplace purchases settle in official Base CLIMB only. NPC purchases, crafting, repairs and other routine game services use CP; ordinary CP spending returns to unmined reserve.
 
-- Buy fee: 2.5%.
-- Sell fee: 2.5%.
-- 5% of actual marketplace fee revenue collected is allocated to the Climboria game funding pool. This is not an additional 5% of trading volume.
+- Planned completed-sale platform fee: 2% of sale value, 1% Treasury Vault and 1% project revenue. No automatic Treasury-funded gameplay rewards.
 - NFT minting is intended to have no Climboria platform minting fee; players pay network gas.
 - Marketplace, minting, fee collection, custody, reward accounting, and on-chain payouts must be implemented and reviewed before being described as live.
 
@@ -70,7 +68,7 @@ The Arena is a separate planned public map. Its current menu card opens a status
 - No event: public free-for-all brawling and competitive banter, with no rewards.
 - Guild Battle: the entire Arena becomes the battlefield for the two approved guilds; other players spectate.
 - Any guild member can request a Guild Battle; each guild’s leader must approve.
-- Weekly Guild Wars and funded rewards are future budget-dependent features.
+- Weekly Guild Wars are future features; ordinary gameplay awards CP and nonfinancial progression only.
 - Weapons must fit the climbing theme; the roster, functions, and balancing are deferred for later design.
 
 ## Future Chatworld
