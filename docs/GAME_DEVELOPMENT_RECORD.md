@@ -2,6 +2,8 @@
 
 ## Phase 06 main-based Expedition Camp runtime consolidation — 2026-11-28 PHT
 
+- Reconciled current main through a980973, including crafted repair from #1106 and monotonic regional receipts from #1137. The crafting ledger preserves both the existing repair adapter and the transactional fire observer. Twelve focused station, durable cooking and crafted-repair tests passed. The actual Miniflare workerd SQLite restart smoke passed with durable fire, expiry, conserved refueling and both crafted-item effects. Fresh reconciliation CI required.
+
 - Reconciles #1138 and #1140 on main `bc878461c10cc127644c2443b524c60155794a75`, preserving the latest development record. Verified main crafting, campsite, terrain, grounded movement and existing workerd fixture/smoke sources matched their parent blobs before copying exact candidates. #1138 five exact checks passed; #1140 three exact checks passed ([station CI](https://github.com/CryptoDilis/Climboria/actions/runs/46138339464)). Both remain unmerged at inspection.
 - Extends existing local workerd SQLite Durable Object smoke in a distinct fixture identity. Reconstructs the same authored private server-grounded approach per request, then tests duplicate cooking, extinguishing, duplicate conserved refuel, persisted stock and lit fire after runtime restart, stale revision denial, subsequent cooking, observed fire expiry and rollback denial after a second restart. Outer Worker remains HTTP 404. No dependency or deployment configuration changes.
 - SQLite smoke code checkpoint `9254b7527c9f54227a982ba6bf1352a1b0a0bc1a`. The actual native runtime test has NOT been executed in this session; fresh main-targeted GitHub CI required. Movement/session state is reconstructed for the synthetic test rather than persisted or authenticated; restart proof concerns durable fire and inventory state only.
@@ -36,11 +38,27 @@
 - Local workerd verified concurrent refuel requests, then restarted its SQLite Durable Object and checked persisted stock, an active renewed fire, replay rejection and fuel expiry. The outer Worker still returns 404.
 - The authenticated room-to-world station binding remains separate. The playable Expedition Camp hearth has a local fuel budget, and real inventory release remains subject to the existing acceptance gates.
 
+## Phase 05 mastery panel with the consolidated ledger — 2026-11-28 PHT
+
+- Reconciled the existing private read-only panel with the merged Living World ledger. Native Chromium verified the desktop and narrow layouts and rendered all ten skill ranks directly from the actual private ledger after one verified climbing activity. The existing stale-scope and malformed-data tests remain.
+- Twelve focused Node tests passed. Fresh CI exercises the real ledger projection beside the existing fixture and layout checks. Authenticated World station and player-facing panel integration remain separate work.
+
 ## Phase 05 private mastery inspection candidate — 2026-11-28 PHT
 
 - Add a private, read-only, owner-bound projection of all ten persisted skills and their derived ranks. It does not provision progress, take a client-selected account, or grant credit. Every asynchronous storage read rechecks the room-resolved owner; malformed records and ambiguous storage fail closed.
 - Add regression coverage for fresh ledger instances, independent accounts and untouched skills, session revocation/reassignment, corrupt records and storage failure. Ensure the server-authority workflow triggers on mastery source/test edits. Exact candidate CI pending; no production endpoint or player UI is authorized by this change.
 - Next verify exact CI, then integrate a reviewed private player-facing projection with real activity authority. Physical and registered-player acceptance remain external gates; continue independent Game tasks while pending.
+
+## Phase 05 private mastery presentation candidate — 2026-11-28 PHT
+
+- Stacked on exact #1098. Added a private read-only DOM panel for all ten independent ranks using a supplied authenticated snapshot reader. Fixed labels, strict payload validation and textContent avoid accepting arbitrary markup; no global level or client-side credit. Refresh clears earlier results, generation/scope checks discard late responses, and the host must call clear on session changes and dispose on teardown. No public route, gameplay wiring, auth credentials or local storage changes.
+- Three focused JavaScript harness scenarios passed (DOM fixture): ten skills, malformed/duplicate data, overlapping requests, account switch/logout, rejected request and disposal. Exact Node and actual browser acceptance pending. Next bind only to reviewed private authenticated host and test actual browser desktop/mobile layout; do not enable publicly or mark rank gameplay acceptance complete.
+
+- Added scoped high-contrast private panel CSS and Chromium CI acceptance at 1200×800 and 360×640. Tests ten actual rendered rows, readable 16px text, responsive column layout, no horizontal overflow, and logout during a pending snapshot. The route is intercepted in the browser test only; public gameplay does not load the panel or its stylesheet. Fresh exact-head browser CI pending.
+
+- Prior exact candidate `c231ce53a04f5781a5dd661697742833ac67c623` passed all five CI workflows, including Chromium panel acceptance. Reconciled with main `a995e50f2787e32e5f1b5a577967c65155b8bebc` retaining equipment panel acceptance and every existing record; fresh combined CI required.
+
+- Exact prior head `92f2c94e0aeed451c1aed9353d25affb847599a0` passed 7/7 CI workflows; reconciled with latest main `69b2cd05decc9d8c34917813867fef604abf1d49` without dropping existing Game records or equipment acceptance. Fresh CI required.
 
 ## Phase 03 hero preview gestures — 2026-11-28 PHT
 
@@ -91,6 +109,12 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Next verify exact combined heads and merge when all checks pass. Exercise batched network delivery into actual browser peer projection with fresh authenticated tickets and trusted resume. Measure real mobile frame times and real registered two-account reconnect. Public room capacity, NPC population increases and financial release remain gated.
 
 ---
+
+## Phase 05 private crafted repairs with the shared fuel balance — 2026-11-28 PHT
+
+- Reconciles #1106 with the merged craft, meal and campfire refuel paths. Earlier v1/v2 and fuel-aware v3 records remain readable. The crafted repair adds a separate v4 counter while preserving conserved fuel, ingredient, equipment and meal balances.
+- A verified private workbench may consume an earned kit and repair only the authenticated owner's equipment, with both inventory and maintenance revisions checked in the same transaction. Nine focused Node tests passed, including one account that refuels, repairs, then refuels again. The local workerd/SQLite restart verified both crafted item effects and the conserved campfire fuel path.
+- Authenticated Game station binding and production inventory acceptance remain separate work.
 
 ## Phase 03 keyboard button activation — 2026-11-28 PHT
 
@@ -253,6 +277,12 @@ returns HTTP 404.
 - A chest stays closed and keeps its original timer when its reward needs a slot in a full backpack. The next successful interaction grants the item and starts the usual respawn timer.
 - Fishing reports a catch and emits the catch event only after adding the item. An existing stack can still grow in a full backpack.
 - Local Chromium verified a blocked chest, a successful retry, chest respawn, and both blocked and stackable catches. All 433 scoped Game tests passed locally.
+
+## Phase 06 regional event receipt clock — 2026-11-28 PHT
+
+- Each accepted private event participation receipt stores the clock of its transaction alongside the account receipt. A subsequent clock rollback within the same event slot now fails closed, including on another instance. The existing slot expiry and one-receipt rule still apply.
+- Legacy receipt records remain readable. Snapshot polling keeps its existing write budget because the additional checkpoint is stored in the receipt transaction. Tests cover same-slot rollback, legacy migration, existing expiry and concurrent receipts.
+- This secures the private state ahead of authenticated world and event location integration.
 
 ## Phase 06 playable Expedition Camp fire — 2026-11-28 PHT
 
