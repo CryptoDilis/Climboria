@@ -78,11 +78,13 @@ contract V4StakingLocalTest {
     }
     function testCapsExpiryAndNoRollover() public {
         stake(A,0,100);vm.warp(START+30 days);
-        vm.prank(REVIEWER);vm.expectRevert();rewards.approve(0,rewards.cap(0)+1,100);
+        uint256 excessive=rewards.cap(0)+1;
+        vm.prank(REVIEWER);vm.expectRevert();rewards.approve(0,excessive,100);
         approve(0,1000,100);rewards.authorize(0,1000,100);
         stake(B,1,100);vm.warp(START+60 days);
         vm.prank(A);vm.expectRevert();rewards.claim(0);
-        vm.prank(REVIEWER);vm.expectRevert();rewards.approve(1,rewards.cap(1)+1,100);
+        excessive=rewards.cap(1)+1;
+        vm.prank(REVIEWER);vm.expectRevert();rewards.approve(1,excessive,100);
         approve(1,1000,100);rewards.authorize(1,1000,100);
         vm.prank(B);rewards.claim(1);require(rewards.paid()==1000&&rewards.committed()==2000);
     }
