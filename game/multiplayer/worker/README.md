@@ -111,3 +111,10 @@ or production-ready PvP.**
 `GET /cp/profile` requires the existing registered-account bearer token, an approved Game origin, the `ROOMS` binding and `GAME_CP_PROFILE_ENABLED=true`. It reads the initialized CP ledger in the dedicated `climboria-global-cp-v1` object. Keep the flag unset until the operator has provisioned that ledger and verified two-account isolation. An unavailable ledger returns 503.
 
 The endpoint is read-only. The activity proof producers, ledger provisioning procedure and protected registered-account deployment are separate work.
+
+
+### Operator-led CP initialization
+
+Provision through a private Cloudflare Queue bound to the Game Worker using an approved operator account. Configure the consumer and set `GAME_CP_PROVISIONING_QUEUE` to its exact name and `GAME_CP_PROVISIONING_ID` to the one-time approved operation identifier. The operator sends `{"type":"initialize-cp-ledger","approvalId":"<approved id>"}` through that queue. The Worker dispatches to the dedicated ledger object. A valid replay preserves the existing initialized ledger and balances. A partial existing state is rejected and logged. Storage errors retry without resetting the ledger.
+
+Confirm the reserve/circulation totals and account isolation on protected staging, then remove the provisioning configuration and consumer before enabling wider reads. No default queue or schedule is configured in the repository.
