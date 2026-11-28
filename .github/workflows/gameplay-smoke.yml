@@ -51,6 +51,8 @@ jobs:
           node-version: 22
       - name: Verify field journal persistence and account isolation
         run: node --test game/field-journal.test.mjs
+      - name: Verify modern gear and enhancement terms
+        run: node --test game/modern-gear.test.mjs
       - name: Cache Playwright browser binaries
         uses: actions/cache@v4
         with:
