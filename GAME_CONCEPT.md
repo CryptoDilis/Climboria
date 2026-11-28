@@ -15,6 +15,8 @@ title: "Climboria — Game Concept"
 **Core principle:** Game First, Speculation Later.  
 **Current launch world:** Jarrell’s Peak only.
 
+**Latest owner economy specification:** [modern game economy decisions](docs/GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) supersede conflicting historical design text. No automatic official CLIMB or Treasury-funded gameplay reward.
+
 ## Core experience — Jarrell’s Peak
 
 Jarrell’s Peak is a vast, endless-feeling wilderness adventure focused on exploration, survival, and treasure hunting. It is not a summit level: there is no summit, final level, or completion point. Its motto is **“Vengeance Is Always an Option.”**
@@ -47,11 +49,11 @@ Documentation and website copy changes must not redesign or remove current gamep
 
 ## Leaderboards and rewards
 
-There is no summit ranking and no current badge system. The planned ranking system includes a permanent All-Time Top Gainers board and a separate Weekly Top Gainers board for any funded weekly rewards. Scoring combines eligible $CLIMB earnings, published eligible treasure value, and transparent rarity/difficulty bonuses. Weekly payout timing, if activated and funded, is Friday at 03:00 UTC / 11:00 AM Philippine time. Rewards require a verified funded pool and published eligibility rules; they are not guaranteed.
+Rankings may track verified nonfinancial progression and CP earnings, with published eligibility. Ordinary gameplay never automatically distributes CLIMB or Treasury-funded rewards. CP is the primary earnable gameplay currency, with a permanent 1 billion global cap; CLIMB is marketplace settlement and player-funded KOS only.
 
 ## Marketplace economy
 
-Marketplace items and eligible crafted gear are intended to use $CLIMB only.
+Player marketplace purchases settle in official Base CLIMB only. NPC purchases, crafting, repairs and other routine game services use CP; ordinary CP spending returns to unmined reserve.
 
 - Buy fee: 2.5%.
 - Sell fee: 2.5%.
@@ -77,13 +79,13 @@ Both Jarrell’s Peak and the Arena are intended to support Global Chat, Proximi
 
 ## Future wagers and sponsored events
 
-Casual fights remain free. Optional wager matches are planned with voluntary, mutually accepted $CLIMB stakes. The winner receives the total pot minus a 2.5% platform fee; the fee goes to the Climboria game funding pool. Secure escrow, consent, dispute handling, anti-abuse, and compliance review are release prerequisites.
+Casual fights remain free. KOS bounties may use CP or CLIMB entirely prefunded by the issuing player; financial settlement remains gated. Historical wager proposals do not authorize CLIMB payouts.
 
 Sponsored tournaments require a fully funded prize pool. Full sponsorship fee and full promised prize pool must be received and verified before any announcement, branding, or event activation. The policy includes admin approval, written agreements, fast-track review for Climboria Launchpad tokens with basic checks, full review for other crypto sponsors, and risk-based review for non-crypto sponsors. Event announcements may appear on X.com, the homepage, game menu, and running announcements in both worlds. Arena branding may include the central flag, entrance panel, and event banners. Exclusivity, duration, auto-renewal, cancellation, refund, and prize-protection terms must be written and approved.
 
 ## Token and platform status
 
-Solana is the initial chain focus; Base is a later possibility. $CLIMB is the intended ticker, not proof of a launched token. Launchpad, DEX, swap, live liquidity, marketplace, NFT minting, multiplayer, Chatworld, Arena, wagers, sponsorship management, and token rewards must be clearly marked planned or in development until implemented and verified.
+Base is the official planned CLIMB network; the previous Solana launch is historical. $CLIMB is the intended ticker, not proof of a launched token. Launchpad, DEX, swap, live liquidity, marketplace, NFT minting, multiplayer, Chatworld, Arena, wagers, sponsorship management, and token rewards must be clearly marked planned or in development until implemented and verified.
 
 ## Milestone order
 
