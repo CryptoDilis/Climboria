@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
-import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
-import {V4ClosedReserveFixture} from "../src/V4GenesisLocalFixture.sol";
+import {FiveVaultGenesisFixture} from "../src/V4FiveGenesisStageLocal.sol";
 import {V4DistributionLocal,IV4DistributionControl} from "../src/V4DistributionLocal.sol";
 import {V4SharedEvidenceLocal} from "../src/V4SharedEvidenceLocal.sol";
 import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
@@ -13,27 +12,6 @@ interface VmFive {
     function prank(address) external;
     function expectRevert() external;
     function etch(address,bytes calldata) external;
-}
-// Synthetic genesis ONLY. Uses test-controller, not actual Safe or operational custody.
-contract FiveVaultGenesisFixture is ERC20 {
-    address[11] public reserves;
-    constructor(IV4DistributionControl c,address marketing) ERC20("Five vault synthetic","FIVELOCAL"){
-        require(block.chainid==31337&&uint160(marketing)>0xffff&&marketing.code.length==0);
-        for(uint256 i;i<11;++i){
-            address r;
-            if(i==1||i==2||i==8)r=address(new V4DistributionLocal(c,i));
-            else if(i==5||i==6)r=address(new V4GovernancePaymentLocal(c,i));
-            else r=address(new V4ClosedReserveFixture(i));
-            reserves[i]=r;_mint(r,reserveAmount(i));
-        }
-        _mint(marketing,3111111108000);require(totalSupply()==888888888000000);
-    }
-    function reserveAmount(uint256 i) public pure returns(uint256){
-        uint256[11] memory a=[uint256(106666666560000),71111111040000,53333333280000,35555555520000,
-            177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
-        return a[i];
-    }
-    function decimals() public pure override returns(uint8){return 6;}
 }
 contract V4FiveVaultLocalTest is IV4DistributionControl {
     VmFive constant vm=VmFive(address(uint160(uint256(keccak256("hevm cheat code")))));
