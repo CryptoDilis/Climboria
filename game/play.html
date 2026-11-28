@@ -2201,7 +2201,12 @@ function recoverDeathLoot(){
  if(!bag||Math.hypot(P.x-bag.x,P.z-bag.z)>DEATH_LOOT_RECOVERY_RANGE)return false;
  if(Date.now()>=bag.expiresAt){clearDeathLootBag();return false;}
  const newSlots=bag.items.filter(item=>!inventory.some(owned=>owned.name===item.name)).length;
- if(inventory.length+newSlots>50){toast('Backpack full · make room for your loot');return true;}
+ // A previously carried legacy bag may restore its own slot count without increasing it.
+ const capacity=Math.max(STARTING_BAG_SLOTS,bag.items.length);
+ if(newSlots>0&&inventory.length+newSlots>capacity){
+  toast('Backpack full · make room for your loot');
+  return true;
+ }
  for(const item of bag.items){
   const existing=inventory.find(owned=>owned.name===item.name);
   if(existing)existing.qty+=item.qty;else inventory.push({name:item.name,qty:item.qty});
@@ -2947,6 +2952,13 @@ function deathLootLifecycleAudit(){
   const nearDirectionPrompt=deathLootPrompt.textContent;
   const nearDirectionVisible=deathLootPrompt.style.display==='block'&&
    nearDirectionPrompt.startsWith((MOB?'USE':'E')+' · RECOVER DROPPED LOOT');
+  const fullBag=Array.from({length:STARTING_BAG_SLOTS},(_,i)=>({name:'Smoke recovery filler '+i,qty:1}));
+  inventory.push(...fullBag);
+  const pendingBag=deathLootBag;
+  interact();
+  const fullBackpackPreserved=deathLootBag===pendingBag&&inventory.length===STARTING_BAG_SLOTS&&
+   inventory.every((item,i)=>item===fullBag[i])&&localStorage.getItem(deathLootStorageKey())!==null;
+  inventory.splice(0,inventory.length);
   interact();
   const recovered=deathLootBag===null&&inventory.length===1&&inventory[0].name==='Smoke Recovery Relic'&&inventory[0].qty===2;
   const recoveredStored=readInventory(inventoryStorageKey)?.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
@@ -2966,14 +2978,14 @@ function deathLootLifecycleAudit(){
   const overlongDeadlineRejected=!loadDeathLootBag()&&localStorage.getItem(deathLootStorageKey())===null;
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
     dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
-    survivesUnload&&isolated&&rehydrated&&recovered&&recoveredStored&&
+    survivesUnload&&isolated&&rehydrated&&fullBackpackPreserved&&recovered&&recoveredStored&&
     clearedOnRecovery&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
     !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
    farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected};
  }finally{
