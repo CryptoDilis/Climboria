@@ -69,7 +69,7 @@ test('20-slot weighted backpack and one 30-slot vault serve all approved entry p
   const stowed = await storage.transfer(alice, deposit);
   assert.equal(stowed.backpack.grams, 6_000);
   assert.equal(stowed.backpack.movementPenalty, 0);
-  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, stacks: [stone] });
+  assert.deepEqual(stowed.vault, { occupied: 1, slots: 30, tier: 0, stacks: [stone] });
   assert.equal((await f.make().transfer(alice, deposit)).reason, 'storage-transfer-replay');
 
   const withdraw = f.permit(alice, 'remote_withdrawal', stone.id, 'vault', 1, 'expedition-menu');

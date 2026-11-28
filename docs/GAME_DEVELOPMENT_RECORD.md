@@ -15,6 +15,8 @@
 
 ## Private inventory and Personal Storage Vault — 2026-11-28 PHT
 
+- The private CP purchase follow-up couples proven bag/vault upgrades and reserve recycling in one transaction. Recorded initial tier prices are configurable. Version 1 starts at tier zero and migrates with the first purchase. Thirteen focused tests passed, including original tiers, stale prices, replay, rejection without the effect adapter, and rollback across both ledgers. Public balance and storage actions remain gated.
+
 - Implements one versioned owner row with a 20-slot weighted backpack and a separate 30-slot vault. Stack ownership is globally unique within the fixture ledger. Whole-stack movement and the receipt commit together. Sanctuary, Expedition Menu and Profile use the same account row. Entry, revision, stack, direction, alive state, combat state and movement safety are bound to the authority proof. Remote entry also requires a completed channel.
 - Uses the recorded draft 30 kg capacity and graduated penalties as test defaults. The catalog provider supplies trusted per-item grams and stack limits. Vault contents contribute no weight. Withdrawing above the carrying limit is denied. If a catalog weight increases, an existing overweight owner can still deposit.
 - Four focused tests passed covering shared access, slot and weight limits, owner isolation, remote denial, revision races, rollback on revocation and reinspection. The implementation is private. Movement and combat enforcement, actual live ownership binding, authoritative death/vault races, CP-funded expansions and production remote channel timing still need integration.
