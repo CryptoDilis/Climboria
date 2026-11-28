@@ -751,9 +751,55 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
+ let cpProfileRead=null,cpAuthEpoch=0;
+ function clearCpProfile(){
+  cpProfileRead?.abort();
+  cpProfileRead=null;
+ }
+ function publishCpProfile(detail){
+  document.dispatchEvent(new CustomEvent('climboria:cp-profile',{detail}));
+ }
+ function refreshCpProfile(){
+  clearCpProfile();
+  if(disposed||document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')!=='true')return;
+  publishCpProfile(null);
+  const request=new AbortController();
+  cpProfileRead=request;
+  const timer=setTimeout(()=>request.abort(),5000);
+  void (async()=>{
+   try{
+    const {data,error}=await auth.auth.getSession();
+    const session=data?.session;
+    if(request.signal.aborted||error||!session?.access_token||!session.user?.id||
+       session.user.is_anonymous===true||session.user.app_metadata?.provider==='anonymous')return;
+    const ownerId=window.__climboriaCreatedHero?.ownerId;
+    if(ownerId!=null&&ownerId!==session.user.id)return;
+    const reply=await fetch(new URL('/cp/profile',base),{
+     signal:request.signal,cache:'no-store',credentials:'omit',redirect:'error',
+     headers:{Authorization:'Bearer '+session.access_token}
+    });
+    if(!reply.ok)return;
+    const cp=await reply.json();
+    if(request.signal.aborted||cpProfileRead!==request||cp?.ok!==true||cp.currency!=='CP'||cp.max!==1_000_000_000||
+       ![cp.balance,cp.unmined,cp.circulating].every(value=>Number.isSafeInteger(value)&&value>=0)||
+       cp.unmined+cp.circulating!==cp.max||cp.balance>cp.circulating)return;
+    publishCpProfile({balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating});
+   }catch{}
+   finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
+  })();
+ }
+ document.addEventListener('climboria:cp-profile-open',refreshCpProfile);
+ document.addEventListener('climboria:cp-profile-close',clearCpProfile);
+ window.addEventListener('pagehide',()=>{
+  ++cpAuthEpoch;
+  clearCpProfile();
+  if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
+ });
+ window.addEventListener('pageshow',event=>{if(event.persisted)refreshCpProfile()});
  function stop(){
   if(disposed)return;
   disposed=true;
+  clearCpProfile();
   resetConnection();
   authSubscription?.unsubscribe?.();
  }
@@ -761,6 +807,12 @@
  document.addEventListener('climboria:visual-punch',()=>{if(selfId&&spawnConfirmed)send({type:'punch'});});
  authSubscription=auth.auth.onAuthStateChange((_event,session)=>{
   if(disposed)return;
+  const profileEpoch=++cpAuthEpoch;
+  clearCpProfile();
+  if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true'){
+   publishCpProfile(null);
+   if(session?.user?.id)setTimeout(()=>{if(profileEpoch===cpAuthEpoch)refreshCpProfile()},0);
+  }
   // Guest JWTs must behave like signed-out state even when Supabase returns
   // a valid user.id. This also closes any prior registered user's socket on
   // a switch to an anonymous login, removing stale 3D peers and World Chat.
@@ -787,5 +839,6 @@
   // account change cleared it above and can connect immediately.
   if(!socket&&!connecting&&reconnect===null)scheduleConnect(0);
  })?.data?.subscription;
+ refreshCpProfile();
  void connect();
 })();

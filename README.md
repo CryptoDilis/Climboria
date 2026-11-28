@@ -12,6 +12,8 @@
 
 ## P4 Game-only active owner direction — 2026-11-28 PHT
 
+The [November 29 Game checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#verified-game-integration-checkpoint--2026-11-29-pht) lists verified merges, authenticated Profile candidates, and the protected rollout steps.
+
 The deployed Game gear catalog uses the approved modern roster and known starting stats. Marketplace trading and equipment ownership remain unavailable until the approved services are connected.
 
 The [Master Game integration checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht) tracks the merged premium HUD baseline, private CP escrow, exact verification and the active Game PR queue.
@@ -25,6 +27,8 @@ The private CP candidate conserves the 1B ceiling across unmined reserve, player
 HUD-03 renders the selected gameplay hero in the merged Player Profile. Desktop keyboard and landscape touch checks used the original game GLBs. See the [Game Development Record](docs/GAME_DEVELOPMENT_RECORD.md) for evidence and remaining acceptance.
 
 The expanded Game profile candidate includes read-only inspection of owned local backpack stacks. It shows the selected stack and actual quantity.
+
+The authenticated CP Profile read candidate displays actual balance, Unmined CP Reserve and Circulating CP Supply when the protected Game ledger is enabled and initialized. Its operator candidate provisions the ledger through a private Cloudflare Queue. See the [Game development record](docs/GAME_DEVELOPMENT_RECORD.md#authenticated-cp-player-profile-integration--2026-11-29-pht).
 
 ## Mandatory standard for every priority — NO DEMO-ONLY DELIVERY
 

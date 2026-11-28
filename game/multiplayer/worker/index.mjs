@@ -8,9 +8,16 @@
  * authorize gameplay state. PvP damage and grabbing remain disabled.
  */
 import {PresenceRoom} from '../presence-room.mjs';
+import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 import {ServerCombatState} from '../server-combat-state.mjs';
 
 const ROOM='jarrell-peak';
+const CP_OBJECT='climboria-global-cp-v1',CP_AUTHORITY='preview-cp-economy-fixture';
+function approvedCpProvisioning(body,env){
+ return typeof env?.GAME_CP_PROVISIONING_QUEUE==='string'&&env.GAME_CP_PROVISIONING_QUEUE.length>0&&
+  typeof env.GAME_CP_PROVISIONING_ID==='string'&&/^[A-Za-z0-9_-]{32,100}$/.test(env.GAME_CP_PROVISIONING_ID)&&
+  body?.type==='initialize-cp-ledger'&&body.approvalId===env.GAME_CP_PROVISIONING_ID;
+}
 const TRUSTED_ORIGINS=new Set(['https://climboria.fun','https://www.climboria.fun']);
 const MAX_AUTH_BYTES=4096,MAX_JSON_BYTES=1024,BODY_READ_DEADLINE_MS=5000,SESSION_TTL=30_000,MAX_PENDING=32,MAX_PENDING_PER_USER=2;
 // Bound abusive socket bursts; normal Game presence publishes movement at ~4 Hz.
@@ -92,7 +99,57 @@ async function readBoundedJSON(req){
  try{return await Promise.race([readWork,timedOut])}
  finally{clearTimeout(timer)}
 }
+async function verifyRegisteredUser(authorization,env,origin){
+ let verifiedUser;
+ try{
+  const endpoint=new URL('/auth/v1/user',env.SUPABASE_URL);
+  if(endpoint.protocol!=='https:'||endpoint.hostname!=='unadepiwbovblkfjlksk.supabase.co')
+    return response(503,{error:'auth-provider-misconfigured'},origin);
+  const authResult=await withGatewayDeadline(async signal=>{
+   const userResponse=await fetch(endpoint,{headers:{
+    Authorization:authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY,Accept:'application/json'
+   },signal});
+   if(!userResponse.ok)return {ok:false};
+   return {ok:true,user:await userResponse.json()};
+  },AUTH_DEADLINE_MS);
+  if(!authResult.ok)return response(401,{error:'invalid-auth-session'},origin);
+  verifiedUser=authResult.user;
+ }catch{return response(503,{error:'auth-service-unavailable'},origin)}
+ if(!uuid.test(verifiedUser?.id||''))return response(401,{error:'invalid-auth-identity'},origin);
+ // Supabase anonymous sign-ins may have real UUIDs and valid short-lived
+ // bearer tokens. A verified UUID alone is not a registered Game account.
+ // Each signed-in Game endpoint requires a registered account.
+ if(verifiedUser.is_anonymous===true||verifiedUser.app_metadata?.provider==='anonymous')
+  return response(401,{error:'registered-game-account-required'},origin);
+ return verifiedUser;
+}
 export const gateway={
+ async queue(batch,env){
+  if(!env?.GAME_CP_PROVISIONING_QUEUE||batch.queue!==env.GAME_CP_PROVISIONING_QUEUE)return;
+  for(const message of batch.messages){
+   if(!approvedCpProvisioning(message.body,env)){
+    message.ack();
+    continue;
+   }
+   try{
+    const result=await withGatewayDeadline(signal=>{
+     const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
+     return cp.fetch(new Request('https://room.internal/_cp-provision',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+       type:message.body.type,approvalId:message.body.approvalId
+      }),signal
+     }));
+    },TICKET_ISSUE_DEADLINE_MS);
+    if(result.ok){message.ack();continue}
+    if(result.status===409){
+     console.warn('Game CP provisioning refused because existing ledger state is incomplete.');
+     message.ack();
+     continue;
+    }
+   }catch{}
+   message.retry();
+  }
+ },
  async fetch(req,env){
   const origin=req.headers.get('Origin');
   const url=new URL(req.url);
@@ -147,6 +204,32 @@ export const gateway={
    },origin);
   }
   if(!validOrigin(req))return response(403,{error:'origin-not-allowed'},origin);
+  if(url.pathname==='/cp/profile'){
+   if(env?.GAME_CP_PROFILE_ENABLED!=='true')return response(404,{error:'not-found'},origin);
+   if(req.method==='OPTIONS')
+    return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
+     'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization',
+     'cache-control':'no-store'}});
+   if(req.method!=='GET'||url.search)return response(400,{error:'invalid-request'},origin);
+   if(!env.ROOMS||!env.SUPABASE_PUBLISHABLE_KEY||!env.SUPABASE_URL)
+    return response(503,{error:'cp-unavailable'},origin);
+   const authorization=req.headers.get('Authorization')||'';
+   const match=/^Bearer ([A-Za-z0-9._-]+)$/.exec(authorization);
+   if(!match||match[1].length>MAX_AUTH_BYTES)return response(401,{error:'login-required'},origin);
+   const user=await verifyRegisteredUser(authorization,env,origin);
+   if(user instanceof Response)return user;
+   try{
+    const result=await withGatewayDeadline(async signal=>{
+     const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
+     const reply=await cp.fetch(new Request('https://room.internal/_cp-profile',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accountId:user.id}),signal
+     }));
+     return reply.ok?await reply.json():null;
+    },TICKET_ISSUE_DEADLINE_MS);
+    if(result?.ok===true)return response(200,result,origin);
+   }catch{}
+   return response(503,{error:'cp-unavailable'},origin);
+  }
   if(url.pathname==='/ticket'&&req.method==='OPTIONS')
    return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
     'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'authorization,content-type',
@@ -160,28 +243,9 @@ export const gateway={
    if(!match||match[1].length>MAX_AUTH_BYTES)return response(401,{error:'login-required'},origin);
    const payload=await readBoundedJSON(req);
    if(!payload||typeof payload!=='object')return response(400,{error:'invalid-request'},origin);
-   let verifiedUser;
-   try{
-    const endpoint=new URL('/auth/v1/user',env.SUPABASE_URL);
-    if(endpoint.protocol!=='https:'||endpoint.hostname!=='unadepiwbovblkfjlksk.supabase.co')
-      return response(503,{error:'auth-provider-misconfigured'},origin);
-    const authResult=await withGatewayDeadline(async signal=>{
-     const userResponse=await fetch(endpoint,{headers:{
-      Authorization:authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY,Accept:'application/json'
-     },signal});
-     if(!userResponse.ok)return {ok:false};
-     return {ok:true,user:await userResponse.json()};
-    },AUTH_DEADLINE_MS);
-    if(!authResult.ok)return response(401,{error:'invalid-auth-session'},origin);
-    verifiedUser=authResult.user;
-   }catch{return response(503,{error:'auth-service-unavailable'},origin)}
-   if(!uuid.test(verifiedUser?.id||''))return response(401,{error:'invalid-auth-identity'},origin);
-   // Supabase anonymous sign-ins may have real UUIDs and valid short-lived
-   // bearer tokens. A verified UUID alone is not a registered Game account.
-   // Mirror the browser's guest restriction at the trusted ticket issuer;
-   // do not allow direct /ticket calls to bypass signed-in-only World Chat.
-   if(verifiedUser.is_anonymous===true||verifiedUser.app_metadata?.provider==='anonymous')
-    return response(401,{error:'registered-game-account-required'},origin);
+   const identity=await verifyRegisteredUser(authorization,env,origin);
+   if(identity instanceof Response)return identity;
+   const verifiedUser=identity;
    const ticket=crypto.randomUUID().replace(/-/g,'')+crypto.randomUUID().replace(/-/g,'');
    const name=allowedName.test(payload.name||'')?payload.name:'Explorer';
    const model=allowedModels.has(payload.model)?payload.model:'Adventurer';
@@ -235,6 +299,38 @@ export class JarrellRoom {
  }
  async fetch(req){
   const url=new URL(req.url);
+  if(url.pathname==='/_cp-provision'&&req.method==='POST'){
+   const body=await readBoundedJSON(req);
+   if(!approvedCpProvisioning(body,this.env))return response(403,{error:'cp-provisioning-denied'});
+   const cp=createPrivateCpEconomy({
+    roomId:CP_AUTHORITY,storage:this.state.storage,resolveOwner:()=>null,resolveEarn:()=>null,
+    resolveSpend:()=>null,resolveInitialization:intent=>intent===body.approvalId
+   });
+   const result=await cp.initialize(body.approvalId);
+   if(result.ok)return response(200,{initialized:true});
+   if(result.reason==='cp-already-initialized'){
+    const current=await cp.supply();
+    if(current.ok)return response(200,{initialized:true});
+    if(current.reason!=='cp-storage-unavailable')return response(409,{error:'cp-existing-state-invalid'});
+   }
+   return response(503,{error:'cp-provisioning-unavailable'});
+  }
+  if(url.pathname==='/_cp-profile'&&req.method==='POST'){
+   if(this.env?.GAME_CP_PROFILE_ENABLED!=='true')return response(404,{error:'not-found'});
+   const data=await readBoundedJSON(req);
+   if(!uuid.test(data?.accountId||''))return response(400,{error:'invalid-account'});
+   const accountId=data.accountId;
+   const cp=createPrivateCpEconomy({
+    roomId:CP_AUTHORITY,storage:this.state.storage,
+    resolveOwner:(sessionId,roomId)=>sessionId===accountId?
+     {sessionId,roomId,accountId,registered:true,actorType:'player'}:null,
+    resolveEarn:()=>null,resolveSpend:()=>null,resolveInitialization:()=>false
+   });
+   const result=await cp.inspect(accountId);
+   if(!result.ok)return response(503,{error:'cp-unavailable'});
+   const {currency,max,balance,unmined,circulating}=result;
+   return response(200,{ok:true,currency,max,balance,unmined,circulating});
+  }
   if(url.pathname==='/_ready'&&req.method==='GET'){
    // Server-internal, read-only storage probe: neither mints tickets nor
    // advertises that Supabase accounts/GLBs/World Chat were actually tested.
