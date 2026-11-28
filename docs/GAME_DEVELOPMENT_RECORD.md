@@ -20,6 +20,8 @@
 
 
 
+- The checksum follow-up verifies the versioned Game save adapter and referenced gear module in addition to HTML and presence. Twenty-four focused tests and the previous exact published readiness replay passed. Repeat against the latest deployment after this reconciliation.
+
 ## Modern Game gear catalog — 2026-11-28 PHT
 
 - The actual Game hub Marketplace destination opens the approved modern gear catalog and filters weapons, shields, clothing, accessories and materials. Removes the invented storefront prices, demo purchase actions and unowned pickaxe display. Shows only sourced initial stats for weapon and shield models. Trading, actual equipment ownership and CP earning remain visibly unavailable.
