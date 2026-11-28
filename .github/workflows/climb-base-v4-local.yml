@@ -49,6 +49,24 @@ jobs:
           grep -Eq '138 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 14
           forge build --sizes
+      - name: Rebuild and compare local compiler evidence
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v4-artifacts"
+          forge clean
+          forge build --sizes
+          python3 scripts/capture_artifacts.py "$RUNNER_TEMP/v4-artifacts/build-a.json"
+          forge clean
+          forge build --sizes
+          python3 scripts/capture_artifacts.py "$RUNNER_TEMP/v4-artifacts/build-b.json"
+          cmp "$RUNNER_TEMP/v4-artifacts/build-a.json" "$RUNNER_TEMP/v4-artifacts/build-b.json"
+          cd "$RUNNER_TEMP/v4-artifacts"
+          sha256sum build-a.json build-b.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-reproducible-artifacts
+          path: ${{ runner.temp }}/v4-artifacts/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
