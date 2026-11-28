@@ -5,6 +5,7 @@ import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
 import {V4FiveSafeLocal} from "../src/V4FiveSafeLocal.sol";
+import {V4BoundVestingLocal} from "../src/V4BoundVestingLocal.sol";
 import {V4FiveStageVerifierLocal} from "../src/V4FiveStageVerifierLocal.sol";
 import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
@@ -29,6 +30,8 @@ contract V4FiveSafeLocalTest {
     address constant REVIEWER=address(0x100003);
     address constant A=address(0x100004);
     address constant B=address(0x100005);
+    address constant TEAM=address(0x100007);
+    address constant ADVISOR=address(0x100008);
     uint256[3] keys=[uint256(0x12345),uint256(0x23456),uint256(0x34567)];
     Safe wallet;V4FiveSafeLocal guard;FiveVaultGenesisFixture token;V4FiveGenesisStageLocal stage;
     V4VoteSourceLocal source;V4MilestoneLocal milestone;V4DaoAuthorizationLocal dao;
@@ -44,7 +47,7 @@ contract V4FiveSafeLocalTest {
         for(uint256 i;i<3;++i)owners[i]=vm.addr(keys[i]);owners[3]=address(0x104);owners[4]=address(0x105);
         V4LocalGuardBootstrap bootstrap=new V4LocalGuardBootstrap();
         wallet.setup(owners,3,address(bootstrap),abi.encodeCall(bootstrap.install,(address(guard))),address(0),address(0),0,payable(address(0)));
-        stage=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);token=stage.token();
+        stage=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING,TEAM,ADVISOR);token=stage.token();
         bytes memory data=abi.encodeCall(guard.bindGenesis,(address(stage),stage.manifest(),MARKETING,START,START+1 hours));
         reject(abi.encodeCall(guard.bindGenesis,(address(stage),bytes32(uint256(1)),MARKETING,START,START+1 hours)),3);
         reject(abi.encodeCall(guard.bindGenesis,(address(token),address(token).codehash,MARKETING,START,START+1 hours)),3);
@@ -195,7 +198,7 @@ contract V4FiveSafeLocalTest {
     function testStageManifestBindsExactDeploymentAndAllReserves() public {
         require(guard.genesisStage()==address(stage)&&guard.genesisManifest()==stage.manifest());
         stage.validate(stage.manifest());
-        V4FiveGenesisStageLocal other=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
+        V4FiveGenesisStageLocal other=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING,TEAM,ADVISOR);
         require(other.manifest()!=stage.manifest()&&address(other.token())!=address(token));
         bytes32 expected=stage.manifest();
         vm.expectRevert();other.validate(expected);
@@ -210,8 +213,8 @@ contract V4FiveSafeLocalTest {
         bytes memory original=address(guard).code;vm.etch(address(guard),hex"60006000f3");
         vm.expectRevert();stage.validate(expected);vm.etch(address(guard),original);
         vm.chainId(8453);vm.expectRevert();stage.validate(expected);
-        vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
-        vm.chainId(84532);vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING);
+        vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING,TEAM,ADVISOR);
+        vm.chainId(84532);vm.expectRevert();new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING,TEAM,ADVISOR);
         vm.chainId(31337);stage.validate(expected);
     }
 
@@ -226,5 +229,46 @@ contract V4FiveSafeLocalTest {
         vm.expectRevert();verifier.verify(address(stage),expected,address(guard),PAYEE);
         vm.expectRevert();verifier.verify(address(token),expected,address(guard),MARKETING);
         vm.expectRevert();verifier.verify(address(stage),bytes32(uint256(1)),address(guard),MARKETING);
+    }
+
+    function testIntegratedVestingCliffAndFullConservation() public {
+        V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
+        V4BoundVestingLocal a=V4BoundVestingLocal(token.reserves(9));
+        require(guard.teamBeneficiary()==TEAM&&guard.advisorBeneficiary()==ADVISOR);
+        require(t.start()==START&&a.start()==START&&t.allocation()==token.reserveAmount(7)&&a.allocation()==token.reserveAmount(9));
+        vm.warp(START+360 days);vm.expectRevert();t.release();vm.expectRevert();a.release();
+        vm.warp(START+900 days);vm.prank(PAYEE);t.release();a.release();
+        require(token.balanceOf(TEAM)==t.allocation()/2&&token.balanceOf(ADVISOR)==a.allocation()/2&&token.balanceOf(PAYEE)==0);
+        vm.warp(START+1440 days);t.release();a.release();
+        require(token.balanceOf(TEAM)==t.allocation()&&token.balanceOf(ADVISOR)==a.allocation());
+        require(token.balanceOf(address(t))==0&&token.balanceOf(address(a))==0&&token.totalSupply()==888888888000000);
+        vm.expectRevert();t.release();
+    }
+    function testVestingBeneficiariesExcludedFromExpenseAndRotation() public {
+        require(!guard.recipientAllowed(TEAM)&&!guard.recipientAllowed(ADVISOR));
+        address[] memory owners=wallet.getOwners();
+        reject(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],TEAM,START,START+1 hours),3);
+        reject(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],ADVISOR,START,START+1 hours),3);
+    }
+    function testVestingUnboundSiblingAndInsufficientBalanceFailClosed() public {
+        V4FiveGenesisStageLocal other=new V4FiveGenesisStageLocal(IV4DistributionControl(address(guard)),MARKETING,TEAM,ADVISOR);
+        V4BoundVestingLocal unbound=V4BoundVestingLocal(other.token().reserves(7));
+        V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
+        vm.warp(START+900 days);vm.expectRevert();unbound.release();
+        address sibling=token.reserves(9);bytes memory original=sibling.code;
+        vm.etch(sibling,hex"60006000f3");vm.expectRevert();t.release();vm.etch(sibling,original);
+        uint256 bal=token.balanceOf(address(t));vm.prank(address(t));require(token.transfer(address(this),bal));
+        vm.expectRevert();t.release();require(t.released()==0&&token.balanceOf(TEAM)==0);
+        require(token.transfer(address(t),bal));t.release();require(t.released()==bal/2);
+    }
+    function testFuzz_IntegratedVestingConservation(uint256 raw) public {
+        V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
+        V4BoundVestingLocal a=V4BoundVestingLocal(token.reserves(9));
+        vm.warp(START+360 days+1+raw%1080 days);t.release();a.release();
+        require(t.released()+token.balanceOf(address(t))==t.allocation());
+        require(a.released()+token.balanceOf(address(a))==a.allocation());
+        vm.warp(START+1440 days);
+        if(t.releasable()!=0)t.release();if(a.releasable()!=0)a.release();
+        require(token.balanceOf(TEAM)==t.allocation()&&token.balanceOf(ADVISOR)==a.allocation());
     }
 }

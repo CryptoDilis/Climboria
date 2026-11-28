@@ -37,7 +37,7 @@ contract V4FiveVaultLocalTest is IV4DistributionControl {
     }
     function setUp() public {
         vm.chainId(31337);vm.warp(START);
-        token=new FiveVaultGenesisFixture(this,MARKETING);
+        token=new FiveVaultGenesisFixture(this,MARKETING,address(0x100007),address(0x100008));
         address[] memory members=new address[](5);
         members[0]=token.reserves(1);members[1]=token.reserves(2);members[2]=token.reserves(5);
         members[3]=token.reserves(6);members[4]=token.reserves(8);
