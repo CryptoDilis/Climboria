@@ -27,6 +27,8 @@
 
 ## Economy correction and CP authority — 2026-11-28 PHT
 
+- The private CP reward proof candidate derives unbiased, domain-separated rolls from committed server completions and a stable HMAC key. The player never chooses amounts or sees a roll before the transaction. Ten focused tests passed, including real HMAC stability after reconnect/restart, NPC/uncommitted denial, and single consumption by the CP ledger. The stable key and authoritative activity adapters must be bound in a protected service before activation.
+
 - #1154 merged as bba672a009d4101a4bb0daf53222d5f09c77e41f after all 16 exact-head checks passed, including [desktop and mobile gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46153674313) and [private CP](https://github.com/CryptoDilis/Climboria/actions/runs/46153674289). Public Reward Vault still displays unavailable without a verified source.
 - Private CP follow-up adds player-funded bounty lock, proof-bound payout and issuer refunds within the existing CP transaction. Global state migrates legacy v1 on write. Reserve plus liquid player balances plus escrow is 1B. A kill receipt cannot be reused across bounties. Missing initialization marker fails closed. SQLite close/reopen and seven additional tests passed, including concurrent claims, rollback and ambiguous commits. Fresh exact CI required.
 - The escrow proof boundary needs a trusted combat result, verified human recipient and anti-abuse adjudication from a future adapter. There is no public Bounty Board, CLIMB settlement, NFT-backed CP or real-account activation. Next verify native CI, then connect the approved private kill eligibility and inventory authority before attempting a protected browser flow.
@@ -367,6 +369,11 @@ returns HTTP 404.
 
 - An active cast is tied to its fishing spot. Leaving the interaction range or entering swimming cancels it before a reward can resolve. Respawn and position restore clear the cast along with the old movement state.
 - Gameplay smoke checks that leaving at the interaction boundary awards no catch and that a respawn drops the old cast. In-range catches still follow backpack capacity rules. Local Chromium verified a real sea-dock cast canceled on departure, the respawn reset, and both in-range capacity paths.
+
+## Private Vengeance authority — 2026-11-28 PHT
+
+- Stores verified registered-player defeats and permanent per-target eligibility. Use leaves history intact. Trusted room snapshots gate live target, Sanctuary and party consent. Among the supplied collision candidates, the authority picks closest valid distinct landings. That plan and one stone consumption share the same private transaction. Failures roll everything back and expose no coordinates.
+- Three focused tests passed, covering repeated use without cooldown, unrelated account isolation, Sanctuary/offline/dead denial, nearest valid landing, party consent and failed partial effects. Complete actual terrain candidate projection, registered room snapshots, inventory-item and movement effect binding, protected browser acceptance and Profile history before release.
 
 ## Phase 04 private drop expiry — 2026-11-28 PHT
 
