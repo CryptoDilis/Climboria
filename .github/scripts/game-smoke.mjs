@@ -732,6 +732,8 @@ try {
   console.log('Jarrell dropped-loot direction audit:',JSON.stringify(lootDirection));
 
 
+  const wood=await page.evaluate(()=>window.__climboriaJarrellsPeak?.expeditionWoodAudit?.());
+  if(!wood||Object.values(wood).includes(false))errors.push('Expedition Wood gathering and refueling failed: '+JSON.stringify(wood));
   const caveSpikeTick=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveSpikeDamageTickAudit?.()??null);
   if(!caveSpikeTick||!caveSpikeTick.ok||caveSpikeTick.damageTaken!==25) errors.push('Live cave spike contact-to-gameTick damage path failed: '+JSON.stringify(caveSpikeTick));
   if(!caveLighting||caveLighting.torchCount!==6||caveLighting.localPointLights<8||caveLighting.blackSphereOccluders!==0||caveLighting.entranceArchRocks<8||caveLighting.ambientFillIntensity<1.15||caveLighting.texturedRockMaterials!==11||caveLighting.bumpedRockMaterials!==11||caveLighting.torchPositions.some(p=>![p.x,p.y,p.z].every(Number.isFinite))) errors.push('Cave readable-light coverage, textured rock materials, ambient fill, or six-fixture layout is invalid: '+JSON.stringify(caveLighting));

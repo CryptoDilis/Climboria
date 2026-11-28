@@ -94,6 +94,10 @@
 - The crafting reconciliation preserved both main's Living World record and the crafting notes. It merged at `20c0d6b2a0cf4c7f80b2d9febd21234280ffe259` after five exact checks on `0e87d73275964b058ac73f1040519214037eb74f`. Eighteen focused tests passed locally. Native Chromium touch submitted cook and eat actions to the actual private ledgers through a local fixture, and verified the wood, raw-fish, meal, and hunger results. [Crafting CI](https://github.com/CryptoDilis/Climboria/actions/runs/46127560768)
 - Next bind a real authenticated world station before using private crafting, survival or refuel actions from Jarrell's Peak.
 
+## Local gathering and campfire refueling — 2026-11-29 PHT
+
+At Expedition Camp, the playable world now has a woodpile east of the hearth. A grounded interaction gathers one Wood stack unit when space is available. Restocking takes 120 active seconds. An exhausted campfire consumes one Wood and lights for 120 active seconds. `game/play.html` reuses the existing interaction and inventory save paths and `.github/scripts/game-smoke.mjs` covers capacity, airborne denial, a single gather, refueling, and restocking. The playable loop passed Chromium desktop and landscape touch. Shared stock, registered inventory and CP remain separate gated integrations.
+
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
 - The existing private campsite and crafting ledgers now renew the fire and spend exactly one wood in the same transaction. Refueling checks camp and inventory revisions, the room-resolved owner, grounded placement, campfire station, and lease expiry. An active fire keeps its remaining time, and a denied or rolled-back renewal keeps its wood.
