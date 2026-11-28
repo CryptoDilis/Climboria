@@ -17,6 +17,11 @@ const ROOM='jarrell-peak';
 const CP_OBJECT='climboria-global-cp-v1',CP_AUTHORITY='preview-cp-economy-fixture';
 const STORAGE_AUTHORITY='preview-personal-storage-fixture';
 const profileEnabled=env=>env?.GAME_CP_PROFILE_ENABLED==='true'||env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+function approvedCpProvisioning(body,env){
+ return typeof env?.GAME_CP_PROVISIONING_QUEUE==='string'&&env.GAME_CP_PROVISIONING_QUEUE.length>0&&
+  typeof env.GAME_CP_PROVISIONING_ID==='string'&&/^[A-Za-z0-9_-]{32,100}$/.test(env.GAME_CP_PROVISIONING_ID)&&
+  body?.type==='initialize-cp-ledger'&&body.approvalId===env.GAME_CP_PROVISIONING_ID;
+}
 const TRUSTED_ORIGINS=new Set(['https://climboria.fun','https://www.climboria.fun']);
 const MAX_AUTH_BYTES=4096,MAX_JSON_BYTES=1024,BODY_READ_DEADLINE_MS=5000,SESSION_TTL=30_000,MAX_PENDING=32,MAX_PENDING_PER_USER=2;
 // Bound abusive socket bursts; normal Game presence publishes movement at ~4 Hz.
@@ -123,6 +128,32 @@ async function verifyRegisteredUser(authorization,env,origin){
  return verifiedUser;
 }
 export const gateway={
+ async queue(batch,env){
+  if(!env?.GAME_CP_PROVISIONING_QUEUE||batch.queue!==env.GAME_CP_PROVISIONING_QUEUE)return;
+  for(const message of batch.messages){
+   if(!approvedCpProvisioning(message.body,env)){
+    message.ack();
+    continue;
+   }
+   try{
+    const result=await withGatewayDeadline(signal=>{
+     const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
+     return cp.fetch(new Request('https://room.internal/_cp-provision',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+       type:message.body.type,approvalId:message.body.approvalId
+      }),signal
+     }));
+    },TICKET_ISSUE_DEADLINE_MS);
+    if(result.ok){message.ack();continue}
+    if(result.status===409){
+     console.warn('Game CP provisioning refused because existing ledger state is incomplete.');
+     message.ack();
+     continue;
+    }
+   }catch{}
+   message.retry();
+  }
+ },
  async fetch(req,env){
   const origin=req.headers.get('Origin');
   const url=new URL(req.url);
@@ -272,6 +303,22 @@ export class JarrellRoom {
  }
  async fetch(req){
   const url=new URL(req.url);
+  if(url.pathname==='/_cp-provision'&&req.method==='POST'){
+   const body=await readBoundedJSON(req);
+   if(!approvedCpProvisioning(body,this.env))return response(403,{error:'cp-provisioning-denied'});
+   const cp=createPrivateCpEconomy({
+    roomId:CP_AUTHORITY,storage:this.state.storage,resolveOwner:()=>null,resolveEarn:()=>null,
+    resolveSpend:()=>null,resolveInitialization:intent=>intent===body.approvalId
+   });
+   const result=await cp.initialize(body.approvalId);
+   if(result.ok)return response(200,{initialized:true});
+   if(result.reason==='cp-already-initialized'){
+    const current=await cp.supply();
+    if(current.ok)return response(200,{initialized:true});
+    if(current.reason!=='cp-storage-unavailable')return response(409,{error:'cp-existing-state-invalid'});
+   }
+   return response(503,{error:'cp-provisioning-unavailable'});
+  }
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
    if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
