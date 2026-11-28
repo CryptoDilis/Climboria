@@ -16,6 +16,7 @@ CONTRACTS = {
     "V4StakingLocal.sol": ["V4StakingPrincipalLocal", "V4StakingRewardsLocal"],
     "V4StakingSafeLocal.sol": ["V4StakingSafeLocal"],
     "V4LiquidityLockLocal.sol": ["V4LpLockLocal", "V4LpNoticeSafeLocal"],
+    "V4AtomicLiquidityLocal.sol": ["V4MockPairLocal", "V4AtomicReceiptLockLocal", "V4AtomicLiquiditySafeLocal"],
     "V4CanonicalStakingLocal.sol": ["V4CanonicalStakePrincipalLocal", "V4CanonicalStakeRewardsLocal"],
     "V4GovernancePaymentLocal.sol": ["V4GovernancePaymentLocal"],
     "V4DistributionLocal.sol": ["V4DistributionLocal"],
