@@ -101,6 +101,11 @@ test('rejects unapproved recipe, mismatched ownership, stale revision and wrong 
  f.order(orderId,10);
  const wrong=f.make({keyId:'test_key_version_02'});
  assert.equal((await wrong.cp.spend(sessionId,orderId)).ok,false);
+ const replaced=f.make({serverKey:new Uint8Array(32).fill(18)});
+ assert.equal((await replaced.cp.spend(sessionId,orderId)).ok,false);
+ await f.storage.transaction(async tx=>{const record=await tx.get(accountKey);await tx.put(accountKey,{...record,revision:8});});
+ assert.equal((await f.make().cp.spend(sessionId,orderId)).ok,false);
+ await f.storage.transaction(async tx=>{const record=await tx.get(accountKey);await tx.put(accountKey,{...record,revision:7});});
  f.disableRecipe();assert.equal((await f.make().cp.spend(sessionId,orderId)).ok,false);
  assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
  assert.equal((await f.read(accountKey)).revision,7);
