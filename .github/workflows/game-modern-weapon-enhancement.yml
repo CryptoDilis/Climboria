@@ -1,0 +1,31 @@
+name: Game Modern Weapon Enhancement
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/modern-gear.mjs'
+      - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
+      - '.github/workflows/game-modern-weapon-enhancement.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'game/modern-gear.mjs'
+      - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
+      - '.github/workflows/game-modern-weapon-enhancement.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  enhancement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs
