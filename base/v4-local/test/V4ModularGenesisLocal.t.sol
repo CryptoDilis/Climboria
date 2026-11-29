@@ -14,6 +14,7 @@ interface VmModular {
     function chainId(uint256) external;
     function warp(uint256) external;
     function expectRevert() external;
+    function expectRevert(bytes4) external;
     function etch(address,bytes calldata) external;
 }
 contract V4ModularGenesisLocalTest {
@@ -86,5 +87,29 @@ contract V4ModularGenesisLocalTest {
         vm.expectRevert();v.verifyReserve(address(a),address(this),10);
         bytes32 expected=a.manifest();
         vm.expectRevert();v.verify(address(a),expected,address(this),cfg.marketing);
+    }
+
+    function testFixedFactoryPinsRejectAttackerChosenMatchingRuntimeHashes() public {
+        for(uint256 i;i<4;++i){
+            bytes memory original=modules[i].code;
+            bytes32 originalHash=hashes[i];
+            // Even a runtime with otherwise unchanged executable prefix but altered trailing byte is not approved.
+            vm.etch(modules[i],bytes.concat(original,hex"00"));
+            hashes[i]=modules[i].codehash;
+            require(hashes[i]!=originalHash);
+            vm.expectRevert(V4ModularGenesisLocal.Denied.selector);create();
+            vm.etch(modules[i],original);hashes[i]=originalHash;
+        }
+        create();
+    }
+    function testFixedFactoryPinsMatchExactCompiledDeploymentsAndRejectInvalidIndex() public {
+        V4ModularGenesisLocal a=create();
+        for(uint256 i;i<4;++i)require(a.compiledFactoryHash(i)==hashes[i]&&a.factoryHashes(i)==hashes[i]);
+        address other=address(new V4ModularStakeFactoryLocal());
+        require(other!=modules[0]&&other.codehash==hashes[0]);
+        modules[0]=other;
+        V4ModularGenesisLocal b=create();
+        require(b.factories(0)==other&&b.compiledFactoryHash(0)==hashes[0]);
+        vm.expectRevert(V4ModularGenesisLocal.Denied.selector);b.compiledFactoryHash(4);
     }
 }

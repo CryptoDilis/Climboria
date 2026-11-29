@@ -4,9 +4,8 @@ import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import {IModularIdentity,IModularFactoryLocal} from "./V4ModularFactoriesLocal.sol";
 
 /// @notice Local modular construction experiment, NOT canonical Safe-compatible yet.
-/// @dev Constructor-only delegatecalls to separately deployed, externally pinned factory code.
-/// Supplied hashes are not an independent trust root; malicious pinned code can corrupt storage.
-/// Production provenance and independent factory approval are explicitly outside this fixture.
+/// @dev Constructor-only delegatecalls to fixed compiled factory runtimes.
+/// Literal local pins come from #1241 exact CI; independent external approval and provenance remain absent.
 contract V4ModularGenesisLocal is ERC20 {
     error Denied();
     address[11] public reserves;
@@ -24,7 +23,7 @@ contract V4ModularGenesisLocal is ERC20 {
             c.signers[i]==c.advisor||c.signers[i]==c.controller)revert Denied();
         controller=c.controller;marketing=c.marketing;
         for(uint256 i;i<4;++i){
-            if(modules[i].code.length==0||modules[i].codehash!=hashes[i])revert Denied();
+            if(hashes[i]!=compiledFactoryHash(i)||modules[i].code.length==0||modules[i].codehash!=hashes[i])revert Denied();
             for(uint256 j;j<i;++j)if(modules[j]==modules[i])revert Denied();
             factories[i]=modules[i];factoryHashes[i]=hashes[i];
         }
@@ -40,11 +39,18 @@ contract V4ModularGenesisLocal is ERC20 {
         if(totalSupply()!=888888888000000)revert Denied();
         manifest=h;
     }
+    function compiledFactoryHash(uint256 i) public pure returns(bytes32){
+        if(i==0)return 0x5ce4dc99eaa35598efccc0813ffb533726ff69c3d65ba84bd2ef58cd3fe1715b;
+        if(i==1)return 0xe217153b906d5928c43a30344d2aaae353a8ac6f2ae64e8623fe2bf2a32eb1ad;
+        if(i==2)return 0xab0ca4dc0a836c3add84c0da378e76278b894a4a500e529d81db649a39fe0459;
+        if(i==3)return 0xc923ea9cdf9730ce9b84b72e76edfa1c05ae815392842e33c98cfc464772a754;
+        revert Denied();
+    }
     function _module(uint256 i) private pure returns(uint256){
         return i==0?0:(i==1||i==2||i==7||i==8||i==9)?1:(i==5||i==6)?2:3;
     }
     function _create(uint256 i,IModularFactoryLocal.Config memory c,address module,bytes32 expected) private returns(address r){
-        if(module.codehash!=expected)revert Denied();
+        if(expected!=compiledFactoryHash(_module(i))||module.codehash!=expected)revert Denied();
         (bool ok,bytes memory data)=module.delegatecall(abi.encodeCall(IModularFactoryLocal.create,(i,c)));
         if(!ok||data.length!=32)revert Denied();
         r=abi.decode(data,(address));
