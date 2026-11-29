@@ -109,6 +109,11 @@ export function createPrivatePersonalStorage({
       ok: true,
       revision: record.revision,
       equipment: { ...equipment },
+      upgrades: record.deadBy ? null : {
+        bag: bagTier < bagCosts.length ? { cost: bagCosts[bagTier], slots: bagSlots + 10,
+          capacityGrams: capacityGrams + 15_000 * (bagTier + 1) } : null,
+        vault: vaultTier < vaultCosts.length ? { cost: vaultCosts[vaultTier], slots: vaultSlots + 20 } : null,
+      },
       backpack: {
         ...loadProfile(record.backpack.length, bagSlots, grams, capacityGrams + 15_000 * bagTier),
         tier: bagTier,

@@ -12,6 +12,12 @@
 - **TESTED** — 28 focused local cases passed. Coverage includes rejected anonymous or full-room admission, disabled enrollment, client-supplied owner and inventory fields, first-use capacity, an existing owner’s gear, and private route visibility. The real local Worker issued a ticket, enrolled the account on SQLite, and retained both capacities after Workerd restart. Chromium desktop and landscape touch showed the actual Profile slots and cleared the data on sign-out. The identity provider used a test account.
 - **NEXT** — Verify the exact hosted checks and protected registered-account rollout. Use committed registered records and approved movement/combat proofs for subsequent transfer and equipment writes.
 
+## Authenticated CP capacity upgrades — 2026-11-29 PHT
+
+- **IMPLEMENTED** — The playable Profile presents the next registered backpack and vault capacities and CP prices when the protected upgrade capability is active. `/storage/upgrade` uses verified identity, an owner-scoped request ID and the current storage revision. The transaction charges the server's tier price, upgrades the existing registered record and returns the spend to the reserve. Existing dead-state guards and the one-billion maximum apply.
+- **TESTED** — Gateway cases cover wrong-account requests, tampered prices, replay, stale revision, insufficient funds and conserved supply. Actual local Worker and Workerd SQLite tests purchased 30-slot/45 kg backpack capacity with the desktop Profile and 50-slot vault capacity with landscape touch, consuming 500 and 1,000 CP. The restored reserve reached 1,000,000,000 CP. Test-funded balances and identities were local only.
+- **NEXT** — Verify exact CI after the equipment parent and validate protected accounts and rollout. The authenticated upgrade route does not grant inventory or transfer stored items. Vault transfer still requires the trusted actor and channel integration.
+
 ## Authenticated weapon and shield equipment slots — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The Game Profile equips or unequips registered weapons and shields through the opt-in authenticated `/storage/equipment` route. `game/multiplayer/private-personal-storage.mjs` validates slot compatibility, backpack ownership, single-item stacks, storage revision and living state in the same transaction. Equipped items stay in the backpack for capacity, weight, and death consequences. Vault deposits require unequipping first. A dropped equipped item clears its slot atomically.

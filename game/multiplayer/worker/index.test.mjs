@@ -865,3 +865,56 @@ test('verified registered admission enrolls empty storage and never replaces exi
   assert.equal((await gateway.fetch(mkRequest('/_storage-enroll',{method:'POST',headers,body:'{}'}),bindings)).status,404);
  }finally{globalThis.fetch=oldFetch}
 });
+
+test('registered capacity upgrade charges canonical CP once and atomically expands ownership',async()=>{
+ const rows=new Map();
+ const storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const storageRoom='preview-personal-storage-fixture',seed='approved_storage_seed';
+ const vault=createPrivatePersonalStorage({roomId:storageRoom,storage,
+  resolveOwner:()=>null,resolveTransfer:()=>null,resolveItem:()=>null,
+  resolveSeed:()=>({roomId:storageRoom,intent:seed,verified:true,accountId:uid,backpack:[]})
+ });
+ const cpRoom='preview-cp-economy-fixture';
+ const cp=createPrivateCpEconomy({roomId:cpRoom,storage,resolveInitialization:()=>true,resolveSpend:()=>null,
+  resolveOwner:sessionId=>({roomId:cpRoom,sessionId,accountId:uid,registered:true,actorType:'player'}),
+  resolveEarn:(sessionId,completionId)=>({roomId:cpRoom,sessionId,completionId,accountId:uid,
+   verified:true,actorType:'player',activity:'legendaryEvent',chanceRoll:0,amountRoll:9999})
+ });
+ assert.equal((await vault.initialize(seed)).ok,true);
+ assert.equal((await cp.initialize('approved_cp_initialize')).ok,true);
+ for(let i=0;i<15;i++)assert.equal((await cp.earn(uid,'test_completion_'+i)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true',GAME_CP_PROFILE_ENABLED:'true'};
+ const room=new JarrellRoom({storage},flags),bindings={...env(room),...flags};
+ let account=uid;
+ const previousFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:account,is_anonymous:false});
+ const headers={Authorization:'Bearer '+token};
+ const read=async()=>(await gateway.fetch(mkRequest('/cp/profile',{headers}),bindings)).json();
+ const post=(purpose,revision,id,path='/storage/upgrade')=>gateway.fetch(mkRequest(path,{method:'POST',headers,
+  body:JSON.stringify({purpose,revision,id,cost:1,accountId:uid})}),bindings);
+ const bagId='26adbdf9-5224-4865-a801-e9e63e7f6160',vaultId='7d3f87ae-5587-4139-a676-51671b4d89fd';
+ try{
+  assert.equal((await post('bag-expansion',0,bagId)).status,404);
+  flags.GAME_STORAGE_UPGRADES_ENABLED=bindings.GAME_STORAGE_UPGRADES_ENABLED='true';
+  assert.deepEqual((await read()).storage.upgrades,{revision:0,bag:{cost:500,slots:30,capacityGrams:45000},vault:{cost:1000,slots:50}});
+  account=uid2;
+  assert.equal((await post('bag-expansion',0,bagId)).status,409);
+  account=uid;
+  assert.equal((await post('bag-expansion',0,bagId,'/_storage-upgrade')).status,404);
+  assert.equal((await post('bag-expansion',0,bagId)).status,200);
+  assert.equal((await post('bag-expansion',1,bagId)).status,409);
+  const bag=await read();
+  assert.equal(bag.balance,1000);
+  assert.equal(bag.storage.slots,30);
+  assert.equal(bag.storage.capacityGrams,45000);
+  assert.equal((await post('vault-expansion',0,vaultId)).status,409);
+  assert.equal((await post('vault-expansion',1,vaultId)).status,200);
+  const expanded=await read();
+  assert.equal(expanded.balance,0);
+  assert.equal(expanded.unmined,1_000_000_000);
+  assert.equal(expanded.circulating,0);
+  assert.equal(expanded.storage.vaultSlots,50);
+  assert.equal((await post('bag-expansion',2,'40073d8e-691a-4636-918d-22af6dc65bb0')).status,409);
+  assert.equal((await read()).storage.slots,30);
+ }finally{globalThis.fetch=previousFetch}
+});
