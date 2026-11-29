@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Camp Cook Journal milestone — 2026-11-29 PHT
+
+- A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload and stays with its original guest or registered scope. A rejected cook leaves the Journal unchanged.
+- Six focused Journal tests passed. The playable Chromium cook flow verified insufficient ingredients, successful cooking, reload persistence, and account-scope isolation on desktop and landscape touch. Hosted checks and physical-device acceptance remain pending.
+
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
 - **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
