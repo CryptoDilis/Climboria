@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from factory_pin_evidence import factory_runtime_hash, FACTORIES
+from provenance_pin_evidence import check_provenance_pin, check_initcode
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACTS = {
@@ -19,6 +20,9 @@ CONTRACTS = {
     "V4LiquidityLockLocal.sol": ["V4LpLockLocal", "V4LpNoticeSafeLocal"],
     "V4LegacyDestinationLocal.sol": ["V4LegacyDestinationLocal"],
     "V4LegacyDirectReserveLocal.sol": ["V4LegacyDirectReserveLocal", "V4LegacyGenesisCandidateLocal"],
+    "V4ModularExactProvenanceLocal.sol": ["V4ModularExactProvenanceLocal"],
+    "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
+    "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
     "V4ModularGenesisLocal.sol": ["V4ModularGenesisLocal"],
     "V4ModularFactoriesLocal.sol": ["V4ModularStakeFactoryLocal", "V4ModularDistributionFactoryLocal", "V4ModularGovernanceFactoryLocal", "V4ModularLegacyFactoryLocal"],
@@ -90,6 +94,13 @@ def capture():
                 raise ValueError("size exceeded: " + name)
             if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+            if name == "V4ModularExactProvenanceLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                check_provenance_pin(runtime["keccak256"],
+                    (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
+            # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal"):
+                creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
                 "metadataSha256": sha(canonical(meta)),

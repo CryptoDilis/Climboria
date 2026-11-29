@@ -50,8 +50,18 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '235 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '247 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
+          # Record exact provenance runtime from compiled artifact even if subsequent size gate fails.
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          part=json.loads(Path("out/V4ModularExactProvenanceLocal.sol/V4ModularExactProvenanceLocal.json").read_text())["deployedBytecode"]
+          assert not part.get("immutableReferences") and not part.get("linkReferences")
+          code=part["object"]
+          assert code.startswith("0x") and len(code)>2 and (len(code)-2)%2==0
+          print("MODULAR_PROVENANCE_RUNTIME_HASH",subprocess.check_output(["cast","keccak",code],text=True).strip())
+          PY
           forge build --sizes
       - name: Capture modular factory runtime Keccak evidence
         run: |
