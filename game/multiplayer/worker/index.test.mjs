@@ -737,7 +737,7 @@ test('authenticated profile reads registered backpack and vault totals independe
  try{
   assert.deepEqual(await (await route()).json(),{ok:true,storage:{
    occupied:1,slots:20,grams:3000,capacityGrams:30000,movementPenalty:0,attackSpeedPenalty:0,
-   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,
+   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,vaultItems:[],
    backpackItems:[{name:'Riot Shield',kind:'shield',quantity:1,weightGrams:3000,blockPercent:35}]
   }});
   flags.GAME_STORAGE_MOVEMENT_ENABLED='true';
@@ -922,7 +922,13 @@ test('registered capacity upgrade charges canonical CP once and atomically expan
 test('authenticated registered Profile returns persisted weapon enhancement and effective damage',async()=>{
  const rows=new Map(),storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
  const roomId='preview-personal-storage-fixture',intent='approved_weapon_seed';
- const vault=createPrivatePersonalStorage({roomId,storage,resolveOwner:()=>null,resolveTransfer:()=>null,
+ const storageActor='authenticated_storage_fixture';
+ const transfer={id:'move_enhanced_weapon',entry:'sanctuary',stackId:'enhanced_profile_stack',from:'backpack',revision:0};
+ const vault=createPrivatePersonalStorage({roomId,storage,
+  resolveOwner:sessionId=>({roomId,sessionId,accountId:uid,registered:true,actorType:'player'}),
+  resolveTransfer:(sessionId,transferId)=>({roomId,sessionId,transferId,accountId:uid,
+   entry:transfer.entry,stackId:transfer.stackId,from:transfer.from,revision:transfer.revision,
+   alive:true,outOfCombat:true,safeMovement:true,insideSanctuary:true}),
   resolveSeed:()=>({roomId,intent,verified:true,accountId:uid,backpack:[
    {id:'enhanced_profile_stack',item:'baseball-bat',quantity:1,enhancementLevel:15},
    {id:'quoted_profile_stack_1',item:'baseball-bat',quantity:1,enhancementLevel:14,durability:70}
@@ -939,6 +945,12 @@ test('authenticated registered Profile returns persisted weapon enhancement and 
    name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:15,damageHundredths:8325
   },{name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:14,damageHundredths:7650,
    durability:70,nextEnhancement:{level:15,costCp:10000,chanceBasisPoints:100}}]);
+  assert.equal((await vault.transfer(storageActor,transfer)).ok,true);
+  const afterTransfer=(await (await read()).json()).storage;
+  assert.equal(afterTransfer.backpackItems.length,1);
+  assert.deepEqual(afterTransfer.vaultItems,[{
+   name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:15,damageHundredths:8325
+  }]);
   identity=uid2;
   assert.equal((await read()).status,503);
  }finally{globalThis.fetch=oldFetch}

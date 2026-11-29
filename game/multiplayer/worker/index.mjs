@@ -434,7 +434,7 @@ export class JarrellRoom {
       const result=await inventory.inspect(accountId);
       if(result.ok){
        const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;
-       const backpackItems=result.backpack.stacks.map(({item:id,quantity,enhancementLevel=0,enhancementHistory,durability})=>{
+       const projectGear=({item:id,quantity,enhancementLevel=0,enhancementHistory,durability})=>{
         const {name,kind,weightGrams,damage,speed,blockPercent}=modernItem(id);
         const enhanced=weaponEnhancementStats(id,enhancementLevel);
         const quote=quoteWeaponEnhancement(id,enhancementLevel);
@@ -442,9 +442,10 @@ export class JarrellRoom {
          ...(enhanced?{enhancementLevel:enhanced.level,damageHundredths:enhanced.damageHundredths}:{}),
          ...(durability!==undefined?{durability}:{}),...(enhancementHistory?{enhancementHistory}:{}),
          ...(quote?{nextEnhancement:{level:quote.next.level,costCp:quote.costCp,chanceBasisPoints:quote.chanceBasisPoints}}:{})};
-       });
+       };
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
-        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
+        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems:result.backpack.stacks.map(projectGear),
+        vaultItems:result.vault.stacks.map(projectGear),
         ...(storageMovementEnabled(this.env)?{affectsGameplay:true}:{})};
        if(this.env.GAME_STORAGE_DEATH_HISTORY_ENABLED==='true'&&result.deathHistory)
         fields.storage.deaths=result.deathHistory;

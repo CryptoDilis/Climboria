@@ -187,6 +187,20 @@ export function createPrivatePersonalStorage({
     });
   }
 
+  // Trusted combat callers read this in the same transaction as the resulting hit.
+  async function combatWeaponSnapshotInTransaction(tx, session) {
+    if (unavailable || !idOk(session)) return null;
+    const account = owner(session);
+    if (!account) return null;
+    const record = await tx.get(PREFIX + 'account:' + account);
+    if (!validateRecord(record, account) || record.deadBy !== undefined) return null;
+    const stackId = record.equipment?.['main-hand'];
+    const stackOwner = stackId === undefined ? undefined : await tx.get(stackKey(stackId));
+    if ((stackId !== undefined && stackOwner !== account) || owner(session) !== account) return null;
+    return { sessionId: session, accountId: account, registered: true, verified: true,
+      actorType: 'player', revision: record.revision, record, stackId, stackOwner };
+  }
+
   async function setEquipment(session, { slot, index, revision } = {}) {
     if (!idOk(session) || !equipmentSlots.has(slot) || (index !== null && !int(index, 0, 119)) ||
         !int(revision, 0, Number.MAX_SAFE_INTEGER - 1)) return deny('invalid-equipment-intent');
@@ -442,6 +456,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, combatWeaponSnapshotInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }
