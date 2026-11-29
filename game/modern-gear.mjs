@@ -55,11 +55,17 @@ const accessories = [
   ['Premium Sunglasses', 'other', 40, 0], ['Utility Belt', 'other', 350, 0],
 ].map(([name, slot, weightGrams, luckRating]) => ({ name, kind: 'accessory', slot, weightGrams, luckRating }));
 
+// Initial inventory balance proposal. Each weight is per game inventory unit,
+// not a real-world commodity unit, mint amount, drop probability or recipe.
 const materials = [
-  'Scrap Metal', 'Iron Ore', 'Copper Ore', 'Steel Plate', 'Aluminum Alloy',
-  'Cotton Fiber', 'Nylon Fabric', 'Leather', 'Rubber', 'Carbon Fiber', 'Reinforced Polymer',
-  'Silver', 'Gold', 'Industrial Adhesive', 'Synthetic Rope',
-].map(name => ({ name, kind: 'material' }));
+  ['Scrap Metal', 'metal', 250], ['Iron Ore', 'ore', 500], ['Copper Ore', 'ore', 500],
+  ['Steel Plate', 'metal', 750], ['Aluminum Alloy', 'metal', 350],
+  ['Cotton Fiber', 'textile', 50], ['Nylon Fabric', 'textile', 100], ['Leather', 'textile', 200],
+  ['Rubber', 'polymer', 150], ['Carbon Fiber', 'composite', 100], ['Reinforced Polymer', 'polymer', 250],
+  ['Silver', 'precious-metal', 50], ['Gold', 'precious-metal', 50],
+  ['Industrial Adhesive', 'consumable', 100], ['Synthetic Rope', 'textile', 300],
+].map(([name, materialCategory, weightGrams]) => ({ name, kind: 'material', materialCategory, weightGrams }));
+
 
 export const MODERN_ITEMS = Object.freeze([...weapons, ...shields, ...clothing, ...accessories, ...materials]
   .map(item => Object.freeze({ id: item.name.toLowerCase().replaceAll(' ', '-'), ...item })));
@@ -154,4 +160,14 @@ export function shieldEnhancementPreview(itemId, level) {
   return Object.freeze({itemId:item.id, level, baseBlockBasisPoints,
     blockBasisPoints, addedBlockBasisPoints:blockBasisPoints-baseBlockBasisPoints,
     weightGrams:item.weightGrams});
+}
+
+// Read-only materials planning. Canonical inventory limits and ownership are
+// enforced elsewhere. This cannot grant inventory or authorize a recipe.
+export function materialWeightPreview(itemId, quantity) {
+  const item = modernItem(itemId);
+  if (item?.kind !== 'material' || !Number.isSafeInteger(quantity) ||
+      quantity < 1 || quantity > 10000) return null;
+  return Object.freeze({itemId:item.id, quantity, materialCategory:item.materialCategory,
+    unitWeightGrams:item.weightGrams, totalWeightGrams:item.weightGrams*quantity});
 }
