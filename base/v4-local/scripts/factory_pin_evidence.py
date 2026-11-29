@@ -79,6 +79,14 @@ def load(path):
     return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
 
 
+def verify_compiled_pins(result, source):
+    # Compare fresh compiler evidence to the exact literal table used by the constructor.
+    matches = re.findall(r"if\(i==([0-9]+)\)return (0x[0-9a-f]{64});", source)
+    require(len(matches) == len(FACTORIES), "fixed pin table cardinality")
+    require(matches == [(str(row["index"]), row["runtimeKeccak256"]) for row in result["factories"]],
+            "fixed constructor factory pin mismatch")
+
+
 def main(argv):
     if len(argv) != 5:
         raise SystemExit("usage: factory_pin_evidence.py BUILD_A BUILD_B EXACT_COMMIT OUTPUT")
@@ -86,6 +94,7 @@ def main(argv):
     # Compare original bytes as well as parsed data, as the CI's cmp does.
     require(pathlib.Path(argv[1]).read_bytes() == pathlib.Path(argv[2]).read_bytes(), "build bytes mismatch")
     result = candidate(a, b, argv[3])
+    verify_compiled_pins(result, (pathlib.Path(__file__).resolve().parents[1] / "src/V4ModularGenesisLocal.sol").read_text())
     with pathlib.Path(argv[4]).open("xb") as output:
         output.write(canonical(result)+b"\n")
     for row in result["factories"]:

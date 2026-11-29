@@ -1,7 +1,7 @@
 import copy
 import subprocess
 import unittest
-from factory_pin_evidence import FACTORIES, SOURCE, RELEASE, PINS, candidate, factory_runtime_hash
+from factory_pin_evidence import FACTORIES, SOURCE, RELEASE, PINS, candidate, factory_runtime_hash, verify_compiled_pins
 
 
 def fixture():
@@ -44,6 +44,13 @@ class FactoryPinTests(unittest.TestCase):
         for k,v in (("immutableReferences",{"1":[{"start":0,"length":32}]}),("linkReferences",{"x":{}}),("bytes",24577)):
             a=fixture();a["contracts"][SOURCE+FACTORIES[0]]["runtimeTemplate"][k]=v
             with self.assertRaises(ValueError):candidate(a,a,a["commit"])
+
+    def test_fixed_pin_table_matches_and_rejects_changes(self):
+        a=fixture();r=candidate(a,a,a["commit"])
+        source="\n".join(f'if(i=={row["index"]})return {row["runtimeKeccak256"]};' for row in r["factories"])
+        verify_compiled_pins(r,source)
+        for wrong in (source.replace("i==0","i==1"), source.replace(r["factories"][0]["runtimeKeccak256"], "0x"+"f"*64), source+"\n"+source):
+            with self.assertRaises(ValueError):verify_compiled_pins(r,wrong)
 
     def test_ethereum_keccak_known_answer_and_actual_runtime(self):
         out=subprocess.check_output(["cast","keccak","0x"],text=True).strip()
