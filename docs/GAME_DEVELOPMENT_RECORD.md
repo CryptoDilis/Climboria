@@ -110,6 +110,10 @@
 
 At Expedition Camp, the playable world now has a woodpile east of the hearth. A grounded interaction gathers one Wood stack unit when space is available. Restocking takes 120 active seconds. An exhausted campfire consumes one Wood and lights for 120 active seconds. `game/play.html` reuses the existing interaction and inventory save paths and `.github/scripts/game-smoke.mjs` covers capacity, airborne denial, a single gather, refueling, and restocking. The playable loop passed Chromium desktop and landscape touch. The existing isolated campfire test fixture was updated to supply the new stock dependency and exercise visible-time restocking. Shared stock, registered inventory and CP remain separate gated integrations.
 
+## Local campfire cooking — 2026-11-29 PHT
+
+`game/play.html` shows a keyboard- and touch-accessible cooking action at the lit Expedition Camp hearth. The recipe exchanges one caught fish and one Wood for one Cooked Fish. The catch tables are shared with recipe eligibility so the Old Boot stays excluded. The action checks the current ground contact, ingredients, and backpack capacity before inventory writes. The recipe produces a saved local item. Chromium verified keyboard and landscape touch cooking, full capacity and junk denial, and dismissal on leaving the hearth. All 553 local Game tests passed. Registered crafting and food consumption effects remain to be integrated.
+
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
 - The existing private campsite and crafting ledgers now renew the fire and spend exactly one wood in the same transaction. Refueling checks camp and inventory revisions, the room-resolved owner, grounded placement, campfire station, and lease expiry. An active fire keeps its remaining time, and a denied or rolled-back renewal keeps its wood.
