@@ -12,6 +12,11 @@
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
 - All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
 
+## Weapon wear in the private combat checkpoint — 2026-11-29 PHT
+
+- The optional private hit writer can commit approved weapon wear in the same transaction as attacker cooldown and target health. The effect verifies the equipped stack, registered owner and exact storage revision. It leaves the weapon level and enhancement attempts intact.
+- All 43 focused storage, combat, checkpoint and gateway tests passed. A valid hit brought an owned +15 weapon to zero durability once, and its next attack was denied. An unapproved wear effect rolled back both combat records and the item. The test passed a fixture wear result. Production wear rates, authorization and release remain open.
+
 ## Durable registered weapon damage in the private combat runtime — 2026-11-29 PHT
 
 - The optional private combat runtime reads the registered equipped weapon from the real storage service and applies its catalog damage in integer hundredths. It revalidates storage revision, weapon, identity and ownership within the checkpoint transaction before and after writes. HP and cooldown commit together. Revoked authority rolls back the hit and quarantines the in-memory room before it can acknowledge damage.

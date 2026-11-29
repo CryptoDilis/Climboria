@@ -55,9 +55,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   try{return await storage.transaction(async tx=>read(await tx.get(key(accountId)),accountId,now))}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes,verify=null){
+ async function saveBatch(changes,{verify=null,effect=null}={}){
   const now=clock();
-  if((verify!==null&&typeof verify!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
+  if([verify,effect].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
    const id=change?.accountId,revision=change?.expectedRevision;
@@ -85,6 +85,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
      Object.defineProperty(revisions,change.id,{value:revision,enumerable:true});
     }
     if(verify&&await verify(tx)!==true)throw Error('Combat checkpoint authorization changed during writes');
+    if(effect&&await effect(tx)!==true)throw Error('Combat checkpoint effect could not commit');
     return {ok:true,revisions};
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
