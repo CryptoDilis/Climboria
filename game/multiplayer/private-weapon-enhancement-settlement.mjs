@@ -9,6 +9,7 @@ const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,100}$/.test(v);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const deny=reason=>({ok:false,reason});
 const attemptKey=id=>PREFIX+'attempt:'+id;
+const cpReceiptKey=id=>'game:private:cp:v1:receipt:'+id;
 const lockKey=f=>PREFIX+'lock:'+f.accountId+':'+f.stackId+':'+f.revision;
 const accountKey=id=>STORE+'account:'+id;
 const indexKey=id=>STORE+'stack:'+id;
@@ -16,9 +17,10 @@ const indexKey=id=>STORE+'stack:'+id;
 // All callbacks are trusted server adapters. validateRecord must implement the
 // existing full storage schema and capacity/weight/slot checks, not client validation.
 export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
-  resolveIntent,resolveRecipe,validateRecord}={}) {
+  resolveIntent,resolveRecipe,validateRecord,resolveRecoveryOwner=null}={}) {
   if(roomId!==ROOM||typeof storage?.transaction!=='function'||!(serverKey instanceof Uint8Array)||
-    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveRecipe,validateRecord].some(f=>typeof f!=='function'))
+    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveRecipe,validateRecord].some(f=>typeof f!=='function')||
+    (resolveRecoveryOwner!==null&&typeof resolveRecoveryOwner!=='function'))
     throw Error('Explicit private weapon enhancement settlement authority required');
   const stableKey=serverKey.slice();
   const keyFingerprint=async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',stableKey)),
@@ -112,5 +114,56 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     if(!revalidate())throw Error('Enhancement settlement authority changed');
     return {ok:true,revalidate,service:change.service};
   }
-  return Object.freeze({reserve,applyWeaponEnhancement,reviewedForProduction:false});
+  // Recovery is an independent authenticated owner read; no station presence is
+  // necessary to learn whether an already submitted order committed.
+  function recoveryOwner(sessionId) {
+    if(!idOk(sessionId)||!resolveRecoveryOwner)return null;
+    const p=resolveRecoveryOwner(sessionId,ROOM);
+    return p?.roomId===ROOM&&p.sessionId===sessionId&&p.registered===true&&
+      p.actorType==='player'&&p.verified===true&&idOk(p.accountId)?p.accountId:null;
+  }
+  async function recovery(sessionId,orderId,retire=false) {
+    if(unavailable||!idOk(orderId))return deny('enhancement-recovery-unavailable');
+    try{return await storage.transaction(async tx=>{
+      const accountId=recoveryOwner(sessionId);
+      if(!accountId)return deny('enhancement-recovery-denied');
+      const a=await tx.get(attemptKey(orderId));
+      if(a?.version!==1||a.orderId!==orderId||a.accountId!==accountId||!idOk(a.stackId)||
+        !Number.isSafeInteger(a.revision)||a.revision<0||
+        !['reserved','settled','stale'].includes(a.status)||
+        await tx.get(lockKey(a))!==orderId||recoveryOwner(sessionId)!==accountId)
+        return deny('enhancement-recovery-denied');
+      const quote=quoteWeaponEnhancement(a.itemId,a.level);
+      if(!quote||quote.costCp!==a.cost)return deny('enhancement-recovery-inconsistent');
+      const receipt=await tx.get(cpReceiptKey(orderId));
+      const view={ok:true,orderId,status:a.status,cost:a.cost};
+      if(a.status==='settled'){
+        const s=a.service;
+        if(receipt?.version!==1||receipt.id!==orderId||receipt.accountId!==accountId||
+          receipt.kind!=='spend'||receipt.activity!=='enhancement'||receipt.delta!==-a.cost||
+          !s||s.itemId!==a.itemId||s.previousLevel!==a.level||typeof s.success!=='boolean'||
+          s.level!==a.level+(s.success?1:0)||s.revision!==a.revision+1||
+          !same(s,receipt.service))return deny('enhancement-recovery-inconsistent');
+        return recoveryOwner(sessionId)===accountId?{...view,service:{itemId:s.itemId,
+          previousLevel:s.previousLevel,level:s.level,success:s.success,revision:s.revision}}:
+          deny('enhancement-recovery-denied');
+      }
+      if(receipt!==undefined)return deny('enhancement-recovery-inconsistent');
+      if(a.status==='stale'||!retire)
+        return recoveryOwner(sessionId)===accountId?view:deny('enhancement-recovery-denied');
+      // No cancellation at the same revision. An interrupted reservation must
+      // reuse its original order and key; keep its lock/tombstone permanently.
+      const record=await tx.get(accountKey(accountId));
+      if(record?.accountId!==accountId||!Number.isSafeInteger(record.revision)||
+        record.revision<=a.revision||validateRecord(record,accountId)!==true||
+        recoveryOwner(sessionId)!==accountId)return deny('enhancement-retry-original-order');
+      await tx.put(attemptKey(orderId),{...a,status:'stale'});
+      if(recoveryOwner(sessionId)!==accountId)throw Error('Enhancement recovery authority changed');
+      return {...view,status:'stale'};
+    });}catch{unavailable=true;return deny('enhancement-storage-unavailable');}
+  }
+  return Object.freeze({reserve,applyWeaponEnhancement,
+    inspectAttempt:(sessionId,orderId)=>recovery(sessionId,orderId),
+    retireStaleAttempt:(sessionId,orderId)=>recovery(sessionId,orderId,true),
+    reviewedForProduction:false});
 }
