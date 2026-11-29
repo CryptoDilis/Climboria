@@ -24,7 +24,7 @@ function python(code,args,input){
 function gate(path,doc,checkpoint){
  return python('import sys,json; from legacy_manifest_gate import build_reconciled; print(json.dumps(build_reconciled(json.load(sys.stdin),sys.argv[1],sys.argv[2])))',[path,checkpoint],doc);
 }
-function fixture(t){
+function fixture(t,addresses={}){
  const dir=mkdtempSync(join(tmpdir(),'climb-e2e-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const path=join(dir,'ledger.db'), genesis=h(1),mint=h(2),domain=sourceDomain(genesis,mint);
  // Public test keys only; never fund. Ed25519 keys generated locally per test.
@@ -39,7 +39,7 @@ function fixture(t){
  const doc={schema:'climb-v4-legacy-synthetic-v1',sourceDomain:domain,cutoffSlot:100,
  cutoffEvidence:h(3),snapshotEvidence:h(4),budgetRaw:100,records:owners.map(o=>o.row)};
  const cfg={campaign:h(5),sourceDomain:domain,snapshotBlockhash:h(6),eligibilityCommitment:h(7),
- destinationVerifier:h(8,20),claimContract:h(9,20),asset:h(10,20),cutoff:100,budgetRaw:100};
+ destinationVerifier:h(8,20),claimContract:addresses.claimContract??h(9,20),asset:addresses.asset??h(10,20),cutoff:100,budgetRaw:100};
  const terms={...doc,records:ordered(doc.records.map(r=>omit(r,'destinationEvidence')))};
  cfg.eligibilityCommitment=digest('climb-v4-legacy-pre-signature-v1',[omit(cfg,'eligibilityCommitment'),terms]);
  assert.equal(python('import sys,json; from legacy_manifest_gate import eligibility_commitment; a=json.load(sys.stdin); print(json.dumps(eligibility_commitment(*a)))',[],[doc,cfg]),cfg.eligibilityCommitment);
@@ -115,4 +115,34 @@ test('independent quorum seal gates complete dual-signed manifest proof generati
  assert.throws(()=>buildWitnessedProofs(path,stale,f.doc,pinned,cert.sourceDomain));
  const altered=structuredClone(f.doc);altered.records[0].destinationEvidence=h(99);
  assert.throws(()=>buildWitnessedProofs(path,f.path,altered,pinned,cert.sourceDomain));
+});
+
+test('witnessed proofs execute real local claim bytecode with conserved synthetic supply',t=>{
+ // Fixed synthetic factory runtime is installed only inside the isolated Forge test.
+ const factory='000000000000000000000000000000000000f123';
+ const createAddress=n=>execFileSync('cast',['keccak','0xd694'+factory+n.toString(16).padStart(2,'0')],{encoding:'utf8'}).trim().slice(-40).toLowerCase();
+ const f=fixture(t,{asset:createAddress(1),claimContract:createAddress(2)});
+ f.reserve(0);f.reserve(1);
+ const path=join(f.dir,'execution-witness.db');
+ execFileSync('python3',['legacy_witness.py','init',path],{cwd,input:'{}'});
+ const keys=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+ const pinned=keys.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+ const manifest=digest('climb-v4-legacy-manifest-v1',{...f.doc,records:ordered(f.doc.records)});
+ const cert={schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:f.cfg.sourceDomain,campaign:f.cfg.campaign,
+ eligibilityCommitment:f.cfg.eligibilityCommitment,reservationCheckpoint:f.expected,manifest,
+ claimContract:f.cfg.claimContract,asset:f.cfg.asset,cutoff:'100',budgetRaw:'100'};
+ const signatures=keys.slice(0,2).map((k,i)=>({key:pinned[i],signature:sign(null,checkpointBytes(cert),k.privateKey).toString('hex')}));
+ publishFinalSeal(path,cert,signatures,pinned,cert.sourceDomain);
+ const result=buildWitnessedProofs(path,f.path,f.doc,pinned,cert.sourceDomain);
+ assert.equal(result.authorization,false);assert.equal(result.claims.length,2);
+ const vector={root:result.root,manifest:result.manifest,instance:result.instance,asset:result.asset,
+ cutoff:result.cutoffSlot,budget:result.budgetRaw,
+ a:{...result.claims[0],sourceId:'0x'+result.claims[0].sourceId},
+ b:{...result.claims[1],sourceId:'0x'+result.claims[1].sourceId}};
+ // No RPC flags, no broadcast, no FFI. Env carries only synthetic proof output.
+ const output=execFileSync('forge',['test','--match-contract','V4LegacyWitnessedExecutionTest','-vv'],{
+ cwd:join(cwd,'..'),env:{...process.env,FOUNDRY_TEST:'integration',V4_WITNESSED_VECTOR:JSON.stringify(vector)},
+ encoding:'utf8',timeout:120000,maxBuffer:1048576});
+ assert.match(output,/\[PASS\] testWitnessedLocalExecution\(/);
+ assert.match(output,/1 tests passed, 0 failed, 0 skipped/);
 });
