@@ -1,5 +1,13 @@
 # Climboria Game Development Record
 
+## Modern weapon enhancement integration — 2026-11-29 PHT
+
+- [#1231](https://github.com/CryptoDilis/Climboria/pull/1231) merged into main at `5d88aa49b312fedb1d9c78703b7dda7487986e9d`. All 16 checks passed at `41f8c52eba0b14e582d7679bc4ddc4da3458bd6a`, including the [Enhancement and Guide Browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236306146), [full gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46236306113) and [focused desktop NPC browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236302638). The modal fix restored focus to its opener after closing. The merge preserved registered capacity upgrades [#1221](https://github.com/CryptoDilis/Climboria/pull/1221) and registered death history [#1226](https://github.com/CryptoDilis/Climboria/pull/1226).
+- [#1242](https://github.com/CryptoDilis/Climboria/pull/1242) merged at `f79fd522490c4f3fe94107d80372fff905f38754` after all 14 listed checks passed at `41da119c488cf37a3a38268acffcfd17eb48c695`. The owner-only Profile projects the actual registered weapon level and effective damage. Tests cover legacy +0, preserved levels through vault, death and recovery, private identity, and the real Workerd SQLite Profile in desktop and landscape-touch Chromium.
+- [#1228](https://github.com/CryptoDilis/Climboria/pull/1228) cave-wall reach merged at `88d0971a28f9b9216cf6eb7261658b41bc8e47a8`. [Pages deployment](https://github.com/CryptoDilis/Climboria/actions/runs/46236831487) succeeded and an independent public byte check matched the source play page, presence script, menu, save adapter and gear catalog. This verifies public asset parity at that release.
+- **Continuation** — [#1244](https://github.com/CryptoDilis/Climboria/pull/1244) history and quotes at `515faeab83e054ae343599037037eb61ac8f6685` now targets main. Integrate its exact green head, then verify the [physical Forge](https://github.com/CryptoDilis/Climboria/pull/1245) and [canonical storage validation](https://github.com/CryptoDilis/Climboria/pull/1246). The [private forge proximity proof](https://github.com/CryptoDilis/Climboria/pull/1247) and [registered combat weapon read](https://github.com/CryptoDilis/Climboria/pull/1248) build on the storage validation branch. Protected purchase activation needs approved material recipes and weights, reviewed room binding, and real registered-account evidence. Durability repair and other gear progression still need approved policies.
+- **Parallel Game verification** — [#1243](https://github.com/CryptoDilis/Climboria/pull/1243) Camp Cook Journal, [#1249](https://github.com/CryptoDilis/Climboria/pull/1249) account-scope fishing isolation and [#1250](https://github.com/CryptoDilis/Climboria/pull/1250) First Fish Journal have local desktop and landscape-touch evidence. Review exact CI and retarget the First Fish branch after its Journal parent merges. The Hunger and local Death History branches were reconciled with current Game main as [#1213](https://github.com/CryptoDilis/Climboria/pull/1213) and [#1222](https://github.com/CryptoDilis/Climboria/pull/1222). Resume their dependent survival changes after parent integration.
+
 ## Registered weapon enhancement history and quotes — 2026-11-29 PHT
 
 - Protected enhancement settlement records the latest five committed attempts on the owned weapon stack, in the same transaction as its level and CP settlement. A rollback leaves the existing stack history intact. A replay returns the prior receipt and does not create a second entry.
@@ -11,13 +19,6 @@
 
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
 - All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
-
-## Modern weapon enhancement candidate — 2026-11-29 PHT
-
-- **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.
-- **TESTED** — Prior head `e008bc011d544609850178a731c5b9d969cda3a5` passed all seven hosted workflows, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46229914647), [server authority](https://github.com/CryptoDilis/Climboria/actions/runs/46229914648) and [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46229914735). New guide and browser CI pending. Full per-change SHAs, limitations and evidence in [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md); R3.9 remains open in the browser backlog.
-- **NEXT** — Verify exact hosted guide CI, reconcile current main without overwriting #1221/#1226, then bind actual storage/ownership validator, approved material recipe and station proof; exercise registered equipment, vault/death preservation and protected Profile. Preserve financial and PvP gates.
-
 
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
@@ -374,6 +375,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 ## R0.3 local death-loot reachability — 2026-11-29 PHT
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
+
+## Local death-loot cave barriers — 2026-11-29 PHT
+
+`game/play.html` now includes the existing authored cave-wall sweep in the shared death-loot prompt and recovery predicate. A nearby bag at a reachable elevation remains inaccessible across a wall. Desktop and landscape Chromium verified same-elevation denial, a clear path, and continued normal recovery, expiry and inventory publication. The full Game smoke retains the regression.
 
 ## R0.3 randomized local carried-item loss — 2026-11-29 PHT
 
