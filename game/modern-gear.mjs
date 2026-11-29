@@ -41,11 +41,16 @@ const clothing = [
   ['Trail Shoes', 'feet', 750, 3], ['Expedition Boots', 'feet', 1500, 6],
 ].map(([name, slot, weightGrams, defenseRating]) => ({ name, kind: 'clothing', slot, weightGrams, defenseRating }));
 
+// Provisional initial balance. Luck+ is an abstract rating, NOT a percentage,
+// currency multiplier, combat bonus or authority to grant any reward.
+// Ordinary accessories without an authored effect retain zero Luck+.
 const accessories = [
-  ['Lucky Ring', 'ring'], ['Silver Necklace', 'necklace'], ['Gold Bracelet', 'bracelet'],
-  ['Tactical Watch', 'other'], ['Dog Tag', 'necklace'], ['Sports Wristband', 'bracelet'],
-  ['Lucky Pendant', 'necklace'], ['Survival Bracelet', 'bracelet'], ['Premium Sunglasses', 'other'], ['Utility Belt', 'other'],
-].map(([name, slot]) => ({ name, kind: 'accessory', slot }));
+  ['Lucky Ring', 'ring', 12, 2], ['Silver Necklace', 'necklace', 25, 0],
+  ['Gold Bracelet', 'bracelet', 35, 0], ['Tactical Watch', 'other', 90, 0],
+  ['Dog Tag', 'necklace', 30, 0], ['Sports Wristband', 'bracelet', 20, 0],
+  ['Lucky Pendant', 'necklace', 45, 3], ['Survival Bracelet', 'bracelet', 65, 0],
+  ['Premium Sunglasses', 'other', 40, 0], ['Utility Belt', 'other', 350, 0],
+].map(([name, slot, weightGrams, luckRating]) => ({ name, kind: 'accessory', slot, weightGrams, luckRating }));
 
 const materials = [
   'Scrap Metal', 'Iron Ore', 'Copper Ore', 'Steel Plate', 'Aluminum Alloy',
@@ -109,4 +114,22 @@ export function clothingEnhancementStats(itemId, level) {
   return Object.freeze({itemId:item.id, slot:item.slot, level,
     baseDefenseRating:item.defenseRating, bonusPercent,
     defenseRatingHundredths:item.defenseRating*(100+bonusPercent), weightGrams:item.weightGrams});
+}
+
+// Read-only loadout planning. Only the three explicitly named accessory slots
+// are currently supported. "other" awaits slot design and cannot stack effects.
+// No ownership, equip, drop, CP, crypto or combat authority.
+export function accessoryLuckPreview(loadout = []) {
+  if (!Array.isArray(loadout) || loadout.length > 3) return null;
+  const slots = new Set();
+  let luckRating = 0, weightGrams = 0;
+  for (const id of loadout) {
+    const item = modernItem(id);
+    if (item?.kind !== 'accessory' || !['ring','necklace','bracelet'].includes(item.slot) ||
+        slots.has(item.slot)) return null;
+    slots.add(item.slot);
+    luckRating += item.luckRating;
+    weightGrams += item.weightGrams;
+  }
+  return Object.freeze({luckRating, weightGrams, equippedSlots:slots.size});
 }
