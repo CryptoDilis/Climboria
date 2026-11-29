@@ -334,6 +334,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
 
+## Local death-loot cave barriers — 2026-11-29 PHT
+
+`game/play.html` now includes the existing authored cave-wall sweep in the shared death-loot prompt and recovery predicate. A nearby bag at a reachable elevation remains inaccessible across a wall. Desktop and landscape Chromium verified same-elevation denial, a clear path, and continued normal recovery, expiry and inventory publication. The full Game smoke retains the regression.
+
 ## R0.3 randomized local carried-item loss — 2026-11-29 PHT
 
 `game/play.html` selects a single carried stack uniformly from the local backpack on death and persists the remaining inventory. The selected stack retains its original quantity. The 90-second lifetime, prior bag replacement and legacy deadline compatibility are preserved. The Game smoke test chooses a deterministic random value for a three-stack backpack, verifies that only the intended stack was dropped, and checks that both retained stacks remain in the saved backpack after expiration. Server-owned randomness and guarded registered death events remain necessary for shared gameplay. The full death-loot lifecycle passed locally in Chromium desktop and landscape touch.

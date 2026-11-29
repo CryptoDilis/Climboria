@@ -731,6 +731,9 @@ try {
     deathLoot.droppedEvents!==2||deathLoot.recoveredEvents!==1)
     errors.push('Jarrell death carried-loot drop/E recover/90-second expiry lifecycle failed: '+JSON.stringify(deathLoot));
   console.log('Jarrell death-loot recovery audit:',JSON.stringify(deathLoot));
+  const wallLoot=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveDeathLootReachAudit?.());
+  if(!wallLoot||wallLoot.floorGap>=2.5||!wallLoot.obstacleDenied||!wallLoot.clearAllowed)
+   errors.push('Cave walls must block local loot access while a clear path permits recovery: '+JSON.stringify(wallLoot));
   const lootDirection=await page.evaluate(()=>window.__climboriaJarrellsPeak?.lootRecoveryDirectionAudit?.()??null);
   if(!lootDirection||lootDirection.front?.arrow!=='↑'||lootDirection.right?.arrow!=='→'||
     lootDirection.left?.arrow!=='←'||lootDirection.back?.arrow!=='↓'||
