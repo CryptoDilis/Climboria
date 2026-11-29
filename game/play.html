@@ -1156,6 +1156,17 @@ const SEA_CATCHES=['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)'];
 const FRESHWATER_CATCHES=['Reed Carp','Golden Trout','Moonpool Koi','Woodland Perch'];
 const COOKABLE_FISH=new Set([...SEA_CATCHES.slice(0,3),...FRESHWATER_CATCHES]);
 const expeditionFire=camp();
+const expeditionWaterCask=(()=>{
+ const x=POI.camp.x,z=POI.camp.z+11;
+ const cask=new T3.Group();
+ cask.position.set(x,heightAt(x,z),z);
+ scene.add(cask);
+ sc(mk(CYL,M('#765a3b'),0,.55,0,cask),.62,1.1,.62);
+ const band=M('#344854');
+ for(const y of [.2,.82])sc(mk(CYL,band,0,y,0,cask),.64,.11,.64);
+ sc(mk(CYL,band,0,1.12,0,cask),.17,.09,.17);
+ return {x,z};
+})();
 const expeditionWoodpile=(()=>{
  const x=POI.camp.x+11,z=POI.camp.z;
  const pile=new T3.Group();
@@ -2135,44 +2146,54 @@ const readInventory = (key) => {
  } catch (_) { return []; }
 };
 let inventoryStorageKey = INVENTORY_KEY;
-const HUNGER_MAX=100,HUNGER_RECOVERY=20,HUNGER_SECONDS_PER_POINT=30;
-let hunger=HUNGER_MAX;
-function saveHunger(){
- if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
- try{localStorage.setItem(inventoryStorageKey+':hunger-v1',String(hunger));}catch(_){ }
-}
-function loadHunger(){
- hunger=HUNGER_MAX;
+const SURVIVAL_MAX=100,HUNGER_RECOVERY=20,HUNGER_SECONDS_PER_POINT=30,HYDRATION_SECONDS_PER_POINT=20;
+let hunger=SURVIVAL_MAX,hydration=SURVIVAL_MAX;
+function saveSurvivalMeters(){
  if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
  try{
-  const stored=localStorage.getItem(inventoryStorageKey+':hunger-v1');
-  const value=stored===null?NaN:Number(stored);
-  if(Number.isFinite(value)&&value>=0&&value<=HUNGER_MAX)hunger=value;
+  localStorage.setItem(inventoryStorageKey+':hunger-v1',String(hunger));
+  localStorage.setItem(inventoryStorageKey+':hydration-v1',String(hydration));
  }catch(_){ }
 }
-function hungerLabel(){return Math.ceil(hunger)+' / '+HUNGER_MAX;}
+function loadSurvivalMeters(){
+ hunger=hydration=SURVIVAL_MAX;
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ try{
+  const read=key=>{
+   const stored=localStorage.getItem(inventoryStorageKey+':'+key);
+   const value=stored?.trim()?Number(stored):NaN;
+   return Number.isFinite(value)&&value>=0&&value<=SURVIVAL_MAX?value:SURVIVAL_MAX;
+  };
+  hunger=read('hunger-v1');
+  hydration=read('hydration-v1');
+ }catch(_){ }
+}
+function hungerLabel(){return Math.ceil(hunger)+' / '+SURVIVAL_MAX;}
 function eatCookedFish(){
  if(!isGroundedForInteraction()){toast('Stand on solid ground to eat');return;}
  const index=inventory.findIndex(item=>item.name==='Cooked Fish');
  if(index===-1)return;
- if(Math.ceil(hunger)===HUNGER_MAX){toast('Hunger is already full');return;}
+ if(Math.ceil(hunger)===SURVIVAL_MAX){toast('Hunger is already full');return;}
  if(--inventory[index].qty===0)inventory.splice(index,1);
- hunger=Math.min(HUNGER_MAX,hunger+HUNGER_RECOVERY);
- publishInventory();saveHunger();
+ hunger=Math.min(SURVIVAL_MAX,hunger+HUNGER_RECOVERY);
+ publishInventory();saveSurvivalMeters();
  toast('Ate Cooked Fish');
 }
-function updateHunger(dt){
+function updateSurvivalMeters(dt){
  if(P.mode==='walk'&&!document.hidden){
-  const displayed=Math.ceil(hunger);
+  const displayedHunger=Math.ceil(hunger),displayedHydration=Math.ceil(hydration);
   hunger=Math.max(0,hunger-dt/HUNGER_SECONDS_PER_POINT);
-  if(displayed!==Math.ceil(hunger))saveHunger();
+  hydration=Math.max(0,hydration-dt/HYDRATION_SECONDS_PER_POINT);
+  if(displayedHunger!==Math.ceil(hunger)||displayedHydration!==Math.ceil(hydration))saveSurvivalMeters();
  }
  if(invPanel.style.display==='none')return;
  const row=document.getElementById('profile-hunger');
  if(row){const label=hungerLabel();if(row.textContent!==label)row.textContent=label;}
+ const water=document.getElementById('profile-hydration');
+ if(water){const label=Math.ceil(hydration)+' / '+SURVIVAL_MAX;if(water.textContent!==label)water.textContent=label;}
 }
-addEventListener('pagehide',saveHunger);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)saveHunger()});
+addEventListener('pagehide',saveSurvivalMeters);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSurvivalMeters()});
 const inventory=readInventory(INVENTORY_KEY) || [];
 /* Single-player carried-loot recovery, saved per local guest/account scope.
    Not server inventory, cross-player drops, or cloud custody. */
@@ -2538,8 +2559,9 @@ function renderInventory(){
   ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
   ['Local Punch Cooldown',PUNCH_COOLDOWN_MS/1000+' s'],
   ['Hunger (local)',hungerLabel(),'profile-hunger'],
+  ['Hydration (local)',Math.ceil(hydration)+' / '+SURVIVAL_MAX,'profile-hydration'],
   ...['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance',
-   'Cut Resistance','Pierce Resistance','Carrying Capacity','Luck','Hydration / Fatigue / Temperature']
+   'Cut Resistance','Pierce Resistance','Carrying Capacity','Luck','Fatigue / Temperature']
    .map(label=>[label,'Unavailable']),
  ]);
 }
@@ -2609,7 +2631,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
       : 0;
     if (targetKey === previousKey) return { unclaimedLocalItems: 0 };
     clearDeathLootBag(true); // Preserve prior identity's stored bag; only unload its mesh.
-    saveHunger();
+    saveSurvivalMeters();
 
     const cached = readInventory(targetKey);
     let nextItems = cached || [];
@@ -2619,7 +2641,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
     }
 
     inventoryStorageKey = targetKey;
-    loadHunger();
+    loadSurvivalMeters();
     loadDeathLootBag(); // Restore only the new identity's unexpired local bag.
     inventory.splice(0, inventory.length, ...nextItems);
     saveInventory();
@@ -3602,13 +3624,15 @@ function updateExpeditionCamp(dt){
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
- campfirePrompt.hidden=(!nearFire&&!nearShelter&&!nearWoodpile)||deathLootPrompt.style.display==='block'||
+ const nearWater=!nearFire&&!nearShelter&&!nearWoodpile&&canReachCampSite(expeditionWaterCask);
+ campfirePrompt.hidden=(!nearFire&&!nearShelter&&!nearWoodpile&&!nearWater)||deathLootPrompt.style.display==='block'||
   chests.some(canReachTreasureChest);
  campCookButton.hidden=campfirePrompt.hidden||!nearFire||!fire.flame.visible;
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
  let action;
- if(nearWoodpile)action=expeditionWoodpile.remaining===0?use+' · Gather Wood':'Woodpile · Restocking';
+ if(nearWater)action=Math.ceil(hydration)===SURVIVAL_MAX?'Water cask · Hydration full':use+' · Drink water';
+ else if(nearWoodpile)action=expeditionWoodpile.remaining===0?use+' · Gather Wood':'Woodpile · Restocking';
  else if(nearShelter)action=use+(shelter.tent.visible?' · Pack shelter':' · Pitch shelter');
  else if(fire.remaining===0)action=inventory.some(item=>item.name==='Wood')?use+' · Add Wood':'Campfire · Out of fuel';
  else action=use+(fire.flame.visible?' · Extinguish campfire':' · Light campfire');
@@ -3696,6 +3720,15 @@ function interact(){if(P.mode!='walk')return;
   updateExpeditionCamp(0);
   return;
  }
+ if(canReachCampSite(expeditionWaterCask)){
+  if(Math.ceil(hydration)<SURVIVAL_MAX){
+   hydration=SURVIVAL_MAX;
+   saveSurvivalMeters();
+   toast('Hydration restored');
+  }
+  updateExpeditionCamp(0);
+  return;
+ }
  for(const f of FAC)if(Math.hypot(f.x-P.x,f.z-P.z)<FACILITY_USE_RANGE){
   if(f.type==='fish'){
    if(P.fish>0)return;
@@ -3728,7 +3761,7 @@ function updateSummitChestStatus(){
  else countdown.textContent='READY TO CLAIM';
 }
 function gameTick(dt,cp){
- updateHunger(dt);
+ updateSurvivalMeters(dt);
  updateDeathLootBag();
  updateExpeditionCamp(dt);
  const live=P.mode=='walk';P.inv=Math.max(0,P.inv-dt);

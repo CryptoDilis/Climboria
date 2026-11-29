@@ -15,6 +15,7 @@ function campfireFixture() {
   expeditionFire: { flame: { visible: false }, light: { visible: false }, remaining: 2 },
   expeditionWoodpile: { x: -12, z: 0, logs: { visible: false }, remaining: 2 },
   inventory: [],
+  expeditionWaterCask: { x: 0, z: 12 }, hydration: 80, SURVIVAL_MAX: 100,
   P: { mode: 'walk', x: 0, z: 0, y: 1.75, swim: false, jumpState:'grounded' },
   POI: { camp: { x: 0, z: 0 } },
   document: { hidden: false },
@@ -128,4 +129,14 @@ test('woodpile restocks only during visible walking and updates its interaction 
  assert.equal(f.expeditionWoodpile.remaining,0);
  assert.equal(f.expeditionWoodpile.logs.visible,true);
  assert.equal(f.campfirePrompt.textContent,'E · Gather Wood');
+});
+
+test('the campsite water prompt requires ground contact', () => {
+ const f=campfireFixture();
+ f.P.z=12;
+ f.updateExpeditionCamp(0);
+ assert.equal(f.campfirePrompt.textContent,'E · Drink water');
+ f.P.jumpState='airborne';
+ f.updateExpeditionCamp(0);
+ assert.equal(f.campfirePrompt.hidden,true);
 });
