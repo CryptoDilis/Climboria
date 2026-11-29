@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync,copyFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {sourceDomain,sourceId,sourceIntentBytes} from './legacy_source_auth.mjs';
+import {prepareSyntheticDestination,verifySyntheticDual} from './legacy_dual_auth.mjs';
+import {reserveSyntheticDual} from './legacy_ledger.mjs';
+const cwd=fileURLToPath(new URL('.',import.meta.url));
+const h=(n,len=32)=>n.toString(16).padStart(2,'0').repeat(len);
+const sorted=o=>Array.isArray(o)?o.map(sorted):o&&typeof o==='object'?
+ Object.fromEntries(Object.keys(o).sort().map(k=>[k,sorted(o[k])])):o;
+const digest=(domain,o)=>createHash('sha256').update(domain+'\0'+JSON.stringify(sorted(o)),'ascii').digest('hex');
+const omit=(o,key)=>Object.fromEntries(Object.entries(o).filter(([k])=>k!==key));
+const ordered=rows=>[...rows].sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
+function python(code,args,input){
+ return JSON.parse(execFileSync('python3',['-c',code,...args],{cwd,input:JSON.stringify(input),
+ encoding:'utf8',timeout:30000,stdio:['pipe','pipe','pipe']}));
+}
+function gate(path,doc,checkpoint){
+ return python('import sys,json; from legacy_manifest_gate import build_reconciled; print(json.dumps(build_reconciled(json.load(sys.stdin),sys.argv[1],sys.argv[2])))',[path,checkpoint],doc);
+}
+function fixture(t){
+ const dir=mkdtempSync(join(tmpdir(),'climb-e2e-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const path=join(dir,'ledger.db'), genesis=h(1),mint=h(2),domain=sourceDomain(genesis,mint);
+ // Public test keys only; never fund. Ed25519 keys generated locally per test.
+ const owners=[1,2].map((n)=>{
+  const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+  const sourceOwner=publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex');
+  const key='0x'+String(n).padStart(64,'0');
+  const destination=execFileSync('cast',['wallet','address','--private-key',key],{encoding:'utf8'}).trim().slice(2).toLowerCase();
+  return {key,privateKey,row:{sourceOwner,sourceId:sourceId(domain,sourceOwner),destination,
+   acquiredSlot:98+n,amountRaw:n===1?60:40,purchaseEvidence:h(10+n),ownershipEvidence:h(20+n),destinationEvidence:h(30+n)}};
+ });
+ const doc={schema:'climb-v4-legacy-synthetic-v1',sourceDomain:domain,cutoffSlot:100,
+ cutoffEvidence:h(3),snapshotEvidence:h(4),budgetRaw:100,records:owners.map(o=>o.row)};
+ const cfg={campaign:h(5),sourceDomain:domain,snapshotBlockhash:h(6),eligibilityCommitment:h(7),
+ destinationVerifier:h(8,20),claimContract:h(9,20),asset:h(10,20),cutoff:100,budgetRaw:100};
+ const terms={...doc,records:ordered(doc.records.map(r=>omit(r,'destinationEvidence')))};
+ cfg.eligibilityCommitment=digest('climb-v4-legacy-pre-signature-v1',[omit(cfg,'eligibilityCommitment'),terms]);
+ assert.equal(python('import sys,json; from legacy_manifest_gate import eligibility_commitment; a=json.load(sys.stdin); print(json.dumps(eligibility_commitment(*a)))',[],[doc,cfg]),cfg.eligibilityCommitment);
+ execFileSync('python3',['legacy_ledger.py','init',path],{cwd,input:JSON.stringify(cfg)});
+ const records=[];
+ const proofs=owners.map((o,i)=>{
+  const r=o.row,x={chainId:'31337',genesis,mint,snapshotBlockhash:cfg.snapshotBlockhash,sourceDomain:domain,
+   sourceKey:r.sourceOwner,sourceId:r.sourceId,campaign:cfg.campaign,eligibilityCommitment:cfg.eligibilityCommitment,
+   destinationVerifier:cfg.destinationVerifier,destination:r.destination,claimContract:cfg.claimContract,asset:cfg.asset,
+   cutoff:'100',acquiredSlot:String(r.acquiredSlot),amount:String(r.amountRaw),nonce:h(40+i),issuedAt:'1000',expiresAt:'1300'};
+  const s=sign(null,sourceIntentBytes(x),o.privateKey).toString('hex');
+  const p=prepareSyntheticDestination(x,x,s,1001);
+  const d=execFileSync('cast',['wallet','sign','--no-hash','--private-key',o.key,p.destinationDigest],{encoding:'utf8'}).trim().toLowerCase();
+  const proof=verifySyntheticDual(x,x,s,d,1001);
+  r.destinationEvidence=proof.evidenceCommitment;
+  // Expected checkpoint derived from independently constructed verified transcripts, NOT database contents.
+  records.push({...omit(cfg,'budgetRaw'),sourceId:r.sourceId,nonce:x.nonce,destination:r.destination,
+   amountRaw:r.amountRaw,acquiredSlot:r.acquiredSlot,issuedAt:1000,expiresAt:1300,verifiedAt:1001,
+   evidenceCommitment:proof.evidenceCommitment,sourceAuthorizationDigest:proof.sourceAuthorizationDigest,
+   destinationDigest:proof.destinationDigest.slice(2)});
+  return {x,s,d};
+ });
+ const expected=digest('climb-v4-legacy-reservation-checkpoint-v1',[cfg,ordered(records)]);
+ const reserve=i=>{const {x,s,d}=proofs[i];return reserveSyntheticDual(path,x,x,s,d,1001);};
+ return {path,dir,doc,cfg,expected,reserve};
+}
+test('dual-signed two-holder manifest reconciles into exact instance-bound proofs',t=>{
+ const f=fixture(t);
+ assert.equal(f.reserve(1).reservedRaw,40);assert.equal(f.reserve(0).reservedRaw,100);
+ const result=gate(f.path,f.doc,f.expected);
+ assert.equal(result.authorization,false);assert.equal(result.status,'SYNTHETIC_RECONCILED_PROOFS_NO_GO');
+ assert.equal(result.instance,'0x'+f.cfg.claimContract);assert.equal(result.asset,'0x'+f.cfg.asset);
+ assert.equal(result.reservationCheckpoint,f.expected);assert.equal(result.budgetRaw,100);
+ assert.equal(result.claims.length,2);
+ for(const row of f.doc.records){
+  const c=result.claims.find(x=>x.sourceId===row.sourceId);
+  assert.equal(c.amountRaw,row.amountRaw);assert.equal(c.destination,'0x'+row.destination);
+  assert.equal(c.acquiredSlot,row.acquiredSlot);assert.equal(c.proof.length,1);
+ }
+ assert.throws(()=>f.reserve(0),/SYNTHETIC_LEDGER_REJECTED_OR_UNKNOWN/);
+});
+test('actual stale SQLite backup and incomplete reservations fail against independent full checkpoint',t=>{
+ const f=fixture(t);f.reserve(0);
+ const backup=join(f.dir,'stale.db');copyFileSync(f.path,backup);
+ assert.throws(()=>gate(f.path,f.doc,f.expected));f.reserve(1);
+ assert.throws(()=>gate(backup,f.doc,f.expected));
+ assert.equal(gate(f.path,f.doc,f.expected).budgetRaw,100);
+});
+test('final evidence substitution and signed entitlement mutation reject',t=>{
+ const f=fixture(t);f.reserve(0);f.reserve(1);
+ const altered=structuredClone(f.doc);altered.records[0].destinationEvidence=h(99);
+ assert.throws(()=>gate(f.path,altered,f.expected));
+ const terms=structuredClone(f.doc);terms.records[0].amountRaw=59;terms.records[1].amountRaw=41;
+ assert.throws(()=>gate(f.path,terms,f.expected));
+ assert.equal(gate(f.path,f.doc,f.expected).authorization,false);
+});
