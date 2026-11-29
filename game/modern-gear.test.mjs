@@ -122,3 +122,35 @@ test('clothing calculation rejects unsupported item families and invalid levels'
  for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
   assert.equal(clothingEnhancementStats('t-shirt',level),null);
 });
+
+
+import { accessoryLuckPreview } from './modern-gear.mjs';
+
+test('modern accessory catalog has ten bounded integer weights and explicit Luck+ ratings',()=>{
+ const entries=MODERN_ITEMS.filter(i=>i.kind==='accessory');
+ assert.equal(entries.length,10);
+ for(const item of entries){
+  assert.ok(Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&item.weightGrams<=1000);
+  assert.ok(Number.isSafeInteger(item.luckRating)&&item.luckRating>=0&&item.luckRating<=3);
+  assert.equal(item.damage,undefined);
+  assert.equal(item.defenseRating,undefined);
+  assert.equal(item.blockPercent,undefined);
+  assert.equal(item.rewardMultiplier,undefined);
+ }
+ assert.equal(modernItem('lucky-ring').luckRating,2);
+ assert.equal(modernItem('lucky-pendant').luckRating,3);
+ assert.equal(modernItem('silver-necklace').luckRating,0);
+});
+test('Luck+ preview is deterministic, slot-limited and never emits reward probabilities',()=>{
+ assert.deepEqual(accessoryLuckPreview(),{luckRating:0,weightGrams:0,equippedSlots:0});
+ const result=accessoryLuckPreview(['lucky-ring','lucky-pendant','gold-bracelet']);
+ assert.deepEqual(result,{luckRating:5,weightGrams:92,equippedSlots:3});
+ assert.ok(Object.isFrozen(result));
+ assert.deepEqual(accessoryLuckPreview(['gold-bracelet','lucky-pendant','lucky-ring']),result);
+ for(const bad of [
+  ['lucky-ring','lucky-ring'],['lucky-pendant','silver-necklace'],
+  ['gold-bracelet','sports-wristband'],['utility-belt'],['baseball-bat'],
+  ['scrap-metal'],['toString'],[null],['lucky-ring','lucky-pendant','gold-bracelet','dog-tag'],
+  null,{},'lucky-ring',
+ ])assert.equal(accessoryLuckPreview(bad),null);
+});
