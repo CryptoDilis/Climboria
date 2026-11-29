@@ -26,6 +26,8 @@ CONTRACTS = {
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
     "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
+    "V4GovernedModularGenesisLocal.sol": ["V4GovernedModularGenesisLocal"],
+    "V4ModularGovernedLegacyFactoryLocal.sol": ["V4ModularGovernedLegacyFactoryLocal"],
     "V4ModularGenesisLocal.sol": ["V4ModularGenesisLocal"],
     "V4ModularFactoriesLocal.sol": ["V4ModularStakeFactoryLocal", "V4ModularDistributionFactoryLocal", "V4ModularGovernanceFactoryLocal", "V4ModularLegacyFactoryLocal"],
     "V4LegacyClaimLocal.sol": ["V4LegacyClaimLocal"],
@@ -96,12 +98,14 @@ def capture():
                 raise ValueError("size exceeded: " + name)
             if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+            if name == "V4ModularGovernedLegacyFactoryLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
             if name == "V4ModularExactProvenanceLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
