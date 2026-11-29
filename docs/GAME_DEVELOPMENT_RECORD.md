@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Playable repair workbench inspection — 2026-11-29 PHT
+
+- The workshop bench mesh and interaction now share one position. Grounded use within range opens a condition panel showing the registered gear with persisted durability. Equipment changes and repair purchases are unavailable from this panel.
+- Playable Chromium and the local Workerd SQLite Profile verified keyboard and landscape touch inspection, out-of-range and airborne denial, persisted condition and clearing on sign-out. Production repair rules and workbench authority remain pending.
+
 ## Registered Vault gear inspection — 2026-11-29 PHT
 
 - The authenticated Player Profile now shows the same verified item details for gear in Personal Storage as for carried gear. The vault list shows level, effective damage, durability and recent attempts while keeping equip controls limited to the backpack.
