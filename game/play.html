@@ -2304,14 +2304,19 @@ const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+
 const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
 const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
 function renderRegisteredBackpack(){
+ const equipment=cpProfile?.storage?.equipment;
+ const items=cpProfile?.storage?.backpackItems;
+ for(const [id,index] of [['main-hand',equipment?.mainHand],['off-hand',equipment?.offHand]]){
+  const cell=document.getElementById('profile-equipped-'+id);
+  if(cell)cell.textContent=equipment?(items?.[index]?.name??'Empty'):'Unavailable';
+ }
  const list=document.getElementById('profile-registered-backpack-items');
  if(!list)return;
- const items=cpProfile?.storage?.backpackItems;
  if(!items?.length){
   list.textContent=items?'No items in the registered backpack.':'Unavailable';
   return;
  }
- list.replaceChildren(...items.map(item=>{
+ list.replaceChildren(...items.map((item,index)=>{
   const details=document.createElement('details');
   const name=document.createElement('summary');
   name.textContent=item.name+' ×'+item.quantity;
@@ -2319,9 +2324,24 @@ function renderRegisteredBackpack(){
   stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
    'Base attack damage '+item.damage+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
   details.append(name,stats);
+  if(equipment){
+   const main=item.kind==='weapon';
+   const equipped=index===(main?equipment.mainHand:equipment.offHand);
+   const button=document.createElement('button');
+   button.type='button';button.textContent=equipped?'Unequip':'Equip';
+   button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3;cursor:pointer';
+   button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:equipment-change',{
+    detail:{slot:main?'main-hand':'off-hand',index:equipped?null:index,revision:equipment.revision}
+   })));
+   details.append(button);
+  }
   return details;
  }));
 }
+document.addEventListener('climboria:equipment-status',event=>{
+ const status=document.getElementById('profile-equipment-status');
+ if(status)status.textContent=event.detail;
+});
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
@@ -2437,7 +2457,7 @@ function renderInventory(){
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
-  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
+  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;if(slot==='MAIN HAND'||slot==='OFF HAND')value.id='profile-equipped-'+slot.toLowerCase().replace(' ','-');value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
   const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · '+visibleBagSlots()+' SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
   const bag=document.createElement('div');bag.className='inventory-backpack-grid';
   const details=document.createElement('section');details.id='profile-item-details';details.className='profile-item-details';
@@ -2486,7 +2506,9 @@ function renderInventory(){
  const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
  const registeredHeading=document.createElement('h3');registeredHeading.textContent='Registered backpack items';
  const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
- registeredItems.setAttribute('aria-live','polite');registeredBackpack.append(registeredHeading,registeredItems);
+ registeredItems.setAttribute('aria-live','polite');
+ const equipmentStatus=document.createElement('p');equipmentStatus.id='profile-equipment-status';equipmentStatus.setAttribute('role','status');
+ registeredBackpack.append(registeredHeading,registeredItems,equipmentStatus);
  invPanel.append(registeredBackpack);renderRegisteredBackpack();
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
@@ -5392,6 +5414,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-registered-gear-3"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-equipment-4"></script>
 </body>
 </html>
