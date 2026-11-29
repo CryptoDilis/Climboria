@@ -208,3 +208,34 @@ test('clothing secondary resistance ratings stay independent of enhancement and 
   for(const key of keys)assert.equal(item[key],undefined);
  }
 });
+
+
+import { materialWeightPreview } from './modern-gear.mjs';
+
+test('modern materials have stable category and positive integer unit weight',()=>{
+ const materials=MODERN_ITEMS.filter(item=>item.kind==='material');
+ assert.equal(materials.length,15);
+ const categories=new Set(['metal','ore','textile','polymer','composite','precious-metal','consumable']);
+ for(const item of materials){
+  assert.ok(categories.has(item.materialCategory));
+  assert.ok(Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&item.weightGrams<=1000);
+  assert.equal(item.damage,undefined);
+  assert.equal(item.slot,undefined);
+  assert.equal(item.rewardMultiplier,undefined);
+  for(const quantity of [1,2,100,10000]){
+   const result=materialWeightPreview(item.id,quantity);
+   assert.equal(result.unitWeightGrams,item.weightGrams);
+   assert.equal(result.totalWeightGrams,item.weightGrams*quantity);
+   assert.equal(result.quantity,quantity);
+   assert.equal(result.materialCategory,item.materialCategory);
+   assert.ok(Object.isFrozen(result));
+  }
+ }
+ assert.deepEqual(materialWeightPreview('scrap-metal',4),{itemId:'scrap-metal',quantity:4,materialCategory:'metal',unitWeightGrams:250,totalWeightGrams:1000});
+});
+test('material weight preview rejects invalid quantities and nonmaterial items',()=>{
+ for(const quantity of [0,-1,10001,1.5,'1',null,undefined,NaN,Infinity,Number.MAX_SAFE_INTEGER])
+  assert.equal(materialWeightPreview('scrap-metal',quantity),null);
+ for(const id of ['baseball-bat','riot-shield','t-shirt','lucky-ring','toString',null,{}])
+  assert.equal(materialWeightPreview(id,1),null);
+});

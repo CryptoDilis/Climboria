@@ -71,6 +71,16 @@ try{
   assert.ok(await ring.getByText('Luck+ 2 rating (initial balance) · 0.012 kg',{exact:true}).isVisible());
   assert.ok(await dialog.getByText('Luck+ 3 rating (initial balance) · 0.045 kg',{exact:true}).isVisible());
   assert.equal(await dialog.locator('.menu-shop-item button').count(),0);
+  await dialog.getByLabel('Category').selectOption('material');
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await dialog.locator('.menu-shop-item').count(),15);
+  const scrap=dialog.locator('.menu-shop-item').filter({has:page.getByText('Scrap Metal',{exact:true})});
+  await scrap.waitFor({state:'visible'});
+  assert.equal(await scrap.count(),1);
+  assert.ok(await scrap.getByText('metal · 0.25 kg / unit (initial balance)',{exact:true}).isVisible());
+  const gold=dialog.locator('.menu-shop-item').filter({has:page.getByText('Gold',{exact:true})});
+  assert.ok(await gold.getByText('precious metal · 0.05 kg / unit (initial balance)',{exact:true}).isVisible());
+  assert.equal(await dialog.locator('.menu-shop-item button').count(),0);
   await dialog.getByLabel('Category').selectOption('weapon');
   await guide.waitFor({state:'visible'});
   assert.equal(await text('damage'),'120.25');
