@@ -6,13 +6,14 @@ const CAMP_ROOM='preview-crafting-fixture', FORGE_ROOM='preview-weapon-enhanceme
 const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,100}$/.test(v);
 const deny=reason=>({ok:false,reason});
 
-function createStationMovement({roomId,clock,resolveOwner,site,spawn,bounds,kind}){
+function createStationMovement({roomId,clock,resolveOwner,site,spawn,bounds,kind,requireRegistered=false}){
  const map=createJarrellDryRegionPrototype({roomId,bounds});
  const movement=new ServerGroundMovement({roomId,clock,spawn,collision:map.collision,sampleWalkableGround:map.sampleWalkableGround});
  const accounts=new Map();
  function current(s){
   if(!idOk(s))return null;
   const p=resolveOwner(s,roomId);
+  if(requireRegistered&&(p?.registered!==true||p.actorType!=='player'))return null;
   return p?.sessionId===s&&p.roomId===roomId&&idOk(p.accountId)?p.accountId:null;
  }
  function verified(s){const a=accounts.get(s);return a&&a===current(s)?a:null;}
@@ -64,10 +65,13 @@ export function createPrivateExpeditionStation({roomId,clock,resolveOwner,resolv
 export function createPrivateWeaponEnhancementStation({roomId,clock,resolveOwner}={}){
  if(roomId!==FORGE_ROOM||typeof clock!=='function'||typeof resolveOwner!=='function')
   throw Error('Explicit private forge authority required');
- return createStationMovement({roomId,clock,kind:'forge',site:{x:-34,z:-52},spawn:{x:-34,z:-60},
-  bounds:{minX:-46,maxX:-22,minZ:-64,maxZ:-40},
-  resolveOwner(sessionId,requestedRoom){
-   const proof=resolveOwner(sessionId,requestedRoom);
-   return proof?.registered===true&&proof.actorType==='player'?proof:null;
-  }});
+ return createStationMovement({roomId,clock,resolveOwner,kind:'forge',requireRegistered:true,
+  site:{x:-34,z:-52},spawn:{x:-34,z:-60},bounds:{minX:-46,maxX:-22,minZ:-64,maxZ:-40}});
+}
+
+export function createPrivateRepairWorkbench({roomId,clock,resolveOwner}={}){
+ if(roomId!==CAMP_ROOM||typeof clock!=='function'||typeof resolveOwner!=='function')
+  throw Error('Explicit private repair workbench authority required');
+ return createStationMovement({roomId,clock,resolveOwner,kind:'workbench',requireRegistered:true,
+  site:{x:-28,z:-60},spawn:{x:-28,z:-68},bounds:{minX:-41,maxX:-14,minZ:-73,maxZ:-48}});
 }
