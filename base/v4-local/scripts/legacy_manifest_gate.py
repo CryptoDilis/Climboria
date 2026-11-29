@@ -2,6 +2,7 @@
 """Synthetic final manifest reconciliation. Not approval, a production gate, or an eligibility oracle."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from build_legacy_merkle import build, MAX_PROOF_ROWS
 from legacy_ledger import CONFIG, validate_config, validate_record
@@ -25,8 +26,8 @@ def eligibility_commitment(doc, config):
 
 def read_snapshot(path):
     # One consistent read-only transaction, never creates a DB or changes reservations.
-    with sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True,
-                         timeout=10, isolation_level=None) as conn:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True,
+                         timeout=10, isolation_level=None)) as conn:
         try:
             conn.execute("BEGIN")
             configs = conn.execute("SELECT id,data FROM config LIMIT 2").fetchall()
@@ -50,7 +51,7 @@ def read_snapshot(path):
             require(sum(r["amountRaw"] for r in records) <= config["budgetRaw"], "reservation budget")
             return config, records
         finally:
-            conn.close()
+            conn.rollback()
 
 
 def checkpoint(config, records):
