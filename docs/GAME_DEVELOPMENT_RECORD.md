@@ -1,5 +1,11 @@
 # Climboria Game Development Record
 
+## Registered storage enrollment on ticket issuance — 2026-11-29 PHT
+
+- **IMPLEMENTED** — The existing authenticated Game Worker schedules an empty backpack and vault enrollment after successful registered ticket issuance. `game/multiplayer/worker/index.mjs` derives ownership from the verified provider session and invokes a private internal Durable Object operation. The current Profile read exposes the persisted 20 backpack slots and 30 vault slots. Existing records stay intact and enrollment failures leave Game admission usable. Two explicit protected configuration flags control the feature.
+- **TESTED** — 28 focused local cases passed. Coverage includes rejected anonymous or full-room admission, disabled enrollment, client-supplied owner and inventory fields, first-use capacity, an existing owner’s gear, and private route visibility. The real local Worker issued a ticket, enrolled the account on SQLite, and retained both capacities after Workerd restart. Chromium desktop and landscape touch showed the actual Profile slots and cleared the data on sign-out. The identity provider used a test account.
+- **NEXT** — Verify the exact hosted checks and protected registered-account rollout. Use committed registered records and approved movement/combat proofs for subsequent transfer and equipment writes.
+
 ## Registered backpack gear inspection — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The authenticated Profile projects the registered backpack weapon and shield stacks from the same storage read as capacity. `game/play.html` renders expandable item quantities, unit weight, and base damage and speed or base block. `game/multiplayer/client-presence.js` validates item data, tolerates older summary-only Workers, and clears records on sign-out. The Worker returns catalog attributes without stack IDs or vault contents. This surface has read access only.
