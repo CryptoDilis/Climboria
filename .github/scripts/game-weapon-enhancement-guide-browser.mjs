@@ -53,7 +53,8 @@ try{
   await dialog.getByLabel('Category').selectOption('clothing');
   await guide.waitFor({state:'hidden'});
   assert.equal(await dialog.locator('.menu-shop-item').count(),17);
-  const tshirt=dialog.locator('.menu-shop-item').filter({has:dialog.getByText('T-Shirt',{exact:true})});
+  const tshirt=dialog.locator('.menu-shop-item').filter({has:page.getByText('T-Shirt',{exact:true})});
+  await tshirt.waitFor({state:'visible'});
   assert.equal(await tshirt.count(),1);
   assert.ok(await tshirt.getByText('1 base defense rating (initial balance) · 0.18 kg',{exact:true}).isVisible());
   assert.ok(await dialog.getByText('15 base defense rating (initial balance) · 2.5 kg',{exact:true}).isVisible());
