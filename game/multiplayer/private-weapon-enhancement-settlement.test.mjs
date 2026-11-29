@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHmac} from 'node:crypto';
 import {createPrivateCpEconomy,CP_MAX} from './private-cp-economy.mjs';
+import {modernItem} from '../modern-gear.mjs';
+import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createPrivateWeaponEnhancementSettlement} from './private-weapon-enhancement-settlement.mjs';
 const roomId='preview-weapon-enhancement-fixture', cpRoom='preview-cp-economy-fixture';
 const accountId='account_player_alpha',sessionId='session_player_alpha',orderId='enhancement_order_01';
@@ -40,16 +42,22 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  const read=k=>storage.transaction(tx=>tx.get(k));
  const seed=()=>storage.transaction(tx=>{tx.put(accountKey,record);
   tx.put(store+'stack:'+stackId,accountId);tx.put(indexKey,accountId);});
+ const personalStorage=createPrivatePersonalStorage({roomId:'preview-personal-storage-fixture',storage,
+  resolveOwner:()=>null,resolveTransfer:()=>null,resolveSeed:()=>null,
+  resolveItem(id){
+   if(id==='scrap-metal')return {id,weightGrams:100,stackLimit:20};
+   const item=modernItem(id);
+   return item?.kind==='weapon'?{id,weightGrams:item.weightGrams,stackLimit:1,slot:'main-hand'}:null;
+  }});
  const orders=new Map();
  function make(overrides={}){
-  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
+  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,personalStorage,
    resolveRecoveryOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player',verified:true}:null,
    resolveIntent:(s,o)=>s===sessionId&&!revoked?{roomId,sessionId:s,orderId:o,accountId,stackId,revision:7,
      registered:true,actorType:'player',verified:true,atStation:true,alive:true}:null,
-   // Synthetic recipe and schema test adapter only; not production policy.
+   // Synthetic recipe and material weight for this SQLite fixture.
    resolveRecipe:(id,targetLevel)=>recipeEnabled?{approved:true,itemId:id,targetLevel,version:'test_recipe_v0001',
      materials:[{itemId:'scrap-metal',quantity:2}]}:null,
-   validateRecord:(r,a)=>r.accountId===a&&Array.isArray(r.backpack)&&Array.isArray(r.vault),
    ...overrides});
   const cp=createPrivateCpEconomy({roomId:cpRoom,storage,
    resolveOwner:s=>s===sessionId&&!revoked?{roomId:cpRoom,sessionId:s,accountId,registered:true,actorType:'player'}:null,
@@ -87,6 +95,20 @@ test('durable reservation, actual CP spend and depleted material index persist a
  assert.equal((await p.cp.inspect(sessionId)).balance,40);
  assert.equal((await p.cp.supply()).unmined,CP_MAX-40);
  assert.equal((await p.cp.historyReceipt(sessionId,orderId)).receipt.service.level,1);
+});
+test('rejects a persisted weapon order when the registered storage schema is invalid',async t=>{
+ const f=fixture(t),m=await f.start();
+ assert.equal((await m.settlement.reserve(sessionId,orderId)).ok,true);
+ f.order(orderId,10);
+ await f.storage.transaction(async tx=>{
+  const record=await tx.get(accountKey);
+  record.backpack[0].durability=101;
+  await tx.put(accountKey,record);
+ });
+ assert.equal((await m.cp.spend(sessionId,orderId)).ok,false);
+ assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
+ assert.equal(await f.read(indexKey),accountId);
+ assert.equal((await f.read(attemptKey)).status,'reserved');
 });
 test('receipt failure rolls back inventory, material index, attempt and CP together',async t=>{
  const f=fixture(t),m=await f.start();await m.settlement.reserve(sessionId,orderId);f.order(orderId,10);

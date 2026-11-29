@@ -407,6 +407,11 @@ export function createPrivatePersonalStorage({
     return { ok: true, revalidate, service: { tier: tier + 1, revision: next.revision } };
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  // Private composition can validate an in-transaction record with the same catalog and limits as storage.
+  function validateRecord(record, account) {
+    return idOk(account) && profile(record, account) !== null;
+  }
+
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }

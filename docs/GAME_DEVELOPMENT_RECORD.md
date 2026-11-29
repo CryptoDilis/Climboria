@@ -7,6 +7,11 @@
 - 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
 - Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
 
+## Enhancement settlement validates registered storage — 2026-11-29 PHT
+
+- Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
+- All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
+
 ## Modern weapon enhancement candidate — 2026-11-29 PHT
 
 - **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.
