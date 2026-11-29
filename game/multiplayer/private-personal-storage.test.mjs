@@ -195,6 +195,8 @@ test('authoritative death protects prior vault holdings and allows one grounded 
   const death = await vault.dropOnDeath(f.deathId);
   assert.deepEqual(death, {ok:true, deathId:f.deathId, status:'open', expiresAtMs:95_000, droppedStacks:1});
   assert.equal((await vault.dropOnDeath(f.deathId)).reason, 'death-loot-replay');
+  assert.deepEqual((await f.make().inspect(alice)).deathHistory,{count:1,entries:[{atMs:5000,cause:'drowning',droppedStacks:1}]});
+  assert.equal((await f.make().inspect(bob)).deathHistory,null);
   assert.equal((await vault.inspect(alice)).backpack.occupied, 0);
   assert.deepEqual((await vault.inspect(alice)).vault.stacks, [rope]);
   assert.equal((await vault.transfer(alice, f.permit(alice, 'request_while_dead', rope.id, 'vault', 2))).reason, 'storage-transfer-denied');
@@ -215,6 +217,7 @@ test('authoritative death protects prior vault holdings and allows one grounded 
   assert.equal((await vault.respawnAfterDeath(f.deathId)).reason, 'death-respawn-denied');
   f.spawn(true);
   assert.equal((await vault.respawnAfterDeath(f.deathId)).ok, true);
+  assert.equal((await f.make().inspect(alice)).deathHistory.count,1);
   assert.equal((await vault.transfer(alice, f.permit(alice, 'request_after_spawn', rope.id, 'vault', 3))).ok, true);
 });
 
@@ -236,4 +239,32 @@ test('death rollback conserves ownership and observed expiry stays closed after 
   f.time(90_000);
   assert.equal((await f.make().claimDeathDrop(bob, f.deathId, 'expired_loot_claim', 0)).reason, 'death-loot-unavailable');
   assert.equal((await f.make().inspect(bob)).backpack.occupied, 0);
+});
+
+test('equipment is owned, revisioned, counted in the backpack, and cleared if its stack drops', async () => {
+  const f = fixture();
+  const shield = {id:'stack_registered_shield',item:'riot-shield',quantity:1};
+  const baton = {id:'stack_registered_baton',item:'security-baton',quantity:1};
+  f.catalog.set(shield.item,{id:shield.item,weightGrams:3000,stackLimit:1,slot:'off-hand'});
+  f.catalog.set(baton.item,{id:baton.item,weightGrams:900,stackLimit:1,slot:'main-hand'});
+  const deathId='equipment_test_death';
+  f.options.clock=()=>5000;
+  f.options.resolveDeath=()=>({roomId,deathId,accountId:A,actorType:'player',registered:true,
+    verified:true,position:{x:20,y:0,z:40},atMs:5000,cause:'drowning',selectedStackIds:[shield.id]});
+  const storage=f.make();
+  f.seed('initialize_alpha',A,[shield,baton]);
+  f.seed('initialize_bravo',B,[]);
+  await storage.initialize('initialize_alpha');
+  await storage.initialize('initialize_bravo');
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:0})).reason,'equipment-item-unavailable');
+  assert.equal((await storage.setEquipment(bob,{slot:'off-hand',index:0,revision:0})).reason,'equipment-item-unavailable');
+  const equipped=await storage.setEquipment(alice,{slot:'off-hand',index:0,revision:0});
+  assert.deepEqual(equipped.equipment,{'off-hand':shield.id});
+  assert.equal(equipped.backpack.grams,3900);
+  assert.equal((await f.make().setEquipment(alice,{slot:'main-hand',index:1,revision:0})).reason,'storage-revision-changed');
+  assert.equal((await storage.transfer(alice,f.permit(alice,'equipped_deposit_attempt',shield.id,'backpack',1))).reason,'storage-stack-equipped');
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:1,revision:1})).ok,true);
+  assert.equal((await f.make().dropOnDeath(deathId)).ok,true);
+  assert.deepEqual((await f.make().inspect(alice)).equipment,{'main-hand':baton.id});
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:null,revision:3})).reason,'equipment-unavailable');
 });

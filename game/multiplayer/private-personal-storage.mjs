@@ -8,9 +8,11 @@ const dropKey = id => PREFIX + 'death:' + id;
 const DEATH_CAUSES = new Set(['pvp', 'wildlife', 'fall', 'drowning', 'starvation', 'environment', 'trap', 'intentional']);
 const DEATH_RECOVERY_MS = 90_000;
 const MAX_DEATH_STACK_COUNT = 120;
+const DEATH_HISTORY_LIMIT = 10;
 const timeOk = n => Number.isSafeInteger(n) && n >= 0;
 const pointOk = p => p && [p.x, p.y, p.z].every(n => Number.isFinite(n) && Math.abs(n) <= 100_000);
 export const STARTING_BACKPACK_SLOTS = 20;
+const equipmentSlots = new Set(['main-hand', 'off-hand']);
 export const STARTING_STORAGE_SLOTS = 30;
 const BASE_CARRY_GRAMS = 30_000;
 const BAG_UPGRADE_CP = Object.freeze([500,1500,3000,5000,10000,20000,35000,50000,75000,100000]);
@@ -97,9 +99,27 @@ export function createPrivatePersonalStorage({
         if (stacks === record.backpack) grams += stack.quantity * item.weightGrams;
       }
     }
+    const equipment = record.equipment === undefined ? {} : record.equipment;
+    if (!equipment || typeof equipment !== 'object' || Array.isArray(equipment)) return null;
+    for (const [slot, id] of Object.entries(equipment)) {
+      const equipped = record.backpack.find(stack => stack.id === id);
+      if (!equipmentSlots.has(slot) || !equipped || equipped.quantity !== 1 ||
+          resolveItem(equipped.item, ROOM)?.slot !== slot) return null;
+    }
+    const history = record.deathHistory;
+    if (history !== undefined && (!int(history?.count, 1, Number.MAX_SAFE_INTEGER) || !Array.isArray(history.entries) ||
+        history.entries.length !== Math.min(history.count, DEATH_HISTORY_LIMIT) ||
+        !history.entries.every(entry => timeOk(entry?.atMs) && DEATH_CAUSES.has(entry.cause) && int(entry.droppedStacks, 0, MAX_DEATH_STACK_COUNT)))) return null;
     return {
       ok: true,
       revision: record.revision,
+      equipment: { ...equipment },
+      deathHistory: history ? { count: history.count, entries: history.entries.map(({atMs,cause,droppedStacks})=>({atMs,cause,droppedStacks})) } : null,
+      upgrades: record.deadBy ? null : {
+        bag: bagTier < bagCosts.length ? { cost: bagCosts[bagTier], slots: bagSlots + 10,
+          capacityGrams: capacityGrams + 15_000 * (bagTier + 1) } : null,
+        vault: vaultTier < vaultCosts.length ? { cost: vaultCosts[vaultTier], slots: vaultSlots + 20 } : null,
+      },
       backpack: {
         ...loadProfile(record.backpack.length, bagSlots, grams, capacityGrams + 15_000 * bagTier),
         tier: bagTier,
@@ -154,6 +174,37 @@ export function createPrivatePersonalStorage({
     });
   }
 
+  async function setEquipment(session, { slot, index, revision } = {}) {
+    if (!idOk(session) || !equipmentSlots.has(slot) || (index !== null && !int(index, 0, 119)) ||
+        !int(revision, 0, Number.MAX_SAFE_INTEGER - 1)) return deny('invalid-equipment-intent');
+    return transaction(async tx => {
+      const account = owner(session);
+      if (!account) return deny('storage-owner-unverified');
+      const key = PREFIX + 'account:' + account;
+      const record = await tx.get(key);
+      const view = profile(record, account);
+      if (!view || record.deadBy || owner(session) !== account) return deny('equipment-unavailable');
+      if (revision !== view.revision) return deny('storage-revision-changed');
+      const equipment = { ...view.equipment };
+      if (index === null) {
+        if (!equipment[slot]) return view;
+        delete equipment[slot];
+      } else {
+        const stack = record.backpack[index];
+        if (!stack || stack.quantity !== 1 || resolveItem(stack.item, ROOM)?.slot !== slot ||
+            await tx.get(stackKey(stack.id)) !== account) return deny('equipment-item-unavailable');
+        if (equipment[slot] === stack.id) return view;
+        equipment[slot] = stack.id;
+      }
+      const next = { ...record, revision: revision + 1, equipment };
+      const result = profile(next, account);
+      if (!result || owner(session) !== account) return deny('equipment-unavailable');
+      await tx.put(key, next);
+      if (owner(session) !== account) throw Error('Equipment authorization changed');
+      return result;
+    });
+  }
+
   async function transfer(session, input) {
     const intent = { id: input?.id, stackId: input?.stackId, from: input?.from,
       entry: input?.entry, revision: input?.revision };
@@ -174,6 +225,7 @@ export function createPrivatePersonalStorage({
       const from = record[intent.from];
       const stack = from.find(item => item.id === intent.stackId);
       if (!stack || await tx.get(stackKey(stack.id)) !== account) return deny('storage-stack-unavailable');
+      if (Object.values(record.equipment ?? {}).includes(stack.id)) return deny('storage-stack-equipped');
       if (!validTransfer(session, account, intent)) return deny('storage-transfer-denied');
       const destination = intent.from === 'backpack' ? 'vault' : 'backpack';
       const next = {
@@ -228,7 +280,11 @@ export function createPrivatePersonalStorage({
       const status = !dropped.length ? 'empty' : timestamp >= expiresAtMs ? 'expired' : 'open';
       const drop = { version: 1, id: deathId, owner: proof.accountId, position: proof.position,
         openedAtMs: proof.atMs, expiresAtMs, status, stacks: dropped };
-      await tx.put(key, { ...record, revision: record.revision + 1, deadBy: deathId,
+      const equipment = Object.fromEntries(Object.entries(record.equipment ?? {}).filter(([, id]) => !selected.has(id)));
+      const history = record.deathHistory ?? { count: 0, entries: [] };
+      const deathHistory = { count: Math.min(Number.MAX_SAFE_INTEGER, history.count + 1), entries:
+        [{atMs:proof.atMs,cause:proof.cause,droppedStacks:dropped.length}, ...history.entries].slice(0, DEATH_HISTORY_LIMIT) };
+      await tx.put(key, { ...record, revision: record.revision + 1, deadBy: deathId, equipment, deathHistory,
         backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
       await tx.put(dropKey(deathId), drop);
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
@@ -338,6 +394,6 @@ export function createPrivatePersonalStorage({
     return { ok: true, revalidate, service: { tier: tier + 1, revision: next.revision } };
   }
 
-  return Object.freeze({ initialize, inspect, transfer, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }

@@ -75,3 +75,7 @@ The playable Profile has an authenticated read path for persisted CP balance and
 The storage summary uses the approved gear weights and existing encumbrance calculation. Its separate Worker flag keeps registered backpack and vault counts unavailable until the operator provisions a verified owner record. Storage writes and unknown material weights remain separate release work.
 
 The operator provisioning candidate initializes the 1-billion unmined reserve through a private approved queue. Replay preserves initialized totals. The consumer and configuration stay absent until an approved staging or production operation. This establishes the ledger reserve and does not award CP to any account.
+
+### Protected capacity integration (2026-11-29 PHT)
+
+The registered Profile can present the documented next-tier bag and vault quotes and request the existing atomic CP spend. Initial tier prices and capacity increments follow the recorded configuration. Protected rollout and balancing acceptance are still required.

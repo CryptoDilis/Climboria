@@ -753,7 +753,7 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
- let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null;
+ let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null,storageWriteOwner=null,storageWrite=null;
  function clearCpProfile(){
   cpProfileRead?.abort();
   cpProfileRead=null;
@@ -769,6 +769,7 @@
  function refreshCpProfile(afterAdmission=false){
   if(disposed||(!afterAdmission&&!profileOpen()))return;
   clearCpProfile();
+  storageWriteOwner=null;
   publishCpProfile(null);
   const request=new AbortController();
   cpProfileRead=request;
@@ -808,7 +809,23 @@
       Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
       (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20:
        item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
-     storage={...inventory,backpackItems:validItems?items:null};
+     const equipped=inventory.equipment;
+     const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
+     const validEquipment=validItems&&equipped&&validTotal(equipped.revision)&&
+      validSlot(equipped.mainHand,'weapon')&&validSlot(equipped.offHand,'shield');
+     const quotes=inventory.upgrades;
+     const validQuote=(quote,slots)=>quote===null||(quote&&validTotal(quote.cost)&&quote.cost>0&&quote.slots===slots);
+     const validUpgrades=cpAvailable&&quotes&&validTotal(quotes.revision)&&
+      validQuote(quotes.bag,inventory.slots+10)&&validQuote(quotes.vault,inventory.vaultSlots+20)&&
+      (quotes.bag===null||quotes.bag.capacityGrams===inventory.capacityGrams+15000);
+     const deaths=inventory.deaths;
+     const validDeaths=deaths&&validTotal(deaths.count)&&deaths.count>0&&Array.isArray(deaths.entries)&&
+      deaths.entries.length===Math.min(deaths.count,10)&&deaths.entries.every(entry=>
+       validTotal(entry?.atMs)&&entry.atMs<=8640000000000000&&typeof entry.cause==='string'&&/^[a-z]{3,16}$/.test(entry.cause)&&
+       validTotal(entry.droppedStacks)&&entry.droppedStacks<=120);
+     storageWriteOwner=validEquipment||validUpgrades?session.user.id:null;
+     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null,
+      upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{
      movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
@@ -822,9 +839,41 @@
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
   })();
  }
+ function reportStorageAction(detail){
+  document.dispatchEvent(new CustomEvent('climboria:equipment-status',{detail}));
+ }
+ function mutateRegisteredStorage(event,endpoint,label){
+  if(disposed||!storageWriteOwner||storageWrite||!profileOpen())return;
+  const owner=storageWriteOwner,epoch=cpAuthEpoch,controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  storageWrite=controller;
+  reportStorageAction('Updating '+label.toLowerCase()+'…');
+  void (async()=>{
+   let message=label+' could not be updated.';
+   try{
+    const {data,error}=await auth.auth.getSession();
+    const session=data?.session;
+    if(error||controller.signal.aborted||epoch!==cpAuthEpoch||session?.user?.id!==owner||!session.access_token)return;
+    const response=await fetch(new URL(endpoint,base),{
+     method:'POST',signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error',
+     headers:{Authorization:'Bearer '+session.access_token,'content-type':'application/json'},body:JSON.stringify(event.detail)
+    });
+    if(response.ok&&(await response.json())?.ok===true)message=label+' updated.';
+    else if(response.status===409)message=label+' changed or the action is unavailable. Review the current Profile.';
+   }catch{}
+   finally{
+    clearTimeout(timer);
+    if(storageWrite===controller)storageWrite=null;
+    if(epoch===cpAuthEpoch&&!disposed){reportStorageAction(message);refreshCpProfile();}
+   }
+  })();
+ }
+ document.addEventListener('climboria:equipment-change',event=>mutateRegisteredStorage(event,'/storage/equipment','Equipment'));
+ document.addEventListener('climboria:capacity-upgrade',event=>mutateRegisteredStorage(event,'/storage/upgrade','Capacity'));
  document.addEventListener('climboria:cp-profile-open',()=>refreshCpProfile());
  window.addEventListener('pagehide',()=>{
   ++cpAuthEpoch;
+  storageWriteOwner=null;storageWrite?.abort();storageWrite=null;
   clearCpProfile();
   publishEncumbrance(null);
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
@@ -842,6 +891,7 @@
  authSubscription=auth.auth.onAuthStateChange((_event,session)=>{
   if(disposed)return;
   const profileEpoch=++cpAuthEpoch;
+  storageWriteOwner=null;storageWrite?.abort();storageWrite=null;
   clearCpProfile();
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true'){
    publishCpProfile(null);
