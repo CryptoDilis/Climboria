@@ -12,6 +12,11 @@
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
 - All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
 
+## Durable registered weapon damage in the private combat runtime — 2026-11-29 PHT
+
+- The optional private combat runtime reads the registered equipped weapon from the real storage service and applies its catalog damage in integer hundredths. It revalidates storage revision, weapon, identity and ownership within the checkpoint transaction before and after writes. HP and cooldown commit together. Revoked authority rolls back the hit and quarantines the in-memory room before it can acknowledge damage.
+- All 41 focused tests passed. A +15 Baseball Bat dealt 83.25 damage and the target rejoined a fresh room with 416.75 health. Revocation during checkpoint writes left the target at 500 on restart. The existing five-damage mode and legacy v1 checkpoints passed. The option remains private, and the public and protected Worker routes retain their current rules.
+
 ## Registered weapon projection for authoritative combat — 2026-11-29 PHT
 
 - The registered storage service supplies a transaction-scoped snapshot for the existing authenticated combat projection. It uses current account ownership, storage revision and a separately read ownership index for the equipped main hand. A missing or inconsistent record denies projection. The protected room hit writer still needs to invoke this read inside its hit transaction.

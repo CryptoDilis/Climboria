@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createTransactionalRoomPrototype} from './transactional-room-prototype.mjs';
 import {createServerCollisionRegion} from './server-collision-region.mjs';
 import {createJarrellDryRegionPrototype} from './jarrell-dry-region-prototype.mjs';
@@ -30,7 +31,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=()=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},sampleWalkableGround:()=>0});
+ const create=personalStorage=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -49,6 +51,41 @@ test('durable hit commit completes before acknowledgement or observable snapshot
  assert.equal((await hit).health,495);
  assert.equal((await snapshot).snapshot.health,495);
  assert.equal(room.reviewedForProduction,false);
+});
+async function registeredWeaponFixture(){
+ const f=fixture(),weapon={id:'registered_baseball_bat',item:'baseball-bat',quantity:1,enhancementLevel:15};
+ const room='preview-personal-storage-fixture',owners=new Map([[A,X],[B,Y]]);
+ const registered=createPrivatePersonalStorage({roomId:room,storage:f.storage,
+  resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
+  resolveTransfer:()=>null,
+  resolveSeed:intent=>({intent,roomId:room,accountId:X,verified:true,backpack:[weapon]}),
+  resolveItem:id=>id===weapon.item?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
+ assert.equal((await registered.initialize('initialize_registered_weapon')).ok,true);
+ assert.equal((await registered.setEquipment(A,{slot:'main-hand',index:0,revision:0})).ok,true);
+ return {...f,registered,owners};
+}
+test('registered equipped weapon damage persists with full precision across room restart',async()=>{
+ const f=await registeredWeaponFixture(),room=f.create(f.registered);
+ await joinTwo(room);
+ assert.deepEqual(await room.attack(A,B),{ok:true,targetId:B,health:416.75,damage:83.25,downed:false});
+ const restarted=f.create(f.registered);
+ await joinTwo(restarted);
+ assert.equal((await restarted.readSnapshot(B)).snapshot.health,416.75);
+ assert.equal((await restarted.attack(A,B)).reason,'attempt-cooldown');
+});
+test('combat checkpoint rolls back when registered weapon authority is revoked during writes',async()=>{
+ const f=await registeredWeaponFixture(),room=f.create(f.registered);
+ await joinTwo(room);
+ const gated=f.storage.holdWrite(),hit=room.attack(A,B);
+ await gated.entered;
+ f.owners.delete(A);
+ gated.release();
+ assert.equal((await hit).reason,'room-quarantined');
+ const restarted=f.create(f.registered);
+ f.owners.set(A,X);
+ await joinTwo(restarted);
+ assert.equal((await restarted.readSnapshot(B)).snapshot.health,500);
+ assert.equal((await restarted.attack(A,B)).health,416.75);
 });
 test('second-account write failure quarantines runtime and fresh instance restores prior durable HP',async()=>{
  const {create,storage}=fixture(),room=create();

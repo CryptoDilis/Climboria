@@ -10,20 +10,23 @@ const tick=n=>Number.isSafeInteger(n)&&n>=0;
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
 export function decodeCombatCheckpoint(raw,{accountId,roomId,nowMs}={}){
  if(!idOk(accountId)||typeof roomId!=='string'||!roomId||!tick(nowMs)||
-    !raw||raw.version!==1||raw.accountId!==accountId||raw.roomId!==roomId||
+    !raw||![1,2].includes(raw.version)||raw.accountId!==accountId||raw.roomId!==roomId||
     !tick(raw.savedAtMs)||raw.savedAtMs>nowMs||
-    !Number.isInteger(raw.hp)||raw.hp<0||raw.hp>500||raw.hp%5!==0)return null;
+    (raw.version===1&&(!Number.isInteger(raw.hp)||raw.hp<0||raw.hp>500||raw.hp%5!==0))||
+    (raw.version===2&&(!Number.isSafeInteger(raw.hpHundredths)||raw.hpHundredths<0||raw.hpHundredths>50_000)))return null;
+ const health=raw.version===1?raw.hp*100:raw.hpHundredths;
  const timestamp=t=>t===null||(tick(t)&&t<=raw.savedAtMs);
  if(!timestamp(raw.downedAt)||!timestamp(raw.lastAttack)||!timestamp(raw.lastAttempt)||
-    (raw.hp===0)!==(raw.downedAt!==null)||
+    (health===0)!==(raw.downedAt!==null)||
     (raw.lastAttack!==null&&(raw.lastAttempt===null||raw.lastAttack>raw.lastAttempt)))return null;
  const m=raw.movement;
  if(!m||m.roomId!==roomId||!point(m.position)||
     !Number.isSafeInteger(m.stamina)||m.stamina<0||m.stamina>200000||
-    typeof m.exhausted!=='boolean'||typeof m.downed!=='boolean'||m.downed!==(raw.hp===0)||
+    typeof m.exhausted!=='boolean'||typeof m.downed!=='boolean'||m.downed!==(health===0)||
     (m.stamina===0&&!m.exhausted)||(m.exhausted&&m.stamina>=40000))return null;
  // Copy only allowed fields; no prototype or extra payload survives.
- return {version:1,accountId,roomId,savedAtMs:raw.savedAtMs,hp:raw.hp,downedAt:raw.downedAt,
+ return {version:raw.version,accountId,roomId,savedAtMs:raw.savedAtMs,
+  ...(raw.version===1?{hp:raw.hp}:{hpHundredths:health}),downedAt:raw.downedAt,
   lastAttack:raw.lastAttack,lastAttempt:raw.lastAttempt,movement:{roomId,
    position:{x:m.position.x,y:m.position.y,z:m.position.z},stamina:m.stamina,
    exhausted:m.exhausted,downed:m.downed}};
@@ -52,9 +55,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   try{return await storage.transaction(async tx=>read(await tx.get(key(accountId)),accountId,now))}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes){
+ async function saveBatch(changes,verify=null){
   const now=clock();
-  if(!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
+  if((verify!==null&&typeof verify!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
    const id=change?.accountId,revision=change?.expectedRevision;
@@ -66,6 +69,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   }
   try{
    return await storage.transaction(async tx=>{
+    if(verify&&await verify(tx)!==true)return invalid('checkpoint-authorization-changed');
     for(const change of prepared){
      const prior=read(await tx.get(key(change.id)),change.id,now);
      if(!prior.ok)return prior;
@@ -80,6 +84,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
      // Account IDs are regex-validated; define own keys without prototype mutation.
      Object.defineProperty(revisions,change.id,{value:revision,enumerable:true});
     }
+    if(verify&&await verify(tx)!==true)throw Error('Combat checkpoint authorization changed during writes');
     return {ok:true,revisions};
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
