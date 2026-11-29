@@ -15,7 +15,7 @@ const accountKey=store+'account:'+accountId, indexKey=store+'stack:'+materialId;
 const attemptKey=prefix+'attempt:'+orderId;
 function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  const dir=mkdtempSync(join(tmpdir(),'climboria-enhancement-'));
- let db,chain=Promise.resolve(),failKey=null,revoked=false,recipeEnabled=true;
+ let db,chain=Promise.resolve(),failKey=null,revoked=false,recipeEnabled=true,ambiguous=false;
  const record={version:2,accountId,revision:7,bagTier:0,vaultTier:0,
   backpack:[{id:stackId,item:'baseball-bat',quantity:1,enhancementLevel:level,durability:70},
     {id:materialId,item:'scrap-metal',quantity:2}],vault:[],equipment:{'main-hand':stackId}};
@@ -32,7 +32,9 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
       db.prepare('INSERT OR REPLACE INTO records VALUES (?,?)').run(k,JSON.stringify(v));},
     delete(k){if(k===failKey)throw Error('injected delete failure');
       db.prepare('DELETE FROM records WHERE key=?').run(k);}
-  });db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}
+  });db.exec('COMMIT');
+  if(ambiguous)throw Error('response lost after commit');
+  return result;}catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}
  });chain=run.catch(()=>{});return run;}};
  const read=k=>storage.transaction(tx=>tx.get(k));
  const seed=()=>storage.transaction(tx=>{tx.put(accountKey,record);
@@ -40,6 +42,7 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  const orders=new Map();
  function make(overrides={}){
   const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
+   resolveRecoveryOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player',verified:true}:null,
    resolveIntent:(s,o)=>s===sessionId&&!revoked?{roomId,sessionId:s,orderId:o,accountId,stackId,revision:7,
      registered:true,actorType:'player',verified:true,atStation:true,alive:true}:null,
    // Synthetic recipe and schema test adapter only; not production policy.
@@ -59,7 +62,7 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  async function start(){await seed();const m=make();assert.equal((await m.cp.initialize('initialization_once')).ok,true);
   assert.equal((await m.cp.earn(sessionId,'completion_boss_01')).balance,50);return m;}
  return {make,order,start,read,storage,restart:()=>{db.close();open();},
-  fail:k=>{failKey=k;},revoke:()=>{revoked=true;},disableRecipe:()=>{recipeEnabled=false;}};
+  fail:k=>{failKey=k;},ambiguous:v=>{ambiguous=v;},revoke:()=>{revoked=true;},disableRecipe:()=>{recipeEnabled=false;}};
 }
 test('durable reservation, actual CP spend and depleted material index persist across SQLite reopen',async t=>{
  const f=fixture(t),m=await f.start();const reserved=await m.settlement.reserve(sessionId,orderId);
@@ -129,4 +132,48 @@ test('normal failed roll charges approved test recipe and CP without reducing le
  const record=await f.read(accountKey);assert.equal(record.backpack[0].enhancementLevel,3);
  assert.equal(record.backpack[0].durability,70);assert.equal(record.backpack.length,1);
  assert.equal((await m.cp.supply()).unmined,CP_MAX-25);
+});
+
+test('lost response after commit recovers sanitized original receipt across restart without another charge',async t=>{
+ const f=fixture(t),m=await f.start();
+ assert.equal((await m.settlement.reserve(sessionId,orderId)).ok,true);
+ assert.deepEqual(await m.settlement.inspectAttempt(sessionId,orderId),{ok:true,orderId,status:'reserved',cost:10});
+ assert.equal((await m.settlement.inspectAttempt('session_player_bravo',orderId)).ok,false);
+ f.order(orderId,10);f.ambiguous(true);
+ assert.equal((await m.cp.spend(sessionId,orderId)).reason,'cp-storage-unavailable');
+ f.ambiguous(false);f.restart();
+ const n=f.make({resolveIntent:()=>null});
+ const expected={ok:true,orderId,status:'settled',cost:10,
+  service:{itemId:'baseball-bat',previousLevel:0,level:1,success:true,revision:8}};
+ assert.deepEqual(await n.settlement.inspectAttempt(sessionId,orderId),expected);
+ assert.deepEqual(await n.settlement.retireStaleAttempt(sessionId,orderId),expected);
+ assert.equal((await n.cp.inspect(sessionId)).balance,40);
+ assert.equal((await n.cp.spend(sessionId,orderId)).reason,'cp-replay');
+ assert.equal((await f.read(accountKey)).revision,8);
+ f.revoke();assert.equal((await n.settlement.inspectAttempt(sessionId,orderId)).ok,false);
+});
+test('same-revision reservation cannot be cancelled or rerolled; advanced revision can be retired without freeing old lock',async t=>{
+ const f=fixture(t),m=await f.start();
+ await m.settlement.reserve(sessionId,orderId);
+ assert.equal((await m.settlement.retireStaleAttempt(sessionId,orderId)).reason,'enhancement-retry-original-order');
+ assert.equal((await m.settlement.reserve(sessionId,'another_order_0001')).reason,'enhancement-attempt-exists');
+ await f.storage.transaction(async tx=>{const r=await tx.get(accountKey);await tx.put(accountKey,{...r,revision:8});});
+ assert.deepEqual(await m.settlement.retireStaleAttempt(sessionId,orderId),{ok:true,orderId,status:'stale',cost:10});
+ f.restart();const n=f.make();
+ assert.equal((await n.settlement.inspectAttempt(sessionId,orderId)).status,'stale');
+ assert.equal(await f.read(prefix+'lock:'+accountId+':'+stackId+':7'),orderId);
+ assert.equal((await n.settlement.reserve(sessionId,'another_order_0001')).reason,'enhancement-attempt-exists');
+ f.order(orderId,10);assert.equal((await n.cp.spend(sessionId,orderId)).ok,false);
+ assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
+ assert.equal(await f.read(indexKey),accountId);
+});
+test('receipt and attempt disagreement fails closed, with no outcome disclosure',async t=>{
+ const f=fixture(t),m=await f.start();await m.settlement.reserve(sessionId,orderId);
+ f.order(orderId,10);assert.equal((await m.cp.spend(sessionId,orderId)).ok,true);
+ await f.storage.transaction(async tx=>{
+  const key='game:private:cp:v1:receipt:'+orderId,r=await tx.get(key);
+  await tx.put(key,{...r,delta:-1});
+ });
+ assert.deepEqual(await m.settlement.inspectAttempt(sessionId,orderId),{ok:false,reason:'enhancement-recovery-inconsistent'});
+ assert.equal((await f.make({resolveRecoveryOwner:null}).settlement.inspectAttempt(sessionId,orderId)).ok,false);
 });
