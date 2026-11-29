@@ -134,7 +134,7 @@ test('inspection fails closed on revocation, reassignment, corrupt state and amb
  assert.equal((await make().inspect(a)).ok, true);
 });
 
-test('eight optional professions reflect persisted related skills without granting mastery',async()=>{
+test('18 modern optional professions and one legacy preference reflect persisted related skills without granting mastery',async()=>{
  const f=fixture(),owner=sessionId=>({sessionId,roomId,accountId:'verified_account_'+sessionId.at(-1)});
  const make=()=>createPrivateMasteryLedger({...f.options,resolveOwner:owner});
  for(let sequence=1;sequence<=3;sequence++){
@@ -142,9 +142,12 @@ test('eight optional professions reflect persisted related skills without granti
   assert.equal((await make().record(a,activityId)).ok,true);
  }
  const before=await make().inspectProfessions(a);
- assert.equal(before.professions.length,8);
+ assert.equal(before.professions.length,19);
+ assert.deepEqual(before.professions.filter(p=>!p.legacy).map(p=>p.id),['angler','farmer','miner','lumberjack','scavenger','hunter','explorer','mountaineer','tailor','fabricator','mechanic','technician','jeweler','medic','chef','tracker','bounty-hunter','merchant']);
+ assert.equal(before.professions.find(p=>p.id==='treasure-hunter').legacy,true);
+ for(const id of ['miner','lumberjack','scavenger','merchant'])assert.deepEqual(before.professions.find(p=>p.id===id).relatedSkills,[]);
  assert.equal(before.professions.every(p=>!p.selected&&!p.professionActivityIntegrated),true);
- assert.equal(before.professions.find(p=>p.id==='fisherman').relatedSkills[0].rank,'Skilled');
+ assert.equal(before.professions.find(p=>p.id==='angler').relatedSkills[0].rank,'Skilled');
  assert.deepEqual(before.professions.find(p=>p.id==='merchant').relatedSkills,[]);
  assert.equal(f.records.size,1);
  let p=await make().setProfession(a,'fisherman',true,0);assert.equal(p.revision,1);
@@ -179,4 +182,44 @@ test('profession inspection rejects revoked owners, corrupt state and ambiguous 
  const key=[...f.records.keys()][0],prior=f.records.get(key);
  f.records.set(key,{...prior,selected:['hunter','hunter']});
  assert.equal((await make().inspectProfessions(a)).reason,'invalid-stored-professions');
+});
+
+
+test('legacy preference records preserve selections and revision while aliases cannot duplicate canonical choices',async()=>{
+ const f=fixture(),owner=sessionId=>({sessionId,roomId,accountId:'verified_account_'+sessionId.at(-1)});
+ const make=()=>createPrivateMasteryLedger({...f.options,resolveOwner:owner});
+ const key='game:preview:professions:v1:'+roomId+':verified_account_a';
+ const prior={version:1,accountId:'verified_account_a',revision:7,selected:['blacksmith','fisherman','cook','treasure-hunter']};
+ f.records.set(key,prior);
+ const p=await make().inspectProfessions(a);
+ assert.equal(p.revision,7);
+ assert.deepEqual(p.professions.filter(x=>x.selected).map(x=>x.id),['angler','fabricator','chef','treasure-hunter']);
+ assert.deepEqual(f.records.get(key),prior);
+ assert.equal((await make().setProfession(a,'angler',true,7)).revision,7);
+ assert.deepEqual(f.records.get(key),prior);
+ const next=await make().setProfession(a,'miner',true,7);
+ assert.equal(next.revision,8);
+ assert.deepEqual(f.records.get(key).selected,['angler','miner','fabricator','chef','treasure-hunter']);
+ assert.equal((await make().setProfession(a,'fisherman',false,7)).reason,'profession-revision-conflict');
+ assert.equal((await make().setProfession(a,'fisherman',false,8)).revision,9);
+ assert.ok(!(await make().inspectProfessions(a)).professions.find(x=>x.id==='angler').selected);
+ assert.equal((await make().inspectProfessions(b)).revision,0);
+ assert.ok((await make().inspect(a)).skills.every(x=>x.validatedActivities===0));
+ f.records.set(key,{...prior,selected:['angler','fisherman']});
+ assert.equal((await make().inspectProfessions(a)).reason,'invalid-stored-professions');
+});
+test('new modern profession preferences persist without creating rank, currency or activity grants',async()=>{
+ const f=fixture(),owner=sessionId=>({sessionId,roomId,accountId:'verified_account_'+sessionId.at(-1)});
+ const make=()=>createPrivateMasteryLedger({...f.options,resolveOwner:owner});
+ let revision=0;
+ for(const id of ['miner','lumberjack','scavenger','mountaineer','tailor','mechanic','technician','jeweler','medic','tracker','bounty-hunter']){
+  const p=await make().setProfession(a,id,true,revision++);
+  assert.equal(p.ok,true);
+  assert.equal(p.revision,revision);
+  assert.equal(p.professions.find(x=>x.id===id).selected,true);
+  assert.ok(p.professions.every(x=>x.professionActivityIntegrated===false));
+ }
+ assert.equal(f.records.size,1);
+ assert.ok((await make().inspect(a)).skills.every(x=>x.validatedActivities===0&&x.rank==='Novice'));
+ assert.ok((await make().inspectProfessions(b)).professions.every(x=>!x.selected));
 });
