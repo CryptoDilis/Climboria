@@ -53,7 +53,18 @@ try{
   await dialog.getByLabel('Category').selectOption('weapon');
   await guide.waitFor({state:'visible'});
   assert.equal(await text('damage'),'120.25');
+  // Escape on a native select can dismiss its popup rather than reach the
+  // modal. Test the modal keyboard contract from a focusable non-select.
+  await guide.locator('summary').focus();
+  assert.equal(await guide.locator('summary').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await opener.evaluate(el=>el===document.activeElement),true);
+  // Separately exercise the explicit close action, including touch.
+  await opener.click();
+  await dialog.waitFor({state:'visible'});
+  const close=dialog.getByRole('button',{name:'Close catalog'});
+  if(options.hasTouch)await close.tap();else await close.click();
   await dialog.waitFor({state:'hidden'});
   assert.equal(await opener.evaluate(el=>el===document.activeElement),true);
   assert.deepEqual(writes,[]);
