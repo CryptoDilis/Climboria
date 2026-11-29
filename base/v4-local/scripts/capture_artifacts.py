@@ -18,6 +18,8 @@ CONTRACTS = {
     "V4LiquidityLockLocal.sol": ["V4LpLockLocal", "V4LpNoticeSafeLocal"],
     "V4LegacyDestinationLocal.sol": ["V4LegacyDestinationLocal"],
     "V4LegacyDirectReserveLocal.sol": ["V4LegacyDirectReserveLocal", "V4LegacyGenesisCandidateLocal"],
+    "V4ModularGenesisLocal.sol": ["V4ModularGenesisLocal"],
+    "V4ModularFactoriesLocal.sol": ["V4ModularStakeFactoryLocal", "V4ModularDistributionFactoryLocal", "V4ModularGovernanceFactoryLocal", "V4ModularLegacyFactoryLocal"],
     "V4LegacyClaimLocal.sol": ["V4LegacyClaimLocal"],
     "V4AtomicLiquidityLocal.sol": ["V4MockPairLocal", "V4AtomicReceiptLockLocal", "V4AtomicLiquiditySafeLocal"],
     "V4CanonicalStakingLocal.sol": ["V4CanonicalStakePrincipalLocal", "V4CanonicalStakeRewardsLocal"],
