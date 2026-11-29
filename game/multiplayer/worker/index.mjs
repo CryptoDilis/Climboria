@@ -25,14 +25,16 @@ function approvedCpProvisioning(body,env){
 }
 const storageEnrollmentEnabled=env=>env?.GAME_STORAGE_ENROLLMENT_ENABLED==='true'&&
  env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+const storageUpgradeEnabled=env=>env?.GAME_STORAGE_UPGRADES_ENABLED==='true'&&
+ env?.GAME_STORAGE_PROFILE_ENABLED==='true'&&env?.GAME_CP_PROFILE_ENABLED==='true';
 const storageEquipmentEnabled=env=>env?.GAME_STORAGE_PROFILE_ENABLED==='true'&&env?.GAME_STORAGE_EQUIPMENT_ENABLED==='true';
 function registeredOwner(accountId){
  return (sessionId,roomId)=>sessionId===accountId?
   {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
 }
-function registeredStorage(storage,accountId,resolveSeed){
+function registeredStorage(storage,accountId,resolveSeed,resolveUpgrade=null){
  return createPrivatePersonalStorage({roomId:STORAGE_AUTHORITY,storage,resolveOwner:registeredOwner(accountId),
-  resolveTransfer:()=>null,resolveSeed,
+  resolveTransfer:()=>null,resolveSeed,resolveUpgrade,
   resolveItem(id){
    const item=modernItem(id);
    return item?.weightGrams&&['weapon','shield'].includes(item.kind)?
@@ -226,15 +228,17 @@ export const gateway={
    },origin);
   }
   if(!validOrigin(req))return response(403,{error:'origin-not-allowed'},origin);
-  if(url.pathname==='/cp/profile'||url.pathname==='/storage/equipment'){
-   const equipmentWrite=url.pathname==='/storage/equipment';
-   if(!(equipmentWrite?storageEquipmentEnabled(env):profileEnabled(env)))return response(404,{error:'not-found'},origin);
+  if(url.pathname==='/cp/profile'||url.pathname==='/storage/equipment'||url.pathname==='/storage/upgrade'){
+   const equipmentWrite=url.pathname==='/storage/equipment',upgradeWrite=url.pathname==='/storage/upgrade';
+   const mutation=equipmentWrite||upgradeWrite;
+   const enabled=equipmentWrite?storageEquipmentEnabled(env):upgradeWrite?storageUpgradeEnabled(env):profileEnabled(env);
+   if(!enabled)return response(404,{error:'not-found'},origin);
    if(req.method==='OPTIONS')
     return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
-     'access-control-allow-methods':equipmentWrite?'POST,OPTIONS':'GET,OPTIONS',
-     'access-control-allow-headers':equipmentWrite?'authorization,content-type':'authorization',
+     'access-control-allow-methods':mutation?'POST,OPTIONS':'GET,OPTIONS',
+     'access-control-allow-headers':mutation?'authorization,content-type':'authorization',
      'cache-control':'no-store'}});
-   if(req.method!==(equipmentWrite?'POST':'GET')||url.search)return response(400,{error:'invalid-request'},origin);
+   if(req.method!==(mutation?'POST':'GET')||url.search)return response(400,{error:'invalid-request'},origin);
    if(!env.ROOMS||!env.SUPABASE_PUBLISHABLE_KEY||!env.SUPABASE_URL)
     return response(503,{error:'cp-unavailable'},origin);
    const authorization=req.headers.get('Authorization')||'';
@@ -243,13 +247,14 @@ export const gateway={
    const user=await verifyRegisteredUser(authorization,env,origin);
    if(user instanceof Response)return user;
    const payload={accountId:user.id};
-   if(equipmentWrite){
+   if(mutation){
     const intent=await readBoundedJSON(req);
     if(!intent||typeof intent!=='object')return response(400,{error:'invalid-request'},origin);
-    Object.assign(payload,{slot:intent.slot,index:intent.index,revision:intent.revision});
+    if(equipmentWrite)Object.assign(payload,{slot:intent.slot,index:intent.index,revision:intent.revision});
+    else Object.assign(payload,{purpose:intent.purpose,id:intent.id,revision:intent.revision});
    }
    try{
-    const path=equipmentWrite?'/_storage-equipment':'/_cp-profile';
+    const path=equipmentWrite?'/_storage-equipment':upgradeWrite?'/_storage-upgrade':'/_cp-profile';
     const result=await withGatewayDeadline(async signal=>{
      const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
      const reply=await cp.fetch(new Request('https://room.internal'+path,{
@@ -258,9 +263,9 @@ export const gateway={
      return {status:reply.status,body:reply.ok?await reply.json():null};
     },TICKET_ISSUE_DEADLINE_MS);
     if(result.body?.ok===true)return response(200,result.body,origin);
-    if(equipmentWrite&&result.status===409)return response(409,{error:'equipment-changed'},origin);
+    if(mutation&&result.status===409)return response(409,{error:equipmentWrite?'equipment-changed':'upgrade-unavailable'},origin);
    }catch{}
-   return response(503,{error:equipmentWrite?'equipment-unavailable':'cp-unavailable'},origin);
+   return response(503,{error:mutation?'storage-unavailable':'cp-unavailable'},origin);
   }
   if(url.pathname==='/ticket'&&req.method==='OPTIONS')
    return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
@@ -381,6 +386,30 @@ export class JarrellRoom {
    if(result.reason==='personal-storage-unavailable')return response(503,{error:'equipment-unavailable'});
    return response(409,{error:'equipment-changed'});
   }
+  if(url.pathname==='/_storage-upgrade'&&req.method==='POST'){
+   if(!storageUpgradeEnabled(this.env))return response(404,{error:'not-found'});
+   const intent=await readBoundedJSON(req);
+   if(typeof intent?.accountId!=='string'||!uuid.test(intent.accountId)||typeof intent.id!=='string'||!uuid.test(intent.id)||
+      !['bag-expansion','vault-expansion'].includes(intent.purpose)||!Number.isSafeInteger(intent.revision)||intent.revision<0)
+    return response(409,{error:'upgrade-unavailable'});
+   const {accountId,purpose,revision}=intent,orderId=accountId+'_'+intent.id;
+   const owner=registeredOwner(accountId);
+   const storage=this.state.storage;
+   const inventory=registeredStorage(storage,accountId,()=>null,(sessionId,order,roomId)=>sessionId===accountId&&order===orderId?
+    {roomId,sessionId,accountId,orderId,purpose,revision,eligible:true}:null);
+   const view=await inventory.inspect(accountId);
+   const quote=view.upgrades?.[purpose==='bag-expansion'?'bag':'vault'];
+   if(!view.ok||view.revision!==revision||!quote)return response(409,{error:'upgrade-unavailable'});
+   const cp=createPrivateCpEconomy({roomId:CP_AUTHORITY,storage,resolveOwner:owner,
+    resolveEarn:()=>null,resolveInitialization:()=>false,applyStorageUpgrade:inventory.applyUpgradeInTransaction,
+    resolveSpend:(sessionId,order,roomId)=>sessionId===accountId&&order===orderId?
+     {roomId,sessionId,accountId,orderId,purpose,cost:quote.cost,verified:true}:null
+   });
+   const result=await cp.spend(accountId,orderId);
+   if(result.ok)return response(200,{ok:true});
+   if(result.reason==='cp-storage-unavailable')return response(503,{error:'upgrade-unavailable'});
+   return response(409,{error:'upgrade-unavailable'});
+  }
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
    if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
@@ -412,6 +441,9 @@ export class JarrellRoom {
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
         vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
         ...(storageMovementEnabled(this.env)?{affectsGameplay:true}:{})};
+       if(storageUpgradeEnabled(this.env)&&Object.hasOwn(fields,'balance')&&result.upgrades){
+        fields.storage.upgrades={revision:result.revision,...result.upgrades};
+       }
        if(storageEquipmentEnabled(this.env)){
         const itemIndex=slot=>result.backpack.stacks.findIndex(stack=>stack.id===result.equipment[slot]);
         fields.storage.equipment={revision:result.revision,mainHand:itemIndex('main-hand'),offHand:itemIndex('off-hand')};

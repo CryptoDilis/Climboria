@@ -2318,7 +2318,28 @@ const inventoryFields=[
 const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+value.vaultSlots+' slots']];
 const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
 const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
+function renderCapacityUpgrades(){
+ const quotes=cpProfile?.storage?.upgrades;
+ for(const key of ['bag','vault']){
+  const row=document.getElementById('profile-upgrade-'+key);
+  if(!row)continue;
+  const quote=quotes?.[key];
+  if(!quote){row.textContent=quotes?'Maximum capacity':'Unavailable';continue;}
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='Expand to '+quote.slots+' slots'+(key==='bag'?' · '+formatWeight(quote.capacityGrams):'')+
+   ' · '+quote.cost.toLocaleString('en-US')+' CP';
+  button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3';
+  button.disabled=cpProfile.balance<quote.cost;
+  button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:capacity-upgrade',{
+   detail:{purpose:key==='bag'?'bag-expansion':'vault-expansion',revision:quotes.revision,id:crypto.randomUUID()}
+  })));
+  row.replaceChildren(button);
+  if(button.disabled)row.append(' · Insufficient CP');
+ }
+}
 function renderRegisteredBackpack(){
+ renderCapacityUpgrades();
  const equipment=cpProfile?.storage?.equipment;
  const items=cpProfile?.storage?.backpackItems;
  for(const [id,index] of [['main-hand',equipment?.mainHand],['off-hand',equipment?.offHand]]){
@@ -2517,7 +2538,7 @@ function renderInventory(){
    matching?.focus({preventScroll:true});
   }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
- profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable — upgrade service not enabled']]);
+ profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable','profile-upgrade-bag']]);
  const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
  const registeredHeading=document.createElement('h3');registeredHeading.textContent='Registered backpack items';
  const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
@@ -2525,7 +2546,8 @@ function renderInventory(){
  const equipmentStatus=document.createElement('p');equipmentStatus.id='profile-equipment-status';equipmentStatus.setAttribute('role','status');
  registeredBackpack.append(registeredHeading,registeredItems,equipmentStatus);
  invPanel.append(registeredBackpack);renderRegisteredBackpack();
- profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
+ profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
+ renderCapacityUpgrades();
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  profileRows('Attributes',[
   ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
@@ -5430,6 +5452,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-equipment-5"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-capacity-6"></script>
 </body>
 </html>
