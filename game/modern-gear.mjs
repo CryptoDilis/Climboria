@@ -29,17 +29,20 @@ const shields = [
 
 // Delegated initial balance, not a playtested or active combat/ownership policy.
 // Defense is a rating, not a percentage of incoming damage.
+// Secondary resistance values are provisional abstract ratings, not percentages.
+// They do not scale with enhancement until a separate secondary cap is reviewed.
 const clothing = [
-  ['Baseball Cap', 'head', 100, 1], ['Beanie', 'head', 80, 1],
-  ['Tactical Helmet', 'head', 1400, 12], ['Climbing Helmet', 'head', 350, 5],
-  ['T-Shirt', 'upper-body', 180, 1], ['Longsleeve Shirt', 'upper-body', 250, 2],
-  ['Hoodie', 'upper-body', 650, 3], ['Expedition Jacket', 'upper-body', 1100, 6],
-  ['Tactical Vest', 'upper-body', 2500, 15],
-  ['Cargo Pants', 'lower-body', 550, 3], ['Tactical Pants', 'lower-body', 850, 7],
-  ['Shorts', 'lower-body', 250, 1], ['Joggers', 'lower-body', 400, 2],
-  ['Tactical Gloves', 'hands', 200, 4], ['Work Gloves', 'hands', 150, 2],
-  ['Trail Shoes', 'feet', 750, 3], ['Expedition Boots', 'feet', 1500, 6],
-].map(([name, slot, weightGrams, defenseRating]) => ({ name, kind: 'clothing', slot, weightGrams, defenseRating }));
+  ['Baseball Cap', 'head', 100, 1, 0, 1, 0], ['Beanie', 'head', 80, 1, 0, 1, 0],
+  ['Tactical Helmet', 'head', 1400, 12, 10, 8, 6], ['Climbing Helmet', 'head', 350, 5, 8, 3, 1],
+  ['T-Shirt', 'upper-body', 180, 1, 0, 1, 0], ['Longsleeve Shirt', 'upper-body', 250, 2, 1, 2, 0],
+  ['Hoodie', 'upper-body', 650, 3, 2, 3, 0], ['Expedition Jacket', 'upper-body', 1100, 6, 3, 5, 1],
+  ['Tactical Vest', 'upper-body', 2500, 15, 8, 10, 8],
+  ['Cargo Pants', 'lower-body', 550, 3, 2, 3, 1], ['Tactical Pants', 'lower-body', 850, 7, 4, 6, 2],
+  ['Shorts', 'lower-body', 250, 1, 0, 1, 0], ['Joggers', 'lower-body', 400, 2, 1, 2, 0],
+  ['Tactical Gloves', 'hands', 200, 4, 3, 5, 2], ['Work Gloves', 'hands', 150, 2, 1, 4, 1],
+  ['Trail Shoes', 'feet', 750, 3, 3, 3, 1], ['Expedition Boots', 'feet', 1500, 6, 5, 5, 3],
+].map(([name, slot, weightGrams, defenseRating, impactResistanceRating, cutResistanceRating, pierceResistanceRating]) =>
+  ({ name, kind: 'clothing', slot, weightGrams, defenseRating, impactResistanceRating, cutResistanceRating, pierceResistanceRating }));
 
 // Provisional initial balance. Luck+ is an abstract rating, NOT a percentage,
 // currency multiplier, combat bonus or authority to grant any reward.
