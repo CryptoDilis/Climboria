@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '188 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '190 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 19
           forge build --sizes
       - name: Rebuild and compare local compiler evidence
