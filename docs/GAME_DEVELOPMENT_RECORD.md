@@ -2,8 +2,13 @@
 
 ## Camp Cook Journal milestone — 2026-11-29 PHT
 
-- A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload and stays with its original guest or registered scope. A rejected cook leaves the Journal unchanged.
+- A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload for the original registered scope. Guest milestones are session-only. A rejected cook leaves the Journal unchanged.
 - Six focused Journal tests passed. The playable Chromium cook flow verified insufficient ingredients, successful cooking, reload persistence, and account-scope isolation on desktop and landscape touch. Hosted checks and physical-device acceptance remain pending.
+
+## First Fish Field Journal entry — 2026-11-29 PHT
+
+- The first landed fish is recorded in the existing Journal once it reaches the backpack. Junk, canceled casts and catches rejected by capacity do not complete the entry. It shares the same local scope and storage rules as Camp Cook.
+- Six focused Journal cases passed. The playable Chromium desktop and landscape-touch flow verified capacity denial, junk denial, a landed fish, registered-scope reload persistence and account isolation. Exact hosted verification remains pending.
 
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 

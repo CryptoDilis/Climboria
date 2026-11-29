@@ -2745,6 +2745,14 @@ addEventListener('storage',event=>{
  if(journalPanel.open&&event.newValue==='visited'&&fieldJournal?.syncVisitedKey(event.key))renderFieldJournal();
 });
 const journalScope=()=>window.__climboriaGuestMode?'guest':localPositionUserId?'user:'+localPositionUserId:null;
+function recordFieldMilestone(id){
+ const scope=journalScope();
+ const complete=()=>{
+  if(scope===journalScope()&&fieldJournal?.completeMilestone(id))renderFieldJournal();
+ };
+ if(fieldJournal)complete();
+ else void fieldJournalReady.then(complete);
+}
 const fieldJournalReady=import('./field-journal.mjs').then(({createFieldJournal})=>{
  const [caveApproachX,caveApproachZ]=l2w(caveG,caveApproach.x,caveApproach.z);
  const [caveChamberX,caveChamberZ]=l2w(caveG,caveChamber.x,caveChamber.z);
@@ -2757,7 +2765,10 @@ const fieldJournalReady=import('./field-journal.mjs').then(({createFieldJournal}
   {id:'cave-chamber',name:'Torchlit chamber',note:'Earlier expeditions regrouped by these torches. Look for pale mineral seams in a side passage, or follow the lights back toward daylight.',x:caveChamberX,z:caveChamberZ,radius:7,elevation:groundAt(caveChamberX,caveChamberZ)+1.75},
   {id:'cave-geode-chamber',name:'Geode chamber',note:'Pale mineral veins lead into a quiet chamber. The smooth stone between the seams shows where the water once ran.',x:geodeX,z:geodeZ,radius:5,elevation:groundAt(geodeX,geodeZ)+1.75}
  ];
- const milestones=[{id:'camp-cook',name:'Camp Cook',note:'You cooked a fish at the Expedition Camp hearth.'}];
+ const milestones=[
+  {id:'first-fish',name:'First Fish',note:'You landed your first fish and stored it in your backpack.'},
+  {id:'camp-cook',name:'Camp Cook',note:'You cooked a fish at the Expedition Camp hearth.'}
+ ];
  // Use lazy storage access so browsers that block it can keep a session-only journal.
  const storage={
   getItem:key=>window.__climboriaGuestMode?null:localStorage.getItem(key),
@@ -3593,12 +3604,7 @@ function cookExpeditionFish(){
  else inventory.push({name:'Cooked Fish',qty:1});
  publishInventory();
  toast('Cooked Fish added to your backpack');
- const scope=journalScope();
- const complete=()=>{
-  if(scope===journalScope()&&fieldJournal?.completeMilestone('camp-cook'))renderFieldJournal();
- };
- if(fieldJournal)complete();
- else void fieldJournalReady.then(complete);
+ recordFieldMilestone('camp-cook');
 }
 function setExpeditionShelter(deployed){
  expeditionShelter.tent.visible=deployed;
@@ -3776,6 +3782,7 @@ function gameTick(dt,cp){
   if(addInventoryItem(fish,1)){
    publishInventory();
    toast('Caught: '+fish);
+   if(COOKABLE_FISH.has(fish))recordFieldMilestone('first-fish');
    emit('fish',{item:fish,waterBodyId});
   }
  }
