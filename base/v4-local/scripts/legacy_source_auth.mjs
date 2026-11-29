@@ -1,5 +1,6 @@
 // Local synthetic raw Ed25519 verification. No RPC, prompts, eligibility oracle or claim authority.
 import {createHash,createPublicKey,verify} from 'node:crypto';
+import {strictEd25519Key,strictEd25519Signature,snapshotStrings} from './legacy_strict_input.mjs';
 const DOMAIN=Buffer.from('CLIMB_V4_SYNTHETIC_SOURCE_INTENT_V1\0','ascii');
 const SPKI=Buffer.from('302a300506032b6570032100','hex');
 const MAX=8888888880000n;
@@ -24,9 +25,9 @@ export function sourceDomain(genesis,mint){
 export function sourceId(domain,key){
  hex(domain,32);hex(key,32);return domainHash('climb-v4-legacy-source-id-v1',[domain,key]);
 }
-export function sourceIntentBytes(x){
- if(!x||Object.getPrototypeOf(x)!==Object.prototype||Reflect.ownKeys(x).length!==fields.length||
- fields.some(k=>!Object.hasOwn(x,k)))fail('INVALID_SHAPE');
+export function snapshotSourceIntent(x){return snapshotStrings(x,fields);}
+export function sourceIntentBytes(x){return bytesFor(snapshotSourceIntent(x));}
+function bytesFor(x){
  if(x.chainId!=='31337')fail('WRONG_CHAIN');
  const bytes=Buffer.concat([DOMAIN,uint(x.chainId,8),hex(x.genesis,32),hex(x.mint,32),
  hex(x.snapshotBlockhash,32),hex(x.sourceDomain,32),hex(x.sourceKey,32),hex(x.sourceId,32),
@@ -42,11 +43,13 @@ export function sourceIntentBytes(x){
 // expected must be derived from trusted, independently reconciled eligibility and challenge state.
 // This module does not establish that provenance. No mutable or durable replay ledger here.
 export function verifySourceIntent(expected,presented,signatureHex,now){
- const a=sourceIntentBytes(expected),b=sourceIntentBytes(presented);
+ expected=snapshotSourceIntent(expected);presented=snapshotSourceIntent(presented);
+ const a=bytesFor(expected),b=bytesFor(presented);
  if(!a.equals(b))fail('CONTEXT_MISMATCH');
  if(!Number.isSafeInteger(now)||now<=0||BigInt(now)<BigInt(expected.issuedAt)||BigInt(now)>=BigInt(expected.expiresAt))fail('EXPIRED_OR_EARLY');
  const signature=hex(signatureHex,64);
- const key=createPublicKey({key:Buffer.concat([SPKI,hex(expected.sourceKey,32)]),format:'der',type:'spki'});
+ const rawKey=hex(expected.sourceKey,32);strictEd25519Key(rawKey);strictEd25519Signature(signature);
+ const key=createPublicKey({key:Buffer.concat([SPKI,rawKey]),format:'der',type:'spki'});
  if(!verify(null,b,key,signature))fail('INVALID_SIGNATURE');
  // Digest commits exact signed bytes, not a final manifest which would create a circular dependency.
  const digest=sha(b);

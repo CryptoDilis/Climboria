@@ -2,6 +2,7 @@
 import {createPublicKey,verify,createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {strictEd25519Key,strictEd25519Signature,snapshotStrings,snapshotArray} from './legacy_strict_input.mjs';
 const script=fileURLToPath(new URL('./legacy_witness.py',import.meta.url));
 const SPKI=Buffer.from('302a300506032b6570032100','hex');
 const DOMAIN='CLIMB_V4_SYNTHETIC_FINAL_CHECKPOINT_V1\0';
@@ -9,10 +10,12 @@ const fields=['schema','sourceDomain','campaign','eligibilityCommitment','reserv
 const fail=code=>{throw new Error(code);};
 const sorted=o=>Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]));
 function hex(s,n){if(typeof s!=='string'||s.length!==n*2||!/^[0-9a-f]+$/.test(s)||/^0+$/.test(s))fail('INVALID_HEX');return s;}
-function shape(o,keys){if(!o||Object.getPrototypeOf(o)!==Object.prototype||Reflect.ownKeys(o).length!==keys.length||keys.some(k=>!Object.hasOwn(o,k)))fail('INVALID_SHAPE');}
+export const snapshotCertificate=cert=>snapshotStrings(cert,fields);
+export const snapshotPinnedKeys=keys=>snapshotArray(keys,3,3,k=>{hex(k,32);strictEd25519Key(Buffer.from(k,'hex'));return k;});
+const snapshotSignatures=s=>snapshotArray(s,2,3,v=>snapshotStrings(v,['key','signature']));
 function uint(s,max){if(typeof s!=='string'||!/^[1-9][0-9]{0,19}$/.test(s)||BigInt(s)>max)fail('INVALID_UINT');}
 export function checkpointBytes(cert){
- shape(cert,fields);if(cert.schema!=='climb-v4-synthetic-final-seal-v1')fail('WRONG_SCHEMA');
+ cert=snapshotCertificate(cert);if(cert.schema!=='climb-v4-synthetic-final-seal-v1')fail('WRONG_SCHEMA');
  for(const k of ['sourceDomain','campaign','eligibilityCommitment','reservationCheckpoint','manifest'])hex(cert[k],32);
  for(const k of ['claimContract','asset'])hex(cert[k],20);
  if(cert.claimContract===cert.asset)fail('ADDRESS_COLLISION');
@@ -20,6 +23,7 @@ export function checkpointBytes(cert){
  return Buffer.from(DOMAIN+JSON.stringify(sorted(cert)),'ascii');
 }
 export function verifyFinalSeal(cert,signatures,pinnedKeys,expectedDomain){
+ cert=snapshotCertificate(cert);pinnedKeys=snapshotPinnedKeys(pinnedKeys);signatures=snapshotSignatures(signatures);
  const message=checkpointBytes(cert);hex(expectedDomain,32);
  if(cert.sourceDomain!==expectedDomain)fail('WRONG_SOURCE_DOMAIN');
  if(!Array.isArray(pinnedKeys)||pinnedKeys.length!==3||new Set(pinnedKeys).size!==3)fail('INVALID_TRUST_ROOT');
@@ -27,10 +31,11 @@ export function verifyFinalSeal(cert,signatures,pinnedKeys,expectedDomain){
  if(!Array.isArray(signatures)||signatures.length<2||signatures.length>3)fail('INVALID_QUORUM');
  const seen=new Set();
  for(const entry of signatures){
-  shape(entry,['key','signature']);hex(entry.key,32);hex(entry.signature,64);
+  hex(entry.key,32);hex(entry.signature,64);
   if(!pinnedKeys.includes(entry.key)||seen.has(entry.key))fail('UNTRUSTED_OR_DUPLICATE_SIGNER');
   const key=createPublicKey({key:Buffer.concat([SPKI,Buffer.from(entry.key,'hex')]),format:'der',type:'spki'});
-  if(!verify(null,message,key,Buffer.from(entry.signature,'hex')))fail('INVALID_SIGNATURE');
+  const raw=Buffer.from(entry.signature,'hex');strictEd25519Signature(raw);
+  if(!verify(null,message,key,raw))fail('INVALID_SIGNATURE');
   seen.add(entry.key);
  }
  return Object.freeze({status:'SYNTHETIC_FINAL_SEAL_ONLY_NO_GO',authorization:false,
@@ -43,6 +48,7 @@ function witness(args,input){
 }
 // Keys and expected source domain must come from independent trusted configuration, not the reservation DB.
 export function publishFinalSeal(path,cert,signatures,pinnedKeys,expectedDomain){
+ cert=snapshotCertificate(cert);signatures=snapshotSignatures(signatures);pinnedKeys=snapshotPinnedKeys(pinnedKeys);
  const result=verifyFinalSeal(cert,signatures,pinnedKeys,expectedDomain);
  const stored=witness(['publish',path],{cert,signatures,sealId:result.sealId});
  if(stored.authorization!==false||stored.sealId!==result.sealId)fail('WITNESS_RESULT_UNKNOWN');

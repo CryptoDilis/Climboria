@@ -2,9 +2,10 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {verifySyntheticDual} from './legacy_dual_auth.mjs';
+import {snapshotSourceIntent} from './legacy_source_auth.mjs';
 const script=fileURLToPath(new URL('./legacy_ledger.py',import.meta.url));
 export function reserveSyntheticDual(path,expected,presented,sourceSignature,destinationSignature,now){
- const x=Object.freeze({...expected}), y=Object.freeze({...presented});
+ const x=snapshotSourceIntent(expected), y=snapshotSourceIntent(presented);
  const proof=verifySyntheticDual(x,y,sourceSignature,destinationSignature,now);
  const safeInt=s=>{const n=Number(s);if(!Number.isSafeInteger(n)||n<=0)throw new Error('LEDGER_INTEGER_RANGE');return n;};
  const record={campaign:x.campaign,sourceDomain:x.sourceDomain,snapshotBlockhash:x.snapshotBlockhash,
