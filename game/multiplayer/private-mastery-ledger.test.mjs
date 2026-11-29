@@ -223,3 +223,34 @@ test('new modern profession preferences persist without creating rank, currency 
  assert.ok((await make().inspect(a)).skills.every(x=>x.validatedActivities===0&&x.rank==='Novice'));
  assert.ok((await make().inspectProfessions(b)).professions.every(x=>!x.selected));
 });
+
+
+test('combined mastery profile reads coherent skills and profession affinities without mutation or cross-account data',async()=>{
+ const f=fixture(),owner=sessionId=>({sessionId,roomId,accountId:'verified_account_'+sessionId.at(-1)});
+ const make=()=>createPrivateMasteryLedger({...f.options,resolveOwner:owner});
+ f.setProof(a,'fishing',1);
+ assert.equal((await make().record(a,activityId)).ok,true);
+ assert.equal((await make().setProfession(a,'angler',true,0)).ok,true);
+ const before=structuredClone([...f.records]);
+ const profile=await make().inspectProfile(a);
+ assert.equal(profile.ok,true);
+ assert.equal(profile.revision,1);
+ assert.equal(profile.skills.length,10);
+ assert.equal(profile.professions.length,19);
+ const angler=profile.professions.find(p=>p.id==='angler');
+ assert.equal(angler.selected,true);
+ assert.equal(angler.professionActivityIntegrated,false);
+ assert.deepEqual(angler.relatedSkills,[profile.skills.find(s=>s.skill==='fishing')]);
+ assert.deepEqual([...f.records],before);
+ const other=await make().inspectProfile(b);
+ assert.ok(other.skills.every(s=>s.validatedActivities===0));
+ assert.ok(other.professions.every(p=>!p.selected));
+ assert.equal((await f.make().inspectProfile(a)).reason,'unverified-mastery-owner');
+});
+test('combined profile fails closed when owner changes during transaction',async()=>{
+ const f=fixture();let accountId='verified_account_a';
+ const ledger=createPrivateMasteryLedger({...f.options,resolveOwner:sessionId=>({sessionId,roomId,accountId})});
+ f.onRead(()=>{accountId='verified_account_b';});
+ assert.equal((await ledger.inspectProfile(a)).reason,'unverified-mastery-owner');
+ assert.equal(f.records.size,0);
+});
