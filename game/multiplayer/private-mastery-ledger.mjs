@@ -7,11 +7,19 @@ const SKILLS = new Set([
 // Related skills are affinities, not proof of profession-specific activity.
 // In particular, combat is not hunting and crafting is not commerce.
 const PROFESSIONS = Object.freeze({
- blacksmith:['crafting'], fisherman:['fishing'], farmer:['farming'],
- hunter:['combat','survival'], cook:['crafting','survival'],
- explorer:['climbing','swimming','endurance'], merchant:[],
+ angler:['fishing'], farmer:['farming'], miner:[], lumberjack:[], scavenger:[],
+ hunter:['combat','survival'], explorer:['climbing','swimming','endurance'],
+ mountaineer:['climbing','endurance'], tailor:['crafting'], fabricator:['crafting'],
+ mechanic:['crafting'], technician:['crafting'], jeweler:['crafting'],
+ medic:['survival'], chef:['crafting','survival'], tracker:['survival'],
+ 'bounty-hunter':['combat'], merchant:[],
+ // Historical preference retained for existing accounts, not a new approved profession.
  'treasure-hunter':['treasure-hunting'],
 });
+const LEGACY_PROFESSIONS = Object.freeze({fisherman:'angler',blacksmith:'fabricator',cook:'chef'});
+const canonicalProfession = id => typeof id==='string' ?
+ (Object.hasOwn(LEGACY_PROFESSIONS,id)?LEGACY_PROFESSIONS[id]:Object.hasOwn(PROFESSIONS,id)?id:null) : null;
+
 const idOk = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny = reason => ({ ok: false, reason });
 
@@ -64,9 +72,10 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
  const preferenceKey = accountId => 'game:preview:professions:v1:' + ROOM + ':' + accountId;
  const validPreference = (p,accountId) => p && p.version===1 && p.accountId===accountId &&
   Number.isSafeInteger(p.revision) && p.revision>0 && Array.isArray(p.selected) &&
-  p.selected.length<=Object.keys(PROFESSIONS).length && p.selected.every(id=>typeof id==='string'&&Object.hasOwn(PROFESSIONS,id)) &&
-  new Set(p.selected).size===p.selected.length;
- const readPreference = (p,accountId) => p===undefined ? {version:1,accountId,revision:0,selected:[]} : validPreference(p,accountId)?p:null;
+  p.selected.length<=Object.keys(PROFESSIONS).length && p.selected.every(id=>canonicalProfession(id)!==null) &&
+  new Set(p.selected.map(canonicalProfession)).size===p.selected.length;
+ // Normalize legacy aliases in memory without changing revision or mutating on read.
+ const readPreference = (p,accountId) => p===undefined ? {version:1,accountId,revision:0,selected:[]} : validPreference(p,accountId)?{...p,selected:p.selected.map(canonicalProfession)}:null;
  async function professionProfile(sessionId,change=null) {
   if(!idOk(sessionId))return deny('invalid-profession-intent');
   if(unavailable)return deny('mastery-storage-unavailable');
@@ -95,14 +104,16 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
    // No class assignment, XP grant, unlock, economic effect or invented rank.
    return {ok:true,revision:next.revision,professions:Object.entries(PROFESSIONS).map(([id,related])=>({
     id,selected:next.selected.includes(id),relatedSkills:related.map(skill=>skills.get(skill)),
-    professionActivityIntegrated:false
+    professionActivityIntegrated:false,
+    ...(id==='treasure-hunter'?{legacy:true}:{})
    }))};
   });}catch{unavailable=true;return deny('mastery-storage-unavailable');}
  }
  async function setProfession(sessionId,id,selected,revision){
-  if(typeof id!=='string'||!Object.hasOwn(PROFESSIONS,id)||typeof selected!=='boolean'||!Number.isSafeInteger(revision)||revision<0)
+  const canonical=canonicalProfession(id);
+  if(!canonical||typeof selected!=='boolean'||!Number.isSafeInteger(revision)||revision<0)
    return deny('invalid-profession-intent');
-  return professionProfile(sessionId,{id,selected,revision});
+  return professionProfile(sessionId,{id:canonical,selected,revision});
  }
  function verifiedActivity(sessionId, activityId) {
   const proof = resolveActivity(sessionId, activityId, ROOM);
