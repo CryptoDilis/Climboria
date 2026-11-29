@@ -2,11 +2,10 @@
 pragma solidity 0.8.19;
 import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import {IModularIdentity,IModularFactoryLocal} from "./V4ModularFactoriesLocal.sol";
-import {V4ModularGovernedLegacyFactoryLocal} from "./V4ModularGovernedLegacyFactoryLocal.sol";
 import {V4LegacyGovernedReserveLocal} from "./V4LegacyGovernedReserveLocal.sol";
 
 /// @notice Local governed modular construction candidate; not yet bound to modular Safe.
-/// @dev Three unchanged literal pins and a constructor-computed exact governed factory hash.
+/// @dev Four fixed exact compiled factory runtime pins.
 /// No deployer-chosen trust root; independent external approval remains absent.
 contract V4GovernedModularGenesisLocal is ERC20 {
     error Denied();
@@ -16,7 +15,7 @@ contract V4GovernedModularGenesisLocal is ERC20 {
     bytes32 public manifest;
     address public immutable controller;
     address public immutable marketing;
-    bytes32 public immutable governedFactoryHash;
+    bytes32 public constant governedFactoryHash = 0xe06f84348958189eda02714c6e1105aeaf0bcc889e768a70750f79e2ddeb373d;
     constructor(IModularFactoryLocal.Config memory c,address[4] memory modules,bytes32[4] memory hashes)
         ERC20("Governed modular CLIMB synthetic","GOVMODLOCAL"){
         if(block.chainid!=31337||c.controller.code.length==0||c.legacyCommitment==0||
@@ -24,16 +23,14 @@ contract V4GovernedModularGenesisLocal is ERC20 {
            c.team==c.advisor||c.team==c.marketing||c.advisor==c.marketing)revert Denied();
         for(uint256 i;i<3;++i)if(c.signers[i]!=address(0))revert Denied();
         controller=c.controller;marketing=c.marketing;
-        bytes32 governedHash=keccak256(type(V4ModularGovernedLegacyFactoryLocal).runtimeCode);
-        governedFactoryHash=governedHash;
         for(uint256 i;i<4;++i){
-            if(hashes[i]!=_expected(i,governedHash)||modules[i].code.length==0||modules[i].codehash!=hashes[i])revert Denied();
+            if(hashes[i]!=compiledFactoryHash(i)||modules[i].code.length==0||modules[i].codehash!=hashes[i])revert Denied();
             for(uint256 j;j<i;++j)if(modules[j]==modules[i])revert Denied();
             factories[i]=modules[i];factoryHashes[i]=hashes[i];
         }
         bytes32 h=keccak256(abi.encode("CLIMB_V4_GOVERNED_MODULAR_GENESIS_LOCAL_V1",block.chainid,address(this),c,modules,hashes));
         for(uint256 i;i<11;++i){
-            address r=_create(i,c,modules[_module(i)],hashes[_module(i)],governedHash);
+            address r=_create(i,c,modules[_module(i)],hashes[_module(i)]);
             if(r==c.marketing||r==c.controller||r==c.team||r==c.advisor||r==address(this))revert Denied();
             for(uint256 j;j<i;++j)if(reserves[j]==r)revert Denied();
             reserves[i]=r;_mint(r,reserveAmount(i));
@@ -45,19 +42,18 @@ contract V4GovernedModularGenesisLocal is ERC20 {
         if(totalSupply()!=888888888000000)revert Denied();
         manifest=h;
     }
-    function compiledFactoryHash(uint256 i) public view returns(bytes32){return _expected(i,governedFactoryHash);}
-    function _expected(uint256 i,bytes32 governedHash) private pure returns(bytes32){
+    function compiledFactoryHash(uint256 i) public pure returns(bytes32){
         if(i==0)return 0x5ce4dc99eaa35598efccc0813ffb533726ff69c3d65ba84bd2ef58cd3fe1715b;
         if(i==1)return 0xe217153b906d5928c43a30344d2aaae353a8ac6f2ae64e8623fe2bf2a32eb1ad;
         if(i==2)return 0xab0ca4dc0a836c3add84c0da378e76278b894a4a500e529d81db649a39fe0459;
-        if(i==3)return governedHash;
+        if(i==3)return governedFactoryHash;
         revert Denied();
     }
     function _module(uint256 i) private pure returns(uint256){
         return i==0?0:(i==1||i==2||i==7||i==8||i==9)?1:(i==5||i==6)?2:3;
     }
-    function _create(uint256 i,IModularFactoryLocal.Config memory c,address module,bytes32 expected,bytes32 governedHash) private returns(address r){
-        if(expected!=_expected(_module(i),governedHash)||module.codehash!=expected)revert Denied();
+    function _create(uint256 i,IModularFactoryLocal.Config memory c,address module,bytes32 expected) private returns(address r){
+        if(expected!=compiledFactoryHash(_module(i))||module.codehash!=expected)revert Denied();
         (bool ok,bytes memory data)=module.delegatecall(abi.encodeCall(IModularFactoryLocal.create,(i,c)));
         if(!ok||data.length!=32)revert Denied();
         r=abi.decode(data,(address));

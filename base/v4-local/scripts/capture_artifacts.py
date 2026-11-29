@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from factory_pin_evidence import factory_runtime_hash, FACTORIES
-from provenance_pin_evidence import check_provenance_pin, check_initcode
+from provenance_pin_evidence import check_provenance_pin, check_initcode, check_governed_factory_pin
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACTS = {
@@ -26,6 +26,7 @@ CONTRACTS = {
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
     "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
+    "V4GovernedModularProvenanceLocal.sol": ["V4GovernedModularProvenanceLocal"],
     "V4GovernedModularGenesisLocal.sol": ["V4GovernedModularGenesisLocal"],
     "V4ModularGovernedLegacyFactoryLocal.sol": ["V4ModularGovernedLegacyFactoryLocal"],
     "V4ModularGenesisLocal.sol": ["V4ModularGenesisLocal"],
@@ -100,12 +101,16 @@ def capture():
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
             if name == "V4ModularGovernedLegacyFactoryLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                check_governed_factory_pin(runtime["keccak256"], (ROOT / "src/V4GovernedModularGenesisLocal.sol").read_text())
+            if name == "V4GovernedModularProvenanceLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                print("GOVERNED_PROVENANCE_RUNTIME_HASH", runtime["keccak256"])
             if name == "V4ModularExactProvenanceLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
