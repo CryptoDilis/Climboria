@@ -25,6 +25,7 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  t.after(()=>{db?.close();rmSync(dir,{recursive:true,force:true});});
  const storage={transaction(fn){const run=chain.then(async()=>{
   db.exec('BEGIN IMMEDIATE');
+  let committed=false;
   const read=db.prepare('SELECT value FROM records WHERE key=?');
   try{const result=await fn({
     get(k){const row=read.get(k);return row?JSON.parse(row.value):undefined;},
@@ -32,9 +33,9 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
       db.prepare('INSERT OR REPLACE INTO records VALUES (?,?)').run(k,JSON.stringify(v));},
     delete(k){if(k===failKey)throw Error('injected delete failure');
       db.prepare('DELETE FROM records WHERE key=?').run(k);}
-  });db.exec('COMMIT');
+  });db.exec('COMMIT');committed=true;
   if(ambiguous)throw Error('response lost after commit');
-  return result;}catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e;}
+  return result;}catch(e){if(!committed)db.exec('ROLLBACK');throw e;}
  });chain=run.catch(()=>{});return run;}};
  const read=k=>storage.transaction(tx=>tx.get(k));
  const seed=()=>storage.transaction(tx=>{tx.put(accountKey,record);
