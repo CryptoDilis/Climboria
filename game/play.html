@@ -2177,6 +2177,34 @@ const inventory=readInventory(INVENTORY_KEY) || [];
    Not server inventory, cross-player drops, or cloud custody. */
 const DEATH_LOOT_RECOVERY_SECONDS=90;
 const LEGACY_DEATH_LOOT_RECOVERY_SECONDS=180;
+const LOCAL_DEATH_HISTORY_LIMIT=10;
+let localDeathHistory={count:0,entries:[]};
+function deathHistoryStorageKey(){return inventoryStorageKey+':death-history-v1';}
+function saveLocalDeathHistory(){
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ try{localStorage.setItem(deathHistoryStorageKey(),JSON.stringify(localDeathHistory));}catch(_){ }
+}
+function loadLocalDeathHistory(){
+ localDeathHistory={count:0,entries:[]};
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ try{
+  const saved=JSON.parse(localStorage.getItem(deathHistoryStorageKey())||'null');
+  if(!Number.isSafeInteger(saved?.count)||saved.count<0||!Array.isArray(saved.entries)||
+     saved.entries.length>Math.min(saved.count,LOCAL_DEATH_HISTORY_LIMIT))return;
+  if(!saved.entries.every(entry=>Number.isSafeInteger(entry?.at)&&entry.at>0&&entry.at<=8.64e15&&
+     typeof entry.cause==='string'&&entry.cause.length>0&&entry.cause.length<=80&&
+     Number.isSafeInteger(entry.dropped)&&entry.dropped>=0&&entry.dropped<=50))return;
+  localDeathHistory=saved;
+ }catch(_){ }
+}
+function recordLocalDeath(cause,dropped){
+ const {count,entries}=localDeathHistory;
+ localDeathHistory={count:Math.min(Number.MAX_SAFE_INTEGER,count+1),
+  entries:[{at:Date.now(),cause,dropped},...entries].slice(0,LOCAL_DEATH_HISTORY_LIMIT)};
+ saveLocalDeathHistory();
+ renderInventory();
+}
+
 const DEATH_LOOT_RECOVERY_RANGE=4;
 let deathLootBag=null;
 const deathLootPrompt=document.createElement('div');
@@ -2605,6 +2633,11 @@ function renderInventory(){
  renderCapacityUpgrades();
  profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  renderRegisteredDeathHistory();
+ profileRows('Local Death History',[
+  ['Recorded deaths',localDeathHistory.count.toLocaleString('en-US'),'profile-local-deaths'],
+  ...localDeathHistory.entries.map(entry=>[new Date(entry.at).toLocaleString('en-US'),
+   entry.cause+' · '+entry.dropped+' '+(entry.dropped===1?'stack dropped':'stacks dropped')])
+ ]);
  profileRows('Attributes',[
   ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
   ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
@@ -2692,6 +2725,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
     inventoryStorageKey = targetKey;
     loadExpeditionWoodCooldown();
     loadDeathLootBag(); // Restore only the new identity's unexpired local bag.
+    loadLocalDeathHistory();
     inventory.splice(0, inventory.length, ...nextItems);
     saveInventory();
     renderInventory();
@@ -3244,13 +3278,14 @@ function sprintStaminaAudit(){
 const CAVE_SPIKE_DAMAGE=25;
 function caveSpikeContact(lx,lz,feetLocal,spike){return feetLocal<spike.s.position.y+1.4&&spike.s.position.y>0&&Math.abs(lx-spike.s.position.x)<.9&&Math.abs(lz-spike.s.position.z)<.9}
 function hurt(n,why){if(P.mode!='walk'||P.inv>0)return;P.hp=Math.max(0,P.hp-n);P.inv=.6;toast(why);
- if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
+ if(P.hp<=0){const dropped=dropDeathLoot();recordLocalDeath(why,dropped);P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
 /* Game smoke only: exercise real death, dropped-backpack recovery and expiry.
    Restore all player/backpack state so other cave and movement checks stay valid. */
 function deathLootLifecycleAudit(){
  const savedPlayer={...P},savedCameraYaw=cameraYaw,savedCameraPitch=cameraPitch;
  const savedItems=inventory.map(item=>({...item})),savedScope=inventoryStorageKey;
  const priorDeathLootRaw=localStorage.getItem(deathLootStorageKey());
+ const previousHistory=localDeathHistory;
  const hadPriorDeathLoot=!!deathLootBag;
  let droppedEvents=0,recoveredEvents=0;
  const publishedInventories=[];
@@ -3271,6 +3306,10 @@ function deathLootLifecycleAudit(){
    fish:.2,fishSource:'open_sea',fishingSpot:{x:P.x,z:P.z}});
   const deathStartedAt=Date.now();
   hurt(1,'Smoke death with carried loot');
+  const persistedHistory=window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:')||
+   JSON.parse(localStorage.getItem(deathHistoryStorageKey())||'null')?.count===localDeathHistory.count;
+  const historyRecorded=localDeathHistory.count===previousHistory.count+1&&
+   localDeathHistory.entries[0].dropped===1&&persistedHistory;
   const dropped=deathLootBag?{
    x:deathLootBag.x,z:deathLootBag.z,stacks:deathLootBag.items.length,
    qty:deathLootBag.items[0]?.qty,ttl:deathLootBag.expiresAt-Date.now(),
@@ -3356,13 +3395,14 @@ function deathLootLifecycleAudit(){
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
-    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
+    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected&&historyRecorded,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
    fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,inventoryChangesPublished,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
-   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
+   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected,historyRecorded};
  }finally{
   inventoryStorageKey=savedScope;
+  localDeathHistory=previousHistory;saveLocalDeathHistory();
   clearDeathLootBag();
   if(priorDeathLootRaw!==null){
    try{localStorage.setItem(deathLootStorageKey(),priorDeathLootRaw);loadDeathLootBag()}catch(_){}
@@ -3906,7 +3946,7 @@ function caveTrapLifecycleAudit(){
  // Existing chest smoke tests can award carried inventory before this audit.
  // Isolate its fatal spike: a smoke-only death must not create a real recovery
  // bag or destroy chest rewards that later gameplay smoke assertions rely on.
- const savedItems=inventory.map(item=>({...item}));
+ const savedItems=inventory.map(item=>({...item})),previousHistory=localDeathHistory;
  let deathEvents=0;
  const onDeath=()=>deathEvents++;
  addEventListener('climboria:death',onDeath);
@@ -3921,6 +3961,7 @@ function caveTrapLifecycleAudit(){
   const afterDeath={hp:P.hp,x:P.x,z:P.z,y:P.y,mode:P.mode,expectedY:groundAt(0,-30)+1.75};
   return {damageTaken:before-afterHit,damageCorrect:before-afterHit===CAVE_SPIKE_DAMAGE,deathEvents,respawn:afterDeath,respawnCorrect:deathEvents===1&&afterDeath.hp===P.maxHp&&afterDeath.mode==='walk'&&afterDeath.x===0&&afterDeath.z===-30&&Number.isFinite(afterDeath.y)&&Math.abs(afterDeath.y-afterDeath.expectedY)<.02};
  }finally{
+  localDeathHistory=previousHistory;saveLocalDeathHistory();
   inventory.splice(0,inventory.length,...savedItems);saveInventory();renderInventory();
   removeEventListener('climboria:death',onDeath);
   Object.assign(P,savedPlayer);
