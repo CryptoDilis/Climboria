@@ -25,3 +25,58 @@ test('rarity and enhancement terms honor the designed +15 ceiling and rates', ()
   assert.deepEqual(enhancementTerms(14),{level:15,costCp:10000,chanceBasisPoints:100,primaryStatBonusPercent:85});
   for (const level of [15,16,-1,2.5,'2',NaN]) assert.equal(enhancementTerms(level),null);
 });
+
+import { weaponEnhancementStats, quoteWeaponEnhancement, evaluateWeaponEnhancement } from './multiplayer/modern-weapon-enhancement-policy.mjs';
+
+test('modern weapon enhancement derives exact authored damage for every weapon and level', () => {
+  const bonuses = [0,2,4,6,9,12,16,20,25,30,36,43,51,60,70,85];
+  for (const weapon of MODERN_ITEMS.filter(item => item.kind === 'weapon')) {
+    for (let level = 0; level <= 15; level++) {
+      const stats = weaponEnhancementStats(weapon.id, level);
+      assert.equal(stats.damageHundredths, weapon.damage * (100 + bonuses[level]));
+      assert.equal(stats.weightGrams, weapon.weightGrams);
+      assert.equal(stats.speed, weapon.speed);
+      assert.ok(Object.isFrozen(stats));
+    }
+  }
+  assert.equal(weaponEnhancementStats('baseball-bat', 15).damageHundredths, 8325);
+  assert.equal(weaponEnhancementStats('butterfly-knife', 15).damageHundredths, 4070);
+});
+
+test('weapon enhancement quotes and internal outcomes match every cost and probability boundary', () => {
+  const costs = [10,10,10,25,25,50,50,100,100,250,500,1000,2500,5000,10000];
+  const chances = [10000,10000,10000,9000,9000,7500,7500,5500,5500,4000,3000,2000,1000,500,100];
+  for (let level = 0; level < 15; level++) {
+    const quote = quoteWeaponEnhancement('baseball-bat', level);
+    assert.equal(quote.costCp, costs[level]);
+    assert.equal(quote.chanceBasisPoints, chances[level]);
+    assert.equal(quote.next.level, level + 1);
+    const win = evaluateWeaponEnhancement('baseball-bat', level, chances[level] - 1);
+    assert.equal(win.success, true);
+    assert.equal(win.costCp, costs[level]);
+    assert.deepEqual(win.result, quote.next);
+    if (chances[level] < 10000) {
+      const loss = evaluateWeaponEnhancement('baseball-bat', level, chances[level]);
+      assert.equal(loss.success, false);
+      assert.equal(loss.costCp, costs[level]);
+      assert.deepEqual(loss.result, quote.current);
+    }
+  }
+  assert.equal(quoteWeaponEnhancement('baseball-bat', 15), null);
+  assert.equal(evaluateWeaponEnhancement('baseball-bat', 15, 0), null);
+});
+
+test('weapon enhancement policy fails closed on invalid inputs and unauthored stat families', () => {
+  for (const id of ['riot-shield','t-shirt','lucky-ring','scrap-metal','pistol','toString',null,{}]) {
+    assert.equal(weaponEnhancementStats(id, 0), null);
+    assert.equal(quoteWeaponEnhancement(id, 0), null);
+    assert.equal(evaluateWeaponEnhancement(id, 0, 0), null);
+  }
+  for (const level of [-1,16,1.5,'1',NaN,Infinity,null]) {
+    assert.equal(weaponEnhancementStats('baseball-bat', level), null);
+    assert.equal(quoteWeaponEnhancement('baseball-bat', level), null);
+  }
+  for (const roll of [-1,10000,1.5,'0',NaN,Infinity,null,undefined]) {
+    assert.equal(evaluateWeaponEnhancement('baseball-bat', 0, roll), null);
+  }
+});
