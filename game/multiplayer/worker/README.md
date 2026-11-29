@@ -123,3 +123,5 @@ Confirm the reserve/circulation totals and account isolation on protected stagin
 ### Registered storage enrollment
 
 Protected deployments may enable `GAME_STORAGE_ENROLLMENT_ENABLED=true` with `GAME_STORAGE_PROFILE_ENABLED=true`. After a successful verified registered ticket issuance, the Worker starts bounded background enrollment in the existing account Durable Object. First enrollment initializes 20 empty backpack slots and 30 empty vault slots. Repeated admissions retain existing inventory and capacity. The Profile reads committed records and may briefly show unavailable after a first admission. Enrollment failures leave multiplayer admission usable and are retried on a subsequent admission. Verify the protected Worker and registered accounts before enabling either flag.
+
+Protected staging can enable `GAME_STORAGE_MOVEMENT_ENABLED=true` alongside `GAME_STORAGE_PROFILE_ENABLED=true` to exercise the existing registered encumbrance tiers in the playable client. The Worker marks only a verified storage projection as eligible to affect movement. Rollout and combat authority remain separate.
