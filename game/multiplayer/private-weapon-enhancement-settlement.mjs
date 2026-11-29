@@ -1,5 +1,5 @@
 // Private enhancement transaction adapter. No public route or production recipe.
-import {quoteWeaponEnhancement} from './modern-weapon-enhancement-policy.mjs';
+import {quoteWeaponEnhancement,validWeaponEnhancementHistory,WEAPON_ENHANCEMENT_HISTORY_LIMIT} from './modern-weapon-enhancement-policy.mjs';
 import {createPrivateWeaponEnhancementRoll} from './private-weapon-enhancement-roll.mjs';
 import {planWeaponEnhancementInventory} from './private-weapon-enhancement-inventory.mjs';
 const ROOM='preview-weapon-enhancement-fixture';
@@ -14,12 +14,12 @@ const lockKey=f=>PREFIX+'lock:'+f.accountId+':'+f.stackId+':'+f.revision;
 const accountKey=id=>STORE+'account:'+id;
 const indexKey=id=>STORE+'stack:'+id;
 
-// All callbacks are trusted server adapters. validateRecord must implement the
-// existing full storage schema and capacity/weight/slot checks, not client validation.
+// All callbacks are trusted server adapters. The co-located personal storage
+// service supplies the canonical record and item validation.
 export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
-  resolveIntent,resolveRecipe,validateRecord,resolveRecoveryOwner=null}={}) {
+  resolveIntent,resolveStation,resolveRecipe,personalStorage,resolveRecoveryOwner=null}={}) {
   if(roomId!==ROOM||typeof storage?.transaction!=='function'||!(serverKey instanceof Uint8Array)||
-    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveRecipe,validateRecord].some(f=>typeof f!=='function')||
+    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveStation,resolveRecipe,personalStorage?.validateRecord].some(f=>typeof f!=='function')||
     (resolveRecoveryOwner!==null&&typeof resolveRecoveryOwner!=='function'))
     throw Error('Explicit private weapon enhancement settlement authority required');
   const stableKey=serverKey.slice();
@@ -28,8 +28,11 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
   function fact(sessionId,orderId) {
     if(!idOk(sessionId)||!idOk(orderId))return null;
     const p=resolveIntent(sessionId,orderId,ROOM);
+    const station=resolveStation(sessionId,ROOM);
     if(p?.roomId!==ROOM||p.sessionId!==sessionId||p.orderId!==orderId||
-      p.registered!==true||p.actorType!=='player'||p.verified!==true||p.atStation!==true||
+      p.registered!==true||p.actorType!=='player'||p.verified!==true||
+      station?.roomId!==ROOM||station.sessionId!==sessionId||station.accountId!==p.accountId||
+      station.station!=='forge'||station.inRange!==true||
       p.alive!==true||!idOk(p.accountId)||!idOk(p.stackId)||
       !Number.isSafeInteger(p.revision)||p.revision<0)return null;
     return {accountId:p.accountId,stackId:p.stackId,revision:p.revision};
@@ -37,11 +40,13 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
   async function owned(tx,f) {
     const record=await tx.get(accountKey(f.accountId));
     if(record?.accountId!==f.accountId||record.revision!==f.revision||record.deadBy!==undefined||
-      validateRecord(record,f.accountId)!==true)return null;
+      personalStorage.validateRecord(record,f.accountId)!==true)return null;
     const all=[...record.backpack,...record.vault];
     for(const s of all)if(await tx.get(indexKey(s.id))!==f.accountId)return null;
     const weapon=record.backpack.find(s=>s.id===f.stackId);
     const level=weapon&&Object.hasOwn(weapon,'enhancementLevel')?weapon.enhancementLevel:0;
+    if(weapon&&Object.hasOwn(weapon,'enhancementHistory')&&
+       !validWeaponEnhancementHistory(weapon.item,level,weapon.enhancementHistory))return null;
     const quote=weapon?.quantity===1?quoteWeaponEnhancement(weapon.item,level):null;
     return quote?{record,weapon,level,quote}:null;
   }
@@ -106,7 +111,12 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     const proof=await rolls.derive(sessionId,orderId);
     if(!proof||!revalidate())return deny('enhancement-roll-denied');
     const change=plan(current,f,orderId,recipe,proof.roll);
-    if(!change.ok||validateRecord(change.next,accountId)!==true||!revalidate())
+    if(!change.ok)return deny('enhancement-inventory-denied');
+    const weapon=change.next.backpack.find(stack=>stack.id===f.stackId);
+    const {previousLevel,level,success}=change.service;
+    weapon.enhancementHistory=[{previousLevel,level,success,costCp:cost,atMs:Date.now()},
+      ...(weapon.enhancementHistory??[])].slice(0,WEAPON_ENHANCEMENT_HISTORY_LIMIT);
+    if(personalStorage.validateRecord(change.next,accountId)!==true||!revalidate())
       return deny('enhancement-inventory-denied');
     await tx.put(accountKey(accountId),change.next);
     for(const id of change.removedStackIds)await tx.delete(indexKey(id));
@@ -155,7 +165,7 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
       // reuse its original order and key; keep its lock/tombstone permanently.
       const record=await tx.get(accountKey(accountId));
       if(record?.accountId!==accountId||!Number.isSafeInteger(record.revision)||
-        record.revision<=a.revision||validateRecord(record,accountId)!==true||
+        record.revision<=a.revision||personalStorage.validateRecord(record,accountId)!==true||
         recoveryOwner(sessionId)!==accountId)return deny('enhancement-retry-original-order');
       await tx.put(attemptKey(orderId),{...a,status:'stale'});
       if(recoveryOwner(sessionId)!==accountId)throw Error('Enhancement recovery authority changed');

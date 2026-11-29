@@ -803,14 +803,26 @@
     let storage=null;
     if(storageAvailable){
      const items=inventory.backpackItems;
-     const validItems=Array.isArray(items)&&items.length===inventory.occupied&&items.every(item=>
+     const validGear=(list,occupied)=>Array.isArray(list)&&list.length===occupied&&list.every(item=>
       typeof item?.name==='string'&&item.name.length>0&&item.name.length<=80&&
       Number.isSafeInteger(item.quantity)&&item.quantity>0&&
       Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
+      (item.durability===undefined||validTotal(item.durability)&&item.durability<=100)&&
+      (item.nextEnhancement===undefined||item.kind==='weapon'&&validTotal(item.enhancementLevel)&&
+       item.nextEnhancement?.level===item.enhancementLevel+1&&item.nextEnhancement.level<=15&&
+       validTotal(item.nextEnhancement.costCp)&&item.nextEnhancement.costCp>0&&
+       validTotal(item.nextEnhancement.chanceBasisPoints)&&item.nextEnhancement.chanceBasisPoints>0&&item.nextEnhancement.chanceBasisPoints<=10000)&&
+      (item.enhancementHistory===undefined||item.kind==='weapon'&&Array.isArray(item.enhancementHistory)&&
+       item.enhancementHistory.length>0&&item.enhancementHistory.length<=5&&item.enhancementHistory.every(attempt=>
+        validTotal(attempt?.atMs)&&attempt.atMs<=8640000000000000&&validTotal(attempt.previousLevel)&&
+        attempt.previousLevel<15&&typeof attempt.success==='boolean'&&attempt.level===attempt.previousLevel+Number(attempt.success)&&
+        validTotal(attempt.costCp)&&attempt.costCp>0))&&
       (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20&&
        (item.enhancementLevel===undefined&&item.damageHundredths===undefined||validTotal(item.enhancementLevel)&&
         item.enhancementLevel<=15&&validTotal(item.damageHundredths)&&item.damageHundredths>=item.damage*100):
        item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
+     const validItems=validGear(items,inventory.occupied);
+     const vaultItems=validGear(inventory.vaultItems,inventory.vaultOccupied)?inventory.vaultItems:null;
      const equipped=inventory.equipment;
      const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
      const validEquipment=validItems&&equipped&&validTotal(equipped.revision)&&
@@ -826,7 +838,7 @@
        validTotal(entry?.atMs)&&entry.atMs<=8640000000000000&&typeof entry.cause==='string'&&/^[a-z]{3,16}$/.test(entry.cause)&&
        validTotal(entry.droppedStacks)&&entry.droppedStacks<=120);
      storageWriteOwner=validEquipment||validUpgrades?session.user.id:null;
-     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null,
+     storage={...inventory,backpackItems:validItems?items:null,vaultItems,equipment:validEquipment?equipped:null,
       upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{
