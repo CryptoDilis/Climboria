@@ -2184,14 +2184,16 @@ function loadDeathLootBag(){
  placeDeathLootBag(data.items.map(item=>({name:item.name,qty:item.qty})),data.x,data.z,data.expiresAt);
  return true;
 }
-function dropDeathLoot(){
+function dropDeathLoot(random=Math.random){
  if(!inventory.length)return 0;
  // A second death with carried items replaces the previous unrecovered bag.
  clearDeathLootBag();
- const items=inventory.map(item=>({name:item.name,qty:item.qty}));
+ const index=Math.floor(random()*inventory.length);
+ const {name,qty}=inventory[index];
+ const items=[{name,qty}];
  placeDeathLootBag(items,P.x,P.z,Date.now()+DEATH_LOOT_RECOVERY_SECONDS*1000);
  saveDeathLootBag();
- inventory.splice(0,inventory.length);
+ inventory.splice(index,1);
  saveInventory();renderInventory();
  emit('death-loot-dropped',{x:P.x,z:P.z,itemCount:items.length,expiresAt:deathLootBag.expiresAt});
  return items.length;
@@ -3187,10 +3189,16 @@ function deathLootLifecycleAudit(){
   const recoveredStored=readInventory(inventoryStorageKey)?.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
   const clearedOnRecovery=localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterRecovery=deathLootMapMarkerAudit();
-  P.x=126;P.z=126;dropDeathLoot();
+  inventory.push({name:'Smoke Retained Supplies',qty:3},{name:'Smoke Selected Ore',qty:5});
+  P.x=126;P.z=126;dropDeathLoot(()=>.99);
+  const retained=readInventory(inventoryStorageKey);
+  const singleStackSelected=deathLootBag?.items.length===1&&deathLootBag.items[0].name==='Smoke Selected Ore'&&
+   deathLootBag.items[0].qty===5&&inventory.length===2&&retained?.length===2&&
+   retained.some(item=>item.name==='Smoke Retained Supplies'&&item.qty===3)&&
+   retained.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
   if(deathLootBag)deathLootBag.expiresAt=Date.now()-1;
   updateDeathLootBag();
-  const expired=deathLootBag===null&&!inventory.length&&deathLootPrompt.style.display==='none'&&
+  const expired=deathLootBag===null&&inventory.length===2&&deathLootPrompt.style.display==='none'&&
    localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterExpiry=deathLootMapMarkerAudit();
   const oldDeadline=Date.now()+150000;
@@ -3202,13 +3210,13 @@ function deathLootLifecycleAudit(){
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
     dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
     survivesUnload&&isolated&&rehydrated&&fullBackpackPreserved&&recovered&&recoveredStored&&
-    clearedOnRecovery&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
+    clearedOnRecovery&&singleStackSelected&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
     !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
    farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
  }finally{

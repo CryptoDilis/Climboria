@@ -302,6 +302,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
 
+## R0.3 randomized local carried-item loss — 2026-11-29 PHT
+
+`game/play.html` selects a single carried stack uniformly from the local backpack on death and persists the remaining inventory. The selected stack retains its original quantity. The 90-second lifetime, prior bag replacement and legacy deadline compatibility are preserved. The Game smoke test chooses a deterministic random value for a three-stack backpack, verifies that only the intended stack was dropped, and checks that both retained stacks remain in the saved backpack after expiration. Server-owned randomness and guarded registered death events remain necessary for shared gameplay. The full death-loot lifecycle passed locally in Chromium desktop and landscape touch.
+
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 
 - The recovery cue and pickup now use the same exact four-meter range. At 4.25 meters the direction cue remains visible and pickup is rejected. At exactly four meters the recovery prompt appears and pickup succeeds.
