@@ -25,6 +25,11 @@
 - 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
 - Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
 
+## Private registered repair workbench authority — 2026-11-29 PHT
+
+- The existing private crafting ledger can use the actual repair workbench position through a server-ticked grounded presence proof. The proof checks the registered owner and private room and clears when the player moves away or loses registration.
+- All 55 cases in the enhancement CI command passed locally. Tests confirm that a position claimed by the browser cannot authorize crafting. Grounded server movement can reach the workbench and craft a fixture kit, while departure and account revocation deny the proof. Production configuration and final repair balance are still pending.
+
 ## Private server-side forge proximity — 2026-11-29 PHT
 
 - The enhancement transaction now requires a separately resolved server station proof for the same registered human session, account and room. The fixed private Forge uses the authored fixture coordinates, surrounding collision checks and server-ticked grounded movement. A player leaving the forge cannot commit a reserved order until they return.
