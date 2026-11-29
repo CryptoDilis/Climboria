@@ -655,6 +655,21 @@ function renderGearCatalog(){
   if(item.luckRating!==undefined)facts.push('Luck+ '+item.luckRating+' rating (initial balance)');
   if(item.weightGrams!==undefined)facts.push(item.weightGrams/1000+' kg');
   if(facts.length){const text=document.createElement('span');text.textContent=facts.join(' · ');card.append(text);}
+  if(item.kind==='shield'&&typeof enhancementPolicy?.shieldEnhancementPreview==='function'){
+   const preview=enhancementPolicy.shieldEnhancementPreview(item.id,15);
+   if(preview){
+    const detail=document.createElement('p');
+    detail.className='menu-shop-stat-preview';
+    detail.textContent='Proposed +15 block: '+preview.blockBasisPoints/100+'% · not active';
+    card.append(detail);
+   }
+  }
+  if(item.kind==='clothing'&&Number.isSafeInteger(item.impactResistanceRating)&&Number.isSafeInteger(item.cutResistanceRating)&&Number.isSafeInteger(item.pierceResistanceRating)){
+   const detail=document.createElement('p');
+   detail.className='menu-shop-stat-preview';
+   detail.textContent='Initial resistance ratings: Impact '+item.impactResistanceRating+' · Cut '+item.cutResistanceRating+' · Pierce '+item.pierceResistanceRating;
+   card.append(detail);
+  }
   shopGrid.append(card);
  }
  refreshEnhancementGuide();
