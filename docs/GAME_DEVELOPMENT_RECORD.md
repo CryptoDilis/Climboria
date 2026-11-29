@@ -7,6 +7,12 @@
 - 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
 - Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
 
+## Crafted repair of registered equipment — 2026-11-29 PHT
+
+- The existing private crafted-kit consumption can now restore durability on the selected registered weapon or shield in the same transaction. The storage service validates the approved repair result, equipment ownership index, live account, inventory revision and existing gear metadata. The equipped weapon can be repaired without changing its enhancement level or history.
+- All 21 focused crafting, equipment and registered-storage tests passed. The combined test crafted a kit, denied repair away from the workbench or without approved authority, injected a write failure with both records rolling back, then consumed exactly one kit under concurrent retry and equipped the restored +15 weapon.
+- The current exercise uses the existing private crafting fixture and an injected repair result. The real workbench binding, repair policy and protected acceptance remain pending.
+
 ## Enhancement settlement validates registered storage — 2026-11-29 PHT
 
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
