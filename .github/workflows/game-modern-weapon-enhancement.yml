@@ -1,0 +1,73 @@
+name: Game Modern Weapon Enhancement
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/index.html'
+      - 'game/modern-gear.mjs'
+      - '.github/scripts/game-weapon-enhancement-guide-browser.mjs'
+      - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/private-cp-economy*.mjs'
+      - 'game/multiplayer/private-personal-storage.mjs'
+      - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-combat-projection.mjs'
+      - 'game/multiplayer/server-combat-state*.mjs'
+      - 'game/multiplayer/server-authority-rules.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
+      - '.github/workflows/game-modern-weapon-enhancement.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'game/index.html'
+      - 'game/modern-gear.mjs'
+      - '.github/scripts/game-weapon-enhancement-guide-browser.mjs'
+      - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/private-cp-economy*.mjs'
+      - 'game/multiplayer/private-personal-storage.mjs'
+      - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-combat-projection.mjs'
+      - 'game/multiplayer/server-combat-state*.mjs'
+      - 'game/multiplayer/server-authority-rules.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
+      - '.github/workflows/game-modern-weapon-enhancement.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  enhancement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-cp-economy.test.mjs game/multiplayer/server-combat-state.test.mjs
+  guide-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test dependency
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install chromium
+      - name: Verify actual read-only gear catalog
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/enhancement-guide-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/game/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/game/index.html >/dev/null
+          node .github/scripts/game-weapon-enhancement-guide-browser.mjs

@@ -1,9 +1,11 @@
 # Climboria Game Development Record
 
-## Camp Cook Journal milestone — 2026-11-29 PHT
+## Modern weapon enhancement candidate — 2026-11-29 PHT
 
-- A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload and stays with its original guest or registered scope. A rejected cook leaves the Journal unchanged.
-- Six focused Journal tests passed. The playable Chromium cook flow verified insufficient ingredients, successful cooking, reload persistence, and account-scope isolation on desktop and landscape touch. Hosted checks and physical-device acceptance remain pending.
+- **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.
+- **TESTED** — Prior head `e008bc011d544609850178a731c5b9d969cda3a5` passed all seven hosted workflows, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46229914647), [server authority](https://github.com/CryptoDilis/Climboria/actions/runs/46229914648) and [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46229914735). New guide and browser CI pending. Full per-change SHAs, limitations and evidence in [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md); R3.9 remains open in the browser backlog.
+- **NEXT** — Verify exact hosted guide CI, reconcile current main without overwriting #1221/#1226, then bind actual storage/ownership validator, approved material recipe and station proof; exercise registered equipment, vault/death preservation and protected Profile. Preserve financial and PvP gates.
+
 
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
@@ -17,6 +19,18 @@
 - **TESTED** — 28 focused local cases passed. Coverage includes rejected anonymous or full-room admission, disabled enrollment, client-supplied owner and inventory fields, first-use capacity, an existing owner’s gear, and private route visibility. The real local Worker issued a ticket, enrolled the account on SQLite, and retained both capacities after Workerd restart. Chromium desktop and landscape touch showed the actual Profile slots and cleared the data on sign-out. The identity provider used a test account.
 - **NEXT** — Verify the exact hosted checks and protected registered-account rollout. Use committed registered records and approved movement/combat proofs for subsequent transfer and equipment writes.
 
+## Registered death records in the Game Profile — 2026-11-29 PHT
+
+- **IMPLEMENTED** — `game/multiplayer/private-personal-storage.mjs` records the proof's death cause and dropped-stack count in the same transaction as the registered death. The record keeps the number of deaths tracked by this version and up to ten recent entries. The protected Profile read projects timestamps, causes and stack counts for the verified account. It exposes neither loot positions nor internal IDs. Older records without this history remain valid and the Profile shows unavailable until a committed record exists.
+- **TESTED** — 99 focused tests passed including death replay, separate account ownership and history after respawn. Actual local Worker/SQLite stored a deterministic test-approved fall and returned it through the played Profile on desktop and landscape touch. Sign-out cleared the record and the exact API payload contained no player or drop IDs or coordinates.
+- **NEXT** — Verify exact CI and the protected authoritative death producer. Older historical deaths and kill attribution require their own verified sources before display.
+
+## Authenticated CP capacity upgrades — 2026-11-29 PHT
+
+- **IMPLEMENTED** — The playable Profile presents the next registered backpack and vault capacities and CP prices when the protected upgrade capability is active. `/storage/upgrade` uses verified identity, an owner-scoped request ID and the current storage revision. The transaction charges the server's tier price, upgrades the existing registered record and returns the spend to the reserve. Existing dead-state guards and the one-billion maximum apply.
+- **TESTED** — Gateway cases cover wrong-account requests, tampered prices, replay, stale revision, insufficient funds and conserved supply. Actual local Worker and Workerd SQLite tests purchased 30-slot/45 kg backpack capacity with the desktop Profile and 50-slot vault capacity with landscape touch, consuming 500 and 1,000 CP. The restored reserve reached 1,000,000,000 CP. Test-funded balances and identities were local only.
+- **NEXT** — Verify exact CI after the equipment parent and validate protected accounts and rollout. The authenticated upgrade route does not grant inventory or transfer stored items. Vault transfer still requires the trusted actor and channel integration.
+
 ## Authenticated weapon and shield equipment slots — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The Game Profile equips or unequips registered weapons and shields through the opt-in authenticated `/storage/equipment` route. `game/multiplayer/private-personal-storage.mjs` validates slot compatibility, backpack ownership, single-item stacks, storage revision and living state in the same transaction. Equipped items stay in the backpack for capacity, weight, and death consequences. Vault deposits require unequipping first. A dropped equipped item clears its slot atomically.
@@ -28,6 +42,10 @@
 - **IMPLEMENTED** — The authenticated Profile projects the registered backpack weapon and shield stacks from the same storage read as capacity. `game/play.html` renders expandable item quantities, unit weight, and base damage and speed or base block. `game/multiplayer/client-presence.js` validates item data, tolerates older summary-only Workers, and clears records on sign-out. The Worker returns catalog attributes without stack IDs or vault contents. This surface has read access only.
 - **TESTED** — 91 focused Worker, client, and modern catalog tests passed. The exact response test verifies that the owner receives Riot Shield attributes while a different account cannot read the inventory. Chromium desktop and landscape touch opened the shield details from the Game Profile against the local Workerd SQLite ledger. Each showed 3 kg and 35% base block and cleared the entry on sign-out. The run used a seeded test identity.
 - **NEXT** — Verify the protected registered rollout and expose equip and unequip only after authoritative ownership, slot, and attribute calculations have been integrated. Vault transfers remain on the separately approved safe-zone and expedition channel path.
+
+## R0.3 grounded fishing cast — 2026-11-29 PHT
+
+The playable `game/play.html` reuses ground-contact validation when a player casts or waits for a catch. Leaving the spot, jumping, or entering swim mode clears the cast before inventory changes or catch events. `.github/scripts/game-smoke.mjs` exercises midair denial, a valid grounded cast, and cancellation on takeoff. `docs/GAME_MECHANICS_README.md` records the player rule. Fishing completion remains local gameplay. Server-verified activity evidence is still required for CP earning. Chromium desktop and landscape touch passed swimming and airborne rejection, cancellation on takeoff, and a valid catch after landing. The 550-test Game suite passed locally. Hosted CI and physical-device verification remain open. Hosted run `46188611099` revealed that the legacy all-spots probe moved only on X/Z, passing a stale elevation and locomotion state into grounded casting. The probe now places a standing player at each spot’s actual terrain height and restores the entire original player state after each attempt. The eleven exact-location assertions and production ground-contact checks remain in place. A focused Chromium run passed all 11 locations in desktop and landscape touch as well as airborne, swimming and post-landing checks. The subsequent combined hosted run `46210612243` timed out during the native pointer interaction on the newly merged cooking button. The desktop smoke now uses the supported keyboard activation and still asserts the exact ingredient and output quantities. Landscape touch cooking passed independently. The native-keyboard rerun `46211324801` progressed past cooking, the full desktop fishing diagnostics, and cave checks, then hit the workflow’s 20-minute process cap while taking a desktop screenshot. The outer budget is now 32 minutes for the combined software-rendered run. Per-action timeouts, screenshots, and gameplay assertions remain intact.
 
 ## Authenticated CP Player Profile integration — 2026-11-29 PHT
 
@@ -130,6 +148,11 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 ## Local campfire cooking — 2026-11-29 PHT
 
 `game/play.html` shows a keyboard- and touch-accessible cooking action at the lit Expedition Camp hearth. The recipe exchanges one caught fish and one Wood for one Cooked Fish. The catch tables are shared with recipe eligibility so the Old Boot stays excluded. The action checks the current ground contact, ingredients, and backpack capacity before inventory writes. The recipe produces a saved local item. Chromium verified keyboard and landscape touch cooking, full capacity and junk denial, and dismissal on leaving the hearth. All 553 local Game tests passed. Registered crafting and food consumption effects remain to be integrated.
+
+## Camp Cook Journal milestone — 2026-11-29 PHT
+
+- A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload for the original registered scope. Guest milestones are session-only. A rejected cook leaves the Journal unchanged.
+- Six focused Journal tests passed. The playable Chromium cook flow verified insufficient ingredients, successful cooking, reload persistence, and account-scope isolation on desktop and landscape touch. Hosted checks and physical-device acceptance remain pending.
 
 ## Native keyboard cooking smoke — 2026-11-29 PHT
 
@@ -344,6 +367,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 ## R0.3 local death-loot reachability — 2026-11-29 PHT
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
+
+## Local death-loot cave barriers — 2026-11-29 PHT
+
+`game/play.html` now includes the existing authored cave-wall sweep in the shared death-loot prompt and recovery predicate. A nearby bag at a reachable elevation remains inaccessible across a wall. Desktop and landscape Chromium verified same-elevation denial, a clear path, and continued normal recovery, expiry and inventory publication. The full Game smoke retains the regression.
 
 ## R0.3 randomized local carried-item loss — 2026-11-29 PHT
 
@@ -4096,3 +4123,11 @@ Continue with the premium HUD/profile and current private authority queue above.
 - **TESTED, CI PENDING** — Account-scoped Wood restock [#1211](https://github.com/CryptoDilis/Climboria/pull/1211) `8dc0c3d9`, playable registered encumbrance [#1212](https://github.com/CryptoDilis/Climboria/pull/1212) `30b662d7`, local Hunger and meal consumption [#1213](https://github.com/CryptoDilis/Climboria/pull/1213) `5a6be807`, and authenticated weapon/shield equip [#1214](https://github.com/CryptoDilis/Climboria/pull/1214) `43b1417`, stacked on #1212. The combined gear snapshot passed 555 Node tests. Chromium desktop and landscape touch used scoped test identities and real local Workerd SQLite for registered gear and load.
 - **BLOCKED FOR PRODUCTION** — Protected registered QA configuration and real accounts/devices are required to activate enrollment, equipment or load enforcement. The current public room has browser-reported movement and lacks an authoritative terrain/hazard and combat source for vault transfers, CP earning, multiplayer death settlement and Vengeance. Providers, flags and financial gates remain under their approved rollout requirements.
 - **NEXT** — Reconcile exact-head CI and preserve merge order, especially #1212 before #1214. Once the equipment route is verified, extend the shared item registry with approved clothing/accessory weights and attributes. Separately implement a trusted server movement/hazard source before enabling protected vault, CP event or death writes. Continue playable nonfinancial work while these gates are pending.
+
+## Enhancement Guide dismissal regression
+
+Hosted Guide run `46233043358` found that the shared modal button removed the catalog's open state before the catalog handler could restore opener focus. The catalog now owns its close, backdrop and Escape paths. The unchanged browser regression passed with local Chromium desktop and landscape touch, including both dismissal paths and the no-write assertion.
+
+## Authenticated weapon enhancement projection — 2026-11-29 PHT
+
+The existing registered Player Profile reads per-stack weapon levels from storage and derives actual damage from the shared policy. Legacy weapons resolve to +0. The vault and death-recovery paths preserve enhancement metadata, including when a different authorized player claims the drop. A wrong account receives no gear. All 101 focused tests passed. Local Workerd SQLite and Chromium desktop and landscape touch displayed a seeded +15 Baseball Bat at 83.25 damage and cleared it on sign-out. The protected enhancement station still requires trusted station presence and approved material recipes and weights.

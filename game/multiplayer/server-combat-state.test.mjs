@@ -143,3 +143,58 @@ test('server disconnect cleans duel even when transport removed the peer first',
  assert.equal(combat.health.size,0);
  assert.equal(combat.lastRequestAt.has(B),false);
 });
+
+
+const weaponAccount='account_player_alpha',weaponStack='weapon_stack_0001';
+function weaponSnapshot(level=15){
+ return {sessionId:A,accountId:weaponAccount,revision:7,verified:true,registered:true,actorType:'player',
+  stackId:weaponStack,stackOwner:weaponAccount,record:{version:2,accountId:weaponAccount,revision:7,
+   backpack:[{id:weaponStack,item:'baseball-bat',quantity:1,enhancementLevel:level,durability:70}],
+   vault:[],equipment:{'main-hand':weaponStack}}};
+}
+function equippedCombat(snapshot,verified=true){
+ const f=make({verified});
+ f.combat=new ServerCombatState({room:f.room,now:()=>40_000,
+  trustedPosition:id=>verified?f.trustedPositions.get(id):null,
+  trustedEquipment:id=>id===A?snapshot():null});
+ start(f.combat);
+ return f;
+}
+test('opt-in server weapon snapshot applies exact +15 damage after existing combat gates',()=>{
+ const f=equippedCombat(()=>weaponSnapshot());
+ assert.deepEqual(f.combat.attack(A),{ok:true,reason:'server-melee-hit',targetId:B,health:416.75,downed:false});
+ assert.equal(f.combat.attack(A).reason,'attack-cooldown');
+ assert.equal(f.combat.health.get(B),416.75);
+ const blocked=equippedCombat(()=>weaponSnapshot(),false);
+ assert.equal(blocked.combat.attack(A).reason,'untrusted-terrain-position');
+ assert.equal(blocked.combat.health.get(B),500);
+ const sanctuary=equippedCombat(()=>weaponSnapshot());
+ sanctuary.trustedPositions.set(B,{x:0,y:10,z:-30});
+ assert.equal(sanctuary.combat.attack(A).reason,'sanctuary-pvp-disabled');
+ assert.equal(sanctuary.combat.health.get(B),500);
+});
+test('verified legacy weapon uses base damage and explicit empty main hand retains punch damage',()=>{
+ const legacy=weaponSnapshot();delete legacy.record.backpack[0].enhancementLevel;
+ assert.equal(equippedCombat(()=>legacy).combat.attack(A).health,455);
+ const empty=weaponSnapshot();empty.record.equipment={};empty.record.backpack=[];
+ assert.equal(equippedCombat(()=>empty).combat.attack(A).health,495);
+});
+test('invalid equipment projection denies damage without changing health or consuming cooldown',()=>{
+ for(const mutate of [
+  s=>s.sessionId=B,s=>s.actorType='npc',s=>s.registered=false,s=>s.verified=false,
+  s=>s.record.revision++,s=>s.stackOwner='account_player_bravo',
+  s=>s.record.backpack[0].enhancementLevel=16,s=>s.record.backpack[0].enhancementLevel=null,
+  s=>s.record.backpack[0].quantity=2,s=>s.record.backpack[0].durability=0,
+  s=>s.record.backpack[0].item='riot-shield',s=>s.record.deadBy='death_record_001',
+  s=>s.record.vault.push(s.record.backpack.pop()),
+  s=>s.record.vault.push({...s.record.backpack[0]}),
+ ]){
+  const s=weaponSnapshot();mutate(s);const f=equippedCombat(()=>s);
+  assert.equal(f.combat.attack(A).reason,'untrusted-equipment-state');
+  assert.equal(f.combat.health.get(B),500);assert.equal(f.combat.lastAttackAt.size,0);
+ }
+ const missing=equippedCombat(()=>null);
+ assert.equal(missing.combat.attack(A).reason,'untrusted-equipment-state');
+ const failed=equippedCombat(()=>{throw Error('snapshot unavailable');});
+ assert.equal(failed.combat.attack(A).reason,'untrusted-equipment-state');
+});

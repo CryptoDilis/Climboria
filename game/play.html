@@ -2254,7 +2254,21 @@ function dropDeathLoot(random=Math.random){
 }
 function canReachDeathLoot(bag){
  return P.mode==='walk'&&Math.hypot(P.x-bag.x,P.z-bag.z)<=DEATH_LOOT_RECOVERY_RANGE&&
-  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction());
+  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction())&&
+  !caveWallBlocks(bag.x,bag.z,P.x,P.z,P.y-1.75,()=>{});
+}
+function caveDeathLootReachAudit(){
+ const previous={...P};
+ const stand=([x,z])=>Object.assign(P,{x,z,y:groundAt(x,z)+1.75,mode:'walk',swim:false,jumpState:'grounded'});
+ const target=([x,z])=>({x,z,group:{position:{y:groundAt(x,z)}}});
+ try{
+  const nearSide=l2w(caveG,15,20),farSide=l2w(caveG,15,22);
+  stand(nearSide);
+  const floorGap=Math.abs(groundAt(...nearSide)-groundAt(...farSide));
+  const obstacleDenied=!canReachDeathLoot(target(farSide));
+  const clearAllowed=canReachDeathLoot(target(l2w(caveG,17,20)));
+  return {floorGap,obstacleDenied,clearAllowed};
+ }finally{Object.assign(P,previous);}
 }
 function recoverDeathLoot(){
  const bag=deathLootBag;
@@ -2340,7 +2354,28 @@ const inventoryFields=[
 const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+value.vaultSlots+' slots']];
 const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
 const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
+function renderCapacityUpgrades(){
+ const quotes=cpProfile?.storage?.upgrades;
+ for(const key of ['bag','vault']){
+  const row=document.getElementById('profile-upgrade-'+key);
+  if(!row)continue;
+  const quote=quotes?.[key];
+  if(!quote){row.textContent=quotes?'Maximum capacity':'Unavailable';continue;}
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='Expand to '+quote.slots+' slots'+(key==='bag'?' · '+formatWeight(quote.capacityGrams):'')+
+   ' · '+quote.cost.toLocaleString('en-US')+' CP';
+  button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3';
+  button.disabled=cpProfile.balance<quote.cost;
+  button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:capacity-upgrade',{
+   detail:{purpose:key==='bag'?'bag-expansion':'vault-expansion',revision:quotes.revision,id:crypto.randomUUID()}
+  })));
+  row.replaceChildren(button);
+  if(button.disabled)row.append(' · Insufficient CP');
+ }
+}
 function renderRegisteredBackpack(){
+ renderCapacityUpgrades();
  const equipment=cpProfile?.storage?.equipment;
  const items=cpProfile?.storage?.backpackItems;
  for(const [id,index] of [['main-hand',equipment?.mainHand],['off-hand',equipment?.offHand]]){
@@ -2356,10 +2391,10 @@ function renderRegisteredBackpack(){
  list.replaceChildren(...items.map((item,index)=>{
   const details=document.createElement('details');
   const name=document.createElement('summary');
-  name.textContent=item.name+' ×'+item.quantity;
+  name.textContent=item.name+(Number.isInteger(item.enhancementLevel)?' +'+item.enhancementLevel:'')+' ×'+item.quantity;
   const stats=document.createElement('p');
   stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
-   'Base attack damage '+item.damage+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
+   (Number.isSafeInteger(item.damageHundredths)?'Enhanced attack damage '+(item.damageHundredths/100).toFixed(2):'Base attack damage '+item.damage)+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
   details.append(name,stats);
   if(equipment){
    const main=item.kind==='weapon';
@@ -2374,6 +2409,24 @@ function renderRegisteredBackpack(){
   }
   return details;
  }));
+}
+const registeredDeathLabels={pvp:'Player combat',wildlife:'Wildlife',fall:'Fall impact',drowning:'Drowning',
+ starvation:'Starvation',environment:'Environment',trap:'Trap',intentional:'Intentional'};
+function renderRegisteredDeathHistory(){
+ const count=document.getElementById('profile-registered-deaths');
+ const list=document.getElementById('profile-registered-death-history');
+ if(!count||!list)return;
+ const record=cpProfile?.storage?.deaths;
+ count.textContent=record?record.count.toLocaleString('en-US'):'Unavailable';
+ list.replaceChildren();
+ if(!record){list.textContent='Unavailable';return;}
+ for(const event of record.entries){
+  const row=document.createElement('p');
+  const name=Object.hasOwn(registeredDeathLabels,event.cause)?registeredDeathLabels[event.cause]:'Unknown cause';
+  row.textContent=new Date(event.atMs).toLocaleString('en-US')+' · '+name+' · '+
+   event.droppedStacks+' '+(event.droppedStacks===1?'stack dropped':'stacks dropped');
+  list.append(row);
+ }
 }
 document.addEventListener('climboria:equipment-status',event=>{
  const status=document.getElementById('profile-equipment-status');
@@ -2391,6 +2444,7 @@ document.addEventListener('climboria:cp-profile',event=>{
   if(row)row.textContent=storageValue(format);
  }
  renderRegisteredBackpack();
+ renderRegisteredDeathHistory();
 });
 function closePlayerProfile(restoreFocus=false){
  inspectedProfileItem=null;
@@ -2539,7 +2593,7 @@ function renderInventory(){
    matching?.focus({preventScroll:true});
   }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
- profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable — upgrade service not enabled']]);
+ profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable','profile-upgrade-bag']]);
  const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
  const registeredHeading=document.createElement('h3');registeredHeading.textContent='Registered backpack items';
  const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
@@ -2547,8 +2601,10 @@ function renderInventory(){
  const equipmentStatus=document.createElement('p');equipmentStatus.id='profile-equipment-status';equipmentStatus.setAttribute('role','status');
  registeredBackpack.append(registeredHeading,registeredItems,equipmentStatus);
  invPanel.append(registeredBackpack);renderRegisteredBackpack();
- profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
- profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
+ renderCapacityUpgrades();
+ profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ renderRegisteredDeathHistory();
  profileRows('Attributes',[
   ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
   ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
@@ -3726,6 +3782,10 @@ function interact(){if(P.mode!='walk')return;
  for(const f of FAC)if(Math.hypot(f.x-P.x,f.z-P.z)<FACILITY_USE_RANGE){
   if(f.type==='fish'){
    if(P.fish>0)return;
+   if(!isGroundedForInteraction()){
+    toast('Stand on solid ground at the fishing spot to cast');
+    return;
+   }
    P.fish=2+Math.random()*4;
    P.fishSource=f.waterBodyId||'open_sea';
    P.fishingSpot=f;
@@ -3763,10 +3823,10 @@ function gameTick(dt,cp){
  /* Snake AI disabled with wildlife. */
  for(const c of chests)if(c.open&&(c.t-=dt)<0)place(c);
  updateSummitChestStatus();
- if(P.fish>0&&(!live||P.swim||!P.fishingSpot||
+ if(P.fish>0&&(!isGroundedForInteraction()||!P.fishingSpot||
      Math.hypot(P.x-P.fishingSpot.x,P.z-P.fishingSpot.z)>=FACILITY_USE_RANGE)){
   clearFishingCast();
-  toast('Fishing stopped · return to the fishing spot to cast again');
+  toast('Fishing stopped · stand at the fishing spot to cast again');
  }
  if(P.fish>0&&(P.fish-=dt)<=0){
   const waterBodyId=P.fishSource||'open_sea';
@@ -4382,7 +4442,7 @@ async function npcLakeRouteAudit(){
   playerUnchanged:P.x===before.x&&P.y===before.y&&P.z===before.z&&P.vy===before.vy&&P.fish===before.fish&&JSON.stringify(inventory)===before.inventory,
   diagnosticsUnchanged:window.__climboriaLastCollision===before.diagnostic,closed:npc.snapshot().closed};
 }
-window.ENDLESS_WILDS={expeditionWoodAudit:new URLSearchParams(location.search).has('smoke')?expeditionWoodAudit:undefined,npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
+window.ENDLESS_WILDS={caveDeathLootReachAudit:new URLSearchParams(location.search).has('smoke')?caveDeathLootReachAudit:undefined,expeditionWoodAudit:new URLSearchParams(location.search).has('smoke')?expeditionWoodAudit:undefined,npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
 // Real peer visuals: only server-confirmed authenticated room members may be
 // added. The registered-only gateway is enabled. Every accepted remote peer
 // has a lightweight recognizable 3D body while its optional GLB loads;
@@ -5466,6 +5526,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-equipment-5"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-enhanced-profile-8"></script>
 </body>
 </html>
