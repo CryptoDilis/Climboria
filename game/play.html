@@ -2728,6 +2728,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
       ? previousItems.length
       : 0;
     if (targetKey === previousKey) return { unclaimedLocalItems: 0 };
+    clearFishingCast();
     clearDeathLootBag(true); // Preserve prior identity's stored bag; only unload its mesh.
     saveExpeditionWoodCooldown();
 
