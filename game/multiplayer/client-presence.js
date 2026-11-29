@@ -753,7 +753,7 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
- let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null;
+ let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null,equipmentOwner=null,equipmentWrite=null;
  function clearCpProfile(){
   cpProfileRead?.abort();
   cpProfileRead=null;
@@ -769,6 +769,7 @@
  function refreshCpProfile(afterAdmission=false){
   if(disposed||(!afterAdmission&&!profileOpen()))return;
   clearCpProfile();
+  equipmentOwner=null;
   publishCpProfile(null);
   const request=new AbortController();
   cpProfileRead=request;
@@ -808,7 +809,12 @@
       Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
       (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20:
        item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
-     storage={...inventory,backpackItems:validItems?items:null};
+     const equipped=inventory.equipment;
+     const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
+     const validEquipment=validItems&&equipped&&validTotal(equipped.revision)&&
+      validSlot(equipped.mainHand,'weapon')&&validSlot(equipped.offHand,'shield');
+     equipmentOwner=validEquipment?session.user.id:null;
+     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{
      movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
@@ -822,9 +828,42 @@
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
   })();
  }
+ function reportEquipment(detail){
+  document.dispatchEvent(new CustomEvent('climboria:equipment-status',{detail}));
+ }
+ document.addEventListener('climboria:equipment-change',event=>{
+  if(disposed||!equipmentOwner||equipmentWrite||
+     document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')!=='true')return;
+  const {slot,index,revision}=event.detail??{};
+  const owner=equipmentOwner,epoch=cpAuthEpoch,controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  equipmentWrite=controller;
+  reportEquipment('Updating equipment…');
+  void (async()=>{
+   let message='Equipment could not be updated.';
+   try{
+    const {data,error}=await auth.auth.getSession();
+    const session=data?.session;
+    if(error||controller.signal.aborted||epoch!==cpAuthEpoch||session?.user?.id!==owner||!session.access_token)return;
+    const response=await fetch(new URL('/storage/equipment',base),{
+     method:'POST',signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error',
+     headers:{Authorization:'Bearer '+session.access_token,'content-type':'application/json'},
+     body:JSON.stringify({slot,index,revision})
+    });
+    if(response.ok&&(await response.json())?.ok===true)message='Equipment updated.';
+    else if(response.status===409)message='Equipment changed or the item is unavailable. Review the current backpack.';
+   }catch{}
+   finally{
+    clearTimeout(timer);
+    if(equipmentWrite===controller)equipmentWrite=null;
+    if(epoch===cpAuthEpoch&&!disposed){reportEquipment(message);refreshCpProfile();}
+   }
+  })();
+ });
  document.addEventListener('climboria:cp-profile-open',()=>refreshCpProfile());
  window.addEventListener('pagehide',()=>{
   ++cpAuthEpoch;
+  equipmentOwner=null;equipmentWrite?.abort();equipmentWrite=null;
   clearCpProfile();
   publishEncumbrance(null);
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
@@ -842,6 +881,7 @@
  authSubscription=auth.auth.onAuthStateChange((_event,session)=>{
   if(disposed)return;
   const profileEpoch=++cpAuthEpoch;
+  equipmentOwner=null;equipmentWrite?.abort();equipmentWrite=null;
   clearCpProfile();
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true'){
    publishCpProfile(null);

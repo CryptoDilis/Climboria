@@ -743,8 +743,22 @@ test('authenticated profile reads registered backpack and vault totals independe
   flags.GAME_STORAGE_MOVEMENT_ENABLED='true';
   bindings.GAME_STORAGE_MOVEMENT_ENABLED='true';
   assert.equal((await (await route()).json()).storage.affectsGameplay,true);
+  const write=(slot,index,revision,path='/storage/equipment')=>gateway.fetch(mkRequest(path,{
+   method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({slot,index,revision,accountId:uid})
+  }),bindings);
+  assert.equal((await write('off-hand',0,0)).status,404);
+  flags.GAME_STORAGE_EQUIPMENT_ENABLED=bindings.GAME_STORAGE_EQUIPMENT_ENABLED='true';
+  assert.equal((await write('main-hand',0,0)).status,409);
+  assert.equal((await write('off-hand',0,0)).status,200);
+  assert.deepEqual((await (await route()).json()).storage.equipment,{revision:1,mainHand:-1,offHand:0});
+  assert.equal((await write('off-hand',null,0)).status,409);
   account=uid2;
+  assert.equal((await write('off-hand',null,1)).status,409);
   assert.equal((await route()).status,503,'an account without a storage record cannot see another owner’s counts');
+  account=uid;
+  assert.equal((await write('off-hand',null,1,'/_storage-equipment')).status,404);
+  assert.equal((await write('off-hand',null,1)).status,200);
+  assert.deepEqual((await (await route()).json()).storage.equipment,{revision:2,mainHand:-1,offHand:-1});
  }finally{globalThis.fetch=oldFetch}
 
 });
