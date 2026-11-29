@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
-import {IModularFactoryLocal,V4ModularGenesisLocal,V4ModularStakeFactoryLocal,V4ModularDistributionFactoryLocal,
-V4ModularGovernanceFactoryLocal,V4ModularLegacyFactoryLocal} from "../src/V4ModularGenesisLocal.sol";
+import {V4ModularGenesisLocal} from "../src/V4ModularGenesisLocal.sol";
+import {IModularFactoryLocal,V4ModularStakeFactoryLocal,V4ModularDistributionFactoryLocal,
+V4ModularGovernanceFactoryLocal,V4ModularLegacyFactoryLocal} from "../src/V4ModularFactoriesLocal.sol";
 import {V4LegacyDirectReserveLocal} from "../src/V4LegacyDirectReserveLocal.sol";
 import {V4CanonicalStakeRewardsLocal} from "../src/V4CanonicalStakingLocal.sol";
 import {V4DistributionLocal} from "../src/V4DistributionLocal.sol";
@@ -83,6 +84,7 @@ contract V4ModularGenesisLocalTest {
         require(a.manifest()!=b.manifest()&&a.reserves(10)!=b.reserves(10));
         V4FiveStageVerifierLocal v=new V4FiveStageVerifierLocal();
         vm.expectRevert();v.verifyReserve(address(a),address(this),10);
-        vm.expectRevert();v.verify(address(a),a.manifest(),address(this),cfg.marketing);
+        bytes32 expected=a.manifest();
+        vm.expectRevert();v.verify(address(a),expected,address(this),cfg.marketing);
     }
 }

@@ -53,6 +53,13 @@ jobs:
           grep -Eq '227 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           forge build --sizes
+      - name: Capture modular factory runtime Keccak evidence
+        run: |
+          set -euo pipefail
+          for name in V4ModularStakeFactoryLocal V4ModularDistributionFactoryLocal V4ModularGovernanceFactoryLocal V4ModularLegacyFactoryLocal; do
+            code="$(forge inspect "$name" deployedBytecode)"
+            printf 'FACTORY_RUNTIME_HASH %s %s\n' "$name" "$(cast keccak "$code")"
+          done
       - name: Rebuild and compare local compiler evidence
         run: |
           set -euo pipefail
