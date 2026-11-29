@@ -1,5 +1,12 @@
 # Climboria Game Development Record
 
+## Modern weapon enhancement candidate — 2026-11-29 PHT
+
+- **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.
+- **TESTED** — Prior head `e008bc011d544609850178a731c5b9d969cda3a5` passed all seven hosted workflows, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46229914647), [server authority](https://github.com/CryptoDilis/Climboria/actions/runs/46229914648) and [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46229914735). New guide and browser CI pending. Full per-change SHAs, limitations and evidence in [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md); R3.9 remains open in the browser backlog.
+- **NEXT** — Verify exact hosted guide CI, reconcile current main without overwriting #1221/#1226, then bind actual storage/ownership validator, approved material recipe and station proof; exercise registered equipment, vault/death preservation and protected Profile. Preserve financial and PvP gates.
+
+
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
 - **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
