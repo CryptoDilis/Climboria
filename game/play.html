@@ -2374,6 +2374,24 @@ function renderRegisteredBackpack(){
   return details;
  }));
 }
+const registeredDeathLabels={pvp:'Player combat',wildlife:'Wildlife',fall:'Fall impact',drowning:'Drowning',
+ starvation:'Starvation',environment:'Environment',trap:'Trap',intentional:'Intentional'};
+function renderRegisteredDeathHistory(){
+ const count=document.getElementById('profile-registered-deaths');
+ const list=document.getElementById('profile-registered-death-history');
+ if(!count||!list)return;
+ const record=cpProfile?.storage?.deaths;
+ count.textContent=record?record.count.toLocaleString('en-US'):'Unavailable';
+ list.replaceChildren();
+ if(!record){list.textContent='Unavailable';return;}
+ for(const event of record.entries){
+  const row=document.createElement('p');
+  const name=Object.hasOwn(registeredDeathLabels,event.cause)?registeredDeathLabels[event.cause]:'Unknown cause';
+  row.textContent=new Date(event.atMs).toLocaleString('en-US')+' · '+name+' · '+
+   event.droppedStacks+' '+(event.droppedStacks===1?'stack dropped':'stacks dropped');
+  list.append(row);
+ }
+}
 document.addEventListener('climboria:equipment-status',event=>{
  const status=document.getElementById('profile-equipment-status');
  if(status)status.textContent=event.detail;
@@ -2390,6 +2408,7 @@ document.addEventListener('climboria:cp-profile',event=>{
   if(row)row.textContent=storageValue(format);
  }
  renderRegisteredBackpack();
+ renderRegisteredDeathHistory();
 });
 function closePlayerProfile(restoreFocus=false){
  inspectedProfileItem=null;
@@ -2548,7 +2567,8 @@ function renderInventory(){
  invPanel.append(registeredBackpack);renderRegisteredBackpack();
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
  renderCapacityUpgrades();
- profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ renderRegisteredDeathHistory();
  profileRows('Attributes',[
   ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
   ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
@@ -5452,6 +5472,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-capacity-6"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-death-history-7"></script>
 </body>
 </html>

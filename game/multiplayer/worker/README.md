@@ -133,3 +133,5 @@ Protected staging can enable `GAME_STORAGE_MOVEMENT_ENABLED=true` alongside `GAM
 ### Registered CP capacity upgrades
 
 Protected staging can enable `GAME_STORAGE_UPGRADES_ENABLED=true` together with the CP and storage Profile flags. A real ledger-backed Profile exposes server quotes. `POST /storage/upgrade` accepts purpose, storage revision and a unique UUID. The existing atomic CP and storage services determine the price, apply the tier, and return spent CP to the reserve. The request never supplies price, balance or the affected account. Enrollment, CP earning and storage transfer permissions remain separate.
+
+`GAME_STORAGE_DEATH_HISTORY_ENABLED=true` allows the authenticated storage Profile to show a committed death record. The feature reports tracked events from the death transaction onward. The read includes cause, timestamp and drop count only.

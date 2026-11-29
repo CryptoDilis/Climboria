@@ -441,6 +441,8 @@ export class JarrellRoom {
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
         vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
         ...(storageMovementEnabled(this.env)?{affectsGameplay:true}:{})};
+       if(this.env.GAME_STORAGE_DEATH_HISTORY_ENABLED==='true'&&result.deathHistory)
+        fields.storage.deaths=result.deathHistory;
        if(storageUpgradeEnabled(this.env)&&Object.hasOwn(fields,'balance')&&result.upgrades){
         fields.storage.upgrades={revision:result.revision,...result.upgrades};
        }

@@ -818,9 +818,14 @@
      const validUpgrades=cpAvailable&&quotes&&validTotal(quotes.revision)&&
       validQuote(quotes.bag,inventory.slots+10)&&validQuote(quotes.vault,inventory.vaultSlots+20)&&
       (quotes.bag===null||quotes.bag.capacityGrams===inventory.capacityGrams+15000);
+     const deaths=inventory.deaths;
+     const validDeaths=deaths&&validTotal(deaths.count)&&deaths.count>0&&Array.isArray(deaths.entries)&&
+      deaths.entries.length===Math.min(deaths.count,10)&&deaths.entries.every(entry=>
+       validTotal(entry?.atMs)&&entry.atMs<=8640000000000000&&typeof entry.cause==='string'&&/^[a-z]{3,16}$/.test(entry.cause)&&
+       validTotal(entry.droppedStacks)&&entry.droppedStacks<=120);
      storageWriteOwner=validEquipment||validUpgrades?session.user.id:null;
      storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null,
-      upgrades:validUpgrades?quotes:null};
+      upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{
      movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
