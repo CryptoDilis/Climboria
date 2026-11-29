@@ -231,7 +231,7 @@ test('unanimous fenced witness proofs execute through governed modular Safe and 
  cutoff:r.cutoffSlot,budget:r.budgetRaw,
  a:{...r.claims[0],sourceId:'0x'+r.claims[0].sourceId},
  b:{...r.claims[1],sourceId:'0x'+r.claims[1].sourceId}};
- const output=execFileSync('forge',['test','--match-contract','V4GovernedWitnessExecutionTest','-vv'],{
+ const output=execFileSync('forge',['test','--match-contract','V4GovernedWitnessExecutionTest','-vvv'],{
  cwd:join(cwd,'..'),env:{...process.env,FOUNDRY_TEST:'integration',V4_GOVERNED_WITNESSED_VECTOR:JSON.stringify(vector)},
  encoding:'utf8',timeout:120000,maxBuffer:1048576});
  assert.match(output,/\[PASS\] testGovernedWitnessExecution\(/);

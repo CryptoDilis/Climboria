@@ -105,8 +105,13 @@ contract V4GovernedWitnessExecutionTest {
         vm.expectRevert();reserve.activate(t);
         quorum(action(t,false));vm.warp(START+2 days-1);reject(address(guard),action(t,true),3);
         vm.warp(START+2 days);reject(address(guard),action(t,true),2);
-        V4LegacyGovernedReserveLocal.Terms memory bad=t;bad.sealId=bytes32(uint256(t.sealId)^1);
+        // Solidity memory-to-memory struct assignment aliases the original.
+        bytes32 expected=reserve.commitment();
+        V4LegacyGovernedReserveLocal.Terms memory bad=V4LegacyGovernedReserveLocal.Terms(
+            t.root,t.manifest,bytes32(uint256(t.sealId)^1),t.cutoff,t.opensAt,t.closesAt,t.budget);
+        require(reserve.digest(address(reserve),address(token),bad)!=expected);
         reject(address(guard),action(bad,true),3);
+        require(reserve.digest(address(reserve),address(token),t)==expected);
         quorum(action(t,true));reject(address(guard),action(t,true),3);
     }
     function testGovernedWitnessExecution() public {
