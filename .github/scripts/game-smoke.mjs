@@ -495,11 +495,14 @@ try {
       fishingSpots: w?.fishingSpots?.map(f=>({label:f.label,waterBodyId:f.waterBodyId})) ?? [],
       coastalDocks: w?.coastalDockSpots?.map(d=>({label:d.label,landClear:!w.waterBodyAt(d.x,d.z),waterClear:w.waterBodyAt(d.waterX,d.z)?.id==='open_sea',shoreHeight:w.heightAt(d.x,d.z)})) ?? [],
       fishingInteractions: w ? w.fishingSpots.map(f=>{
-        const p=w.player,ox=p.x,oz=p.z,fish=p.fish,source=p.fishSource,fishingSpot=p.fishingSpot,mode=p.mode;
-        p.mode='walk';p.x=f.x;p.z=f.z;p.fish=0;w.interact();
-        const started=p.fish>0&&p.fishSource===f.waterBodyId&&p.fishingSpot===f;
-        p.x=ox;p.z=oz;p.fish=fish;p.fishSource=source;p.fishingSpot=fishingSpot;p.mode=mode;
-        return {waterBodyId:f.waterBodyId,started};
+        const p=w.player,previous={...p};
+        const y=w.groundAt(f.x,f.z)+1.75;
+        try{
+          Object.assign(p,{x:f.x,y,z:f.z,mode:'walk',swim:false,vy:0,jumpState:'grounded',
+            moveTarget:null,fish:0,fishSource:null,fishingSpot:null});
+          w.interact();
+          return {waterBodyId:f.waterBodyId,started:p.fish>0&&p.fishSource===f.waterBodyId&&p.fishingSpot===f};
+        }finally{Object.assign(p,previous);}
       }) : [],
       freshwaterBodies: w?.waterBodies?.filter(b=>b.kind==='freshwater').map(b=>({id:b.id,name:b.name,center:[b.x,b.z],surfaceY:b.surfaceY,depth:b.depth})) ?? [],
       freshwaterCenters: w?.waterBodies?.filter(b=>b.kind==='freshwater').every(b=>w.waterBodyAt(b.x,b.z)?.id===b.id && w.groundAt(b.x,b.z)<b.surfaceY-.2) ?? false,
