@@ -296,4 +296,44 @@ contract V4GovernedModularSafeLocalTest {
         vm.warp(START+9 days);reject(legacyData(true),3);reject(legacyData(false),3);
         require(!V4LegacyGovernedReserveLocal(token.reserves(10)).active());
     }
+
+    function testRegistryConstructorUsesExactFiveMembersAndNoExternalAuthority() public {
+        V4SharedEvidenceLocal registry=guard.registry();
+        require(registry.token()==address(token)&&registry.tokenHash()==address(token).codehash);
+        require(registry.memberCount()==5&&address(registry).codehash==guard.registryHash());
+        for(uint256 i;i<11;++i){
+            address a=token.reserves(i);
+            bool allowed=i==1||i==2||i==5||i==6||i==8;
+            require(registry.memberHash(a)==(allowed?a.codehash:bytes32(0)));
+        }
+        V4GovernedModularBindingVerifierLocal verifier=guard.stageVerifier();
+        vm.expectRevert();verifier.createRegistry(address(stage),address(token));
+        address legacy=token.reserves(10);
+        vm.prank(legacy);vm.expectRevert();registry.consume(bytes32(uint256(1)),bytes32(uint256(2)));
+        vm.expectRevert();registry.consume(bytes32(uint256(1)),bytes32(uint256(2)));
+        (address used,)=registry.consumed(bytes32(uint256(1)));require(used==address(0));
+    }
+    function testRegistryFactoryRejectsWrongAssetAndMutatedMember() public {
+        V4GovernedModularBindingVerifierLocal verifier=guard.stageVerifier();
+        address asset=address(token);
+        vm.prank(address(guard));vm.expectRevert();verifier.createRegistry(address(stage),address(stage));
+        address a=token.reserves(8);bytes memory original=a.code;
+        vm.etch(a,hex"60006000f3");
+        vm.prank(address(guard));vm.expectRevert();verifier.createRegistry(address(stage),asset);
+        vm.etch(a,original);
+        // No external Safe route to call even this exact helper.
+        bytes memory data=abi.encodeCall(verifier.createRegistry,(address(stage),asset));
+        bytes memory signatures=sigsTo(address(verifier),data,3);vm.expectRevert();
+        wallet.execTransaction(address(verifier),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures);
+        require(guard.registry().memberHash(a)==a.codehash);
+    }
+    function testRegistryMutationBlocksLegacyAndSiblingPayment() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);quorum(sched(5,milestone.digest(x)));
+        quorum(legacyData(false));vm.warp(START+2 days);
+        address registry=address(guard.registry());bytes memory original=registry.code;
+        vm.etch(registry,hex"60006000f3");
+        reject(legacyData(true),3);reject(md(x),3);
+        vm.etch(registry,original);quorum(legacyData(true));quorum(md(x));
+        require(token.balanceOf(PAYEE)==10&&V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+    }
 }

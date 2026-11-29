@@ -95,12 +95,10 @@ contract V4GovernedModularSafeLocal is V4LocalEpochGuard {
         advisorBeneficiary=stageVerifier.verifyVesting(reserveAddress[9],9,roles);
         if(teamBeneficiary==advisorBeneficiary)revert InvalidConfig();
         stageVerifier.verifyLegacy(reserveAddress[10],address(this));
-        address[] memory members=new address[](5);
         for(uint256 i;i<5;++i){
-            uint256 p=_id(i);address a=reserveAddress[p];
-            members[i]=a;vault[p]=a;vaultHash[p]=reserveHash[p];
+            uint256 p=_id(i);vault[p]=reserveAddress[p];vaultHash[p]=reserveHash[p];
         }
-        shared=new V4SharedEvidenceLocal(asset,members);registryHash=address(shared).codehash;
+        shared=stageVerifier.createRegistry(x.stage,asset);registryHash=address(shared).codehash;
         V4GovernancePaymentLocal(vault[5]).bind(reviewer,source,1000);
         V4GovernancePaymentLocal(vault[6]).bind(reviewer,source,1000);
         milestoneHash=address(V4GovernancePaymentLocal(vault[5]).milestone()).codehash;

@@ -8,6 +8,7 @@ import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 import {V4CanonicalStakePrincipalLocal,V4CanonicalStakeRewardsLocal,IV4CanonicalStakeControl} from "./V4CanonicalStakingLocal.sol";
 import {V4DistributionLocal} from "./V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "./V4GovernancePaymentLocal.sol";
+import {V4SharedEvidenceLocal} from "./V4SharedEvidenceLocal.sol";
 import {V4BoundVestingLocal} from "./V4BoundVestingLocal.sol";
 import {V4VoteSourceLocal} from "./V4DaoAuthorizationLocal.sol";
 interface IGovernedModularReserveIdentityLocal {
@@ -69,6 +70,23 @@ contract V4GovernedModularBindingVerifierLocal {
         V4LegacyGovernedReserveLocal x=V4LegacyGovernedReserveLocal(a);
         if(block.chainid!=31337||x.active()||x.paid()!=0||x.tokenHash()!=0||x.commitment()==0||
            x.controller()!=controller||x.controllerHash()!=controller.codehash)revert InvalidStage();
+    }
+    // Construct the exact registry from authenticated provenance, not a caller-selected member list.
+    // The helper retains no authority; only the provenance controller can request its registry.
+    function createRegistry(address stage,address asset) external returns(V4SharedEvidenceLocal registry){
+        if(block.chainid!=31337||stage.codehash!=PROVENANCE_RUNTIME_HASH)revert InvalidStage();
+        V4GovernedModularProvenanceLocal p=V4GovernedModularProvenanceLocal(stage);
+        if(p.controller()!=msg.sender||p.controllerHash()!=msg.sender.codehash||
+           address(p.token())!=asset||p.tokenHash()!=asset.codehash||p.record()==0)revert InvalidStage();
+        uint256[5] memory ids=[uint256(1),2,5,6,8];
+        address[] memory members=new address[](5);
+        for(uint256 i;i<5;++i){
+            uint256 id=ids[i];address a=p.reserveAddress(id);
+            if(a.code.length==0||a.codehash!=p.reserveHash(id)||
+               V4GovernedModularGenesisLocal(asset).reserves(id)!=a)revert InvalidStage();
+            members[i]=a;
+        }
+        registry=new V4SharedEvidenceLocal(asset,members);
     }
     // Creates exact compiled principal only; no retained authority or custody.
     function createStakePrincipal(address reserve,address asset,address controller) external returns(V4CanonicalStakePrincipalLocal p){
