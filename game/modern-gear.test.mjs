@@ -154,3 +154,38 @@ test('Luck+ preview is deterministic, slot-limited and never emits reward probab
   null,{},'lucky-ring',
  ])assert.equal(accessoryLuckPreview(bad),null);
 });
+
+
+import { shieldEnhancementPreview, SHIELD_PREVIEW_CAP_BPS } from './modern-gear.mjs';
+
+test('shield preview preserves base block, weight, tier separation and monotonic bounded progression',()=>{
+ const shields=MODERN_ITEMS.filter(item=>item.kind==='shield');
+ assert.equal(shields.length,3);
+ assert.equal(SHIELD_PREVIEW_CAP_BPS,8500);
+ for(const item of shields){
+  let prior=-1;
+  for(let level=0;level<=15;level++){
+   const stats=shieldEnhancementPreview(item.id,level);
+   assert.equal(stats.baseBlockBasisPoints,item.blockPercent*100);
+   assert.equal(stats.weightGrams,item.weightGrams);
+   assert.ok(Number.isSafeInteger(stats.blockBasisPoints));
+   assert.ok(stats.blockBasisPoints>=prior&&stats.blockBasisPoints<=8500);
+   assert.ok(stats.addedBlockBasisPoints>=0&&stats.addedBlockBasisPoints<=1000);
+   assert.equal(stats.blockBasisPoints-stats.baseBlockBasisPoints,stats.addedBlockBasisPoints);
+   assert.ok(Object.isFrozen(stats));
+   prior=stats.blockBasisPoints;
+  }
+ }
+ for(let level=0;level<=15;level++){
+  const blocks=shields.map(item=>shieldEnhancementPreview(item.id,level).blockBasisPoints);
+  assert.ok(blocks[0]<blocks[1]&&blocks[1]<blocks[2]);
+ }
+ assert.deepEqual(shields.map(item=>shieldEnhancementPreview(item.id,0).blockBasisPoints),[3500,5500,7500]);
+ assert.deepEqual(shields.map(item=>shieldEnhancementPreview(item.id,15).blockBasisPoints),[4500,6500,8500]);
+});
+test('shield preview cannot be used for weapons, clothing, accessories or invalid enhancement levels',()=>{
+ for(const id of ['baseball-bat','t-shirt','lucky-ring','scrap-metal','toString',null,{}])
+  assert.equal(shieldEnhancementPreview(id,0),null);
+ for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
+  assert.equal(shieldEnhancementPreview('riot-shield',level),null);
+});
