@@ -70,3 +70,26 @@ export function enhancementTerms(currentLevel) {
   return { level: currentLevel + 1, costCp: cpCost[currentLevel], chanceBasisPoints: chance[currentLevel],
     primaryStatBonusPercent: primaryStatBonus[currentLevel + 1] };
 }
+
+export function weaponEnhancementStats(itemId, level) {
+  const item = modernItem(itemId);
+  const bonusPercent = enhancementBonus(level);
+  if (item?.kind !== 'weapon' || bonusPercent === null) return null;
+  // Exact hundredths avoid floating point rounding and preserve authored base damage.
+  return Object.freeze({
+    itemId: item.id, level, baseDamage: item.damage, bonusPercent,
+    damageHundredths: item.damage * (100 + bonusPercent),
+    weightGrams: item.weightGrams, speed: item.speed,
+  });
+}
+
+export function quoteWeaponEnhancement(itemId, level) {
+  const current = weaponEnhancementStats(itemId, level);
+  const terms = enhancementTerms(level);
+  if (!current || !terms) return null;
+  return Object.freeze({
+    current, next: weaponEnhancementStats(itemId, terms.level),
+    costCp: terms.costCp, chanceBasisPoints: terms.chanceBasisPoints,
+  });
+}
+

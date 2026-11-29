@@ -1,5 +1,12 @@
 # Climboria Game Development Record
 
+## Modern weapon enhancement candidate — 2026-11-29 PHT
+
+- **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.
+- **TESTED** — Prior head `e008bc011d544609850178a731c5b9d969cda3a5` passed all seven hosted workflows, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46229914647), [server authority](https://github.com/CryptoDilis/Climboria/actions/runs/46229914648) and [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46229914735). New guide and browser CI pending. Full per-change SHAs, limitations and evidence in [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md); R3.9 remains open in the browser backlog.
+- **NEXT** — Verify exact hosted guide CI, reconcile current main without overwriting #1221/#1226, then bind actual storage/ownership validator, approved material recipe and station proof; exercise registered equipment, vault/death preservation and protected Profile. Preserve financial and PvP gates.
+
+
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
 - **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
@@ -4111,3 +4118,7 @@ Continue with the premium HUD/profile and current private authority queue above.
 - **TESTED, CI PENDING** — Account-scoped Wood restock [#1211](https://github.com/CryptoDilis/Climboria/pull/1211) `8dc0c3d9`, playable registered encumbrance [#1212](https://github.com/CryptoDilis/Climboria/pull/1212) `30b662d7`, local Hunger and meal consumption [#1213](https://github.com/CryptoDilis/Climboria/pull/1213) `5a6be807`, and authenticated weapon/shield equip [#1214](https://github.com/CryptoDilis/Climboria/pull/1214) `43b1417`, stacked on #1212. The combined gear snapshot passed 555 Node tests. Chromium desktop and landscape touch used scoped test identities and real local Workerd SQLite for registered gear and load.
 - **BLOCKED FOR PRODUCTION** — Protected registered QA configuration and real accounts/devices are required to activate enrollment, equipment or load enforcement. The current public room has browser-reported movement and lacks an authoritative terrain/hazard and combat source for vault transfers, CP earning, multiplayer death settlement and Vengeance. Providers, flags and financial gates remain under their approved rollout requirements.
 - **NEXT** — Reconcile exact-head CI and preserve merge order, especially #1212 before #1214. Once the equipment route is verified, extend the shared item registry with approved clothing/accessory weights and attributes. Separately implement a trusted server movement/hazard source before enabling protected vault, CP event or death writes. Continue playable nonfinancial work while these gates are pending.
+
+## Enhancement Guide dismissal regression
+
+Hosted Guide run `46233043358` found that the shared modal button removed the catalog's open state before the catalog handler could restore opener focus. The catalog now owns its close, backdrop and Escape paths. The unchanged browser regression passed with local Chromium desktop and landscape touch, including both dismissal paths and the no-write assertion.
