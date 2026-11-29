@@ -59,6 +59,15 @@ try{
   assert.ok(await tshirt.getByText('1 base defense rating (initial balance) · 0.18 kg',{exact:true}).isVisible());
   assert.ok(await dialog.getByText('15 base defense rating (initial balance) · 2.5 kg',{exact:true}).isVisible());
   assert.equal(await dialog.locator('.menu-shop-item button').count(),0);
+  await dialog.getByLabel('Category').selectOption('accessory');
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await dialog.locator('.menu-shop-item').count(),10);
+  const ring=dialog.locator('.menu-shop-item').filter({has:page.getByText('Lucky Ring',{exact:true})});
+  await ring.waitFor({state:'visible'});
+  assert.equal(await ring.count(),1);
+  assert.ok(await ring.getByText('Luck+ 2 rating (initial balance) · 0.012 kg',{exact:true}).isVisible());
+  assert.ok(await dialog.getByText('Luck+ 3 rating (initial balance) · 0.045 kg',{exact:true}).isVisible());
+  assert.equal(await dialog.locator('.menu-shop-item button').count(),0);
   await dialog.getByLabel('Category').selectOption('weapon');
   await guide.waitFor({state:'visible'});
   assert.equal(await text('damage'),'120.25');
