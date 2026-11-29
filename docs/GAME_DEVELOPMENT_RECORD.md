@@ -20,6 +20,11 @@
 - 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
 - Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
 
+## Enhancement settlement validates registered storage — 2026-11-29 PHT
+
+- Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
+- All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
+
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
 - **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
