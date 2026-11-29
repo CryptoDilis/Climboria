@@ -111,8 +111,9 @@ def main(argv):
     if len(argv) != 3 or argv[1] not in ("init", "reserve"):
         raise SystemExit("usage: legacy_ledger.py init|reserve PRIVATE_LOCAL_DB")
     try:
-        obj = parse(sys.stdin.buffer.read(65537))
-        require(len(encode(obj)) <= 65536, "input size")
+        raw = sys.stdin.buffer.read(65537)
+        require(len(raw) <= 65536, "input size")
+        obj = parse(raw)
         result = (initialize if argv[1] == "init" else reserve)(argv[2], obj)
     except (ValueError, OSError, sqlite3.Error, RecursionError, UnicodeError):
         raise SystemExit("synthetic ledger rejected") from None

@@ -77,6 +77,11 @@ def reconcile(doc, path, expected_checkpoint):
 
 def build_reconciled(doc, path, expected_checkpoint):
     config, preflight = reconcile(doc, path, expected_checkpoint)
+    return build_from_reconciled(doc, config, preflight, expected_checkpoint)
+
+
+def build_from_reconciled(doc, config, preflight, expected_checkpoint):
+    # Trusted internal helper; call only with the same reconciled in-memory inputs.
     result = build(doc, config["claimContract"], config["asset"])
     require(result["manifest"] == "0x"+preflight["manifestSha256"], "manifest mismatch")
     return dict(result, status="SYNTHETIC_RECONCILED_PROOFS_NO_GO", authorization=False,

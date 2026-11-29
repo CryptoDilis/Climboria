@@ -57,3 +57,11 @@ test('wrong independent approval is rejected before journal lock',t=>{
  assert.throws(()=>signFencedFinalSeal(f.paths[0],f.cert,f.keys[0].privateKey,f.pinned,f.cert.sourceDomain,h(99)),/UNAPPROVED_SEAL_CONTEXT/);
  assert.equal(f.issue(0).key,f.pinned[0]);
 });
+
+test('unanimous signature list rejects proxy and accessor without invoking traps',t=>{
+ const f=fixture(t),s=[0,1,2].map(i=>f.issue(i));let calls=0;
+ const proxy=new Proxy(s,{get(target,key){calls++;return Reflect.get(target,key);}});
+ const arr=[...s];Object.defineProperty(arr,'0',{get(){calls++;return s[0];}});
+ for(const bad of [proxy,arr])assert.throws(()=>verifyUnanimousFinalSeal(f.cert,bad,f.pinned,f.cert.sourceDomain,id(f.cert)),/INVALID_SHAPE/);
+ assert.equal(calls,0);
+});

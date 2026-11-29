@@ -12,7 +12,7 @@ const sorted=o=>Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]));
 function hex(s,n){if(typeof s!=='string'||s.length!==n*2||!/^[0-9a-f]+$/.test(s)||/^0+$/.test(s))fail('INVALID_HEX');return s;}
 export const snapshotCertificate=cert=>snapshotStrings(cert,fields);
 export const snapshotPinnedKeys=keys=>snapshotArray(keys,3,3,k=>{hex(k,32);strictEd25519Key(Buffer.from(k,'hex'));return k;});
-const snapshotSignatures=s=>snapshotArray(s,2,3,v=>snapshotStrings(v,['key','signature']));
+export const snapshotSignatures=s=>snapshotArray(s,2,3,v=>snapshotStrings(v,['key','signature']));
 function uint(s,max){if(typeof s!=='string'||!/^[1-9][0-9]{0,19}$/.test(s)||BigInt(s)>max)fail('INVALID_UINT');}
 export function checkpointBytes(cert){
  cert=snapshotCertificate(cert);if(cert.schema!=='climb-v4-synthetic-final-seal-v1')fail('WRONG_SCHEMA');
@@ -54,15 +54,18 @@ export function publishFinalSeal(path,cert,signatures,pinnedKeys,expectedDomain)
  if(stored.authorization!==false||stored.sealId!==result.sealId)fail('WITNESS_RESULT_UNKNOWN');
  return result;
 }
-export function readFinalSeal(path,pinnedKeys,expectedDomain){
+export function readFinalSeal(path,pinnedKeys,expectedDomain,expectedSealId=null){
  hex(expectedDomain,32);
  const envelope=witness(['read',path],{sourceDomain:expectedDomain});
- const result=verifyFinalSeal(envelope.cert,envelope.signatures,pinnedKeys,expectedDomain);
+ const signatures=snapshotSignatures(envelope.signatures);
+ if(expectedSealId!==null&&signatures.length!==3)fail('UNANIMOUS_SEAL_REQUIRED');
+ const result=verifyFinalSeal(envelope.cert,signatures,pinnedKeys,expectedDomain);
+ if(expectedSealId!==null&&result.sealId!==expectedSealId)fail('EXTERNAL_SEAL_MISMATCH');
  if(envelope.sealId!==result.sealId)fail('WITNESS_SEAL_MISMATCH');
  return Object.freeze({...result,cert:Object.freeze(envelope.cert)});
 }
-export function buildWitnessedProofs(witnessPath,ledgerPath,doc,pinnedKeys,expectedDomain){
- const seal=readFinalSeal(witnessPath,pinnedKeys,expectedDomain),c=seal.cert;
+export function buildWitnessedProofs(witnessPath,ledgerPath,doc,pinnedKeys,expectedDomain,expectedSealId=null){
+ const seal=readFinalSeal(witnessPath,pinnedKeys,expectedDomain,expectedSealId),c=seal.cert;
  const result=witness(['build',ledgerPath],{cert:c,doc});
  if(result.authorization!==false||result.reservationCheckpoint!==c.reservationCheckpoint||
  result.campaign!==c.campaign||result.manifest!=='0x'+c.manifest||result.instance!=='0x'+c.claimContract||
