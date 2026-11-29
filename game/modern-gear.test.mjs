@@ -80,3 +80,45 @@ test('weapon enhancement policy fails closed on invalid inputs and unauthored st
     assert.equal(evaluateWeaponEnhancement('baseball-bat', 0, roll), null);
   }
 });
+
+
+import { clothingEnhancementStats } from './modern-gear.mjs';
+
+test('all 17 modern clothing items have positive initial weights and defense ratings in valid slots',()=>{
+ const clothing=MODERN_ITEMS.filter(item=>item.kind==='clothing');
+ assert.equal(clothing.length,17);
+ const slots=new Set(['head','upper-body','lower-body','hands','feet']);
+ for(const item of clothing){
+  assert.ok(slots.has(item.slot));
+  assert.ok(Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&item.weightGrams<=100000);
+  assert.ok(Number.isSafeInteger(item.defenseRating)&&item.defenseRating>0);
+  assert.equal(item.damage,undefined);
+  assert.equal(item.blockPercent,undefined);
+ }
+ assert.ok(modernItem('tactical-vest').defenseRating>modernItem('t-shirt').defenseRating);
+ assert.ok(modernItem('expedition-boots').weightGrams>modernItem('trail-shoes').weightGrams);
+});
+
+test('clothing +0 to +15 scales only the initial primary defense rating',()=>{
+ const bonuses=[0,2,4,6,9,12,16,20,25,30,36,43,51,60,70,85];
+ for(const item of MODERN_ITEMS.filter(i=>i.kind==='clothing')){
+  for(let level=0;level<=15;level++){
+   const result=clothingEnhancementStats(item.id,level);
+   assert.equal(result.defenseRatingHundredths,item.defenseRating*(100+bonuses[level]));
+   assert.equal(result.weightGrams,item.weightGrams);
+   assert.equal(result.slot,item.slot);
+   assert.equal(result.damage,undefined);
+   assert.equal(result.blockPercent,undefined);
+   assert.ok(Object.isFrozen(result));
+  }
+ }
+ assert.equal(clothingEnhancementStats('t-shirt',15).defenseRatingHundredths,185);
+ assert.equal(clothingEnhancementStats('tactical-vest',15).defenseRatingHundredths,2775);
+});
+
+test('clothing calculation rejects unsupported item families and invalid levels',()=>{
+ for(const id of ['riot-shield','baseball-bat','lucky-ring','scrap-metal','toString',null,{}])
+  assert.equal(clothingEnhancementStats(id,0),null);
+ for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
+  assert.equal(clothingEnhancementStats('t-shirt',level),null);
+});
