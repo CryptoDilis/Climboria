@@ -326,6 +326,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 - Private access follow-up implements the proposed 60-second combat quiet period and 10-second stationary transfer channel. Sanctuary requires verified location. Movement, attack, damage, account change, death, expired proof, disconnect and rollback invalidate the intent. Eight tests passed, including a shared vault transfer rolled back when actor authority reports death during the transaction. Timing is configurable and needs protected real-room acceptance.
 
+## Local Death History — 2026-11-29 PHT
+
+`game/play.html` records actual local death outcomes, the cause, recorded time, and number of dropped stacks. Player Profile shows the current account's local count and up to ten recent entries. Registered kill/death fields remain gated. Guest history stays in memory and signed-in local history is isolated by account. The browser death audit checks the real record mutation and restores prior data. Desktop and landscape Chromium verified the count, scope switch, saved-record rendering, and drop lifecycle.
+
 ## R0.3 local death-loot reachability — 2026-11-29 PHT
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
