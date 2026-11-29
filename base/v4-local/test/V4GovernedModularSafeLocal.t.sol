@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
+import {V4LegacyWitnessAttestationLocal} from "../src/V4LegacyWitnessAttestationLocal.sol";
 import {V4LegacyGovernedReserveLocal} from "../src/V4LegacyGovernedReserveLocal.sol";
 import {V4LegacyClaimLocal} from "../src/V4LegacyClaimLocal.sol";
 import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
@@ -335,5 +336,76 @@ contract V4GovernedModularSafeLocalTest {
         reject(legacyData(true),3);reject(md(x),3);
         vm.etch(registry,original);quorum(legacyData(true));quorum(md(x));
         require(token.balanceOf(PAYEE)==10&&V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+    }
+
+    function witnessKeys() private returns(address[3] memory){
+        return [vm.addr(0x45678),vm.addr(0x56789),vm.addr(0x67890)];
+    }
+    function witnessContext() private pure returns(bytes32[4] memory){
+        return [bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+    }
+    function witnessGate() private returns(V4LegacyWitnessAttestationLocal){
+        return new V4LegacyWitnessAttestationLocal(guard,witnessKeys(),witnessContext());
+    }
+    function witnessSignatures(bytes32 d) private returns(bytes[3] memory out){
+        uint256[3] memory k=[uint256(0x45678),uint256(0x56789),uint256(0x67890)];
+        for(uint256 i;i<3;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(k[i],d);out[i]=abi.encodePacked(r,s,v);}
+    }
+    function testWitnessAttestationExactUnanimousSignaturesAndDomain() public {
+        V4LegacyWitnessAttestationLocal gate=witnessGate();
+        bytes[3] memory sig=witnessSignatures(gate.digest(terms.sealId));
+        require(gate.verify(terms,sig)&&gate.commitment()==V4LegacyGovernedReserveLocal(token.reserves(10)).commitment());
+        V4LegacyWitnessAttestationLocal other=witnessGate();
+        require(other.digest(terms.sealId)!=gate.digest(terms.sealId));
+        vm.expectRevert();other.verify(terms,sig);
+        bytes32[4] memory c=witnessContext();c[3]=bytes32(uint256(99));
+        V4LegacyWitnessAttestationLocal different=new V4LegacyWitnessAttestationLocal(guard,witnessKeys(),c);
+        require(different.contextHash()!=gate.contextHash());
+        vm.expectRevert();different.verify(terms,sig);
+    }
+    function testWitnessAttestationMissingDuplicateWrongOrderAndHighS() public {
+        V4LegacyWitnessAttestationLocal gate=witnessGate();
+        bytes32 d=gate.digest(terms.sealId);
+        bytes[3] memory sig=witnessSignatures(d);
+        sig[2]="";vm.expectRevert();gate.verify(terms,sig);
+        sig=witnessSignatures(d);sig[2]=sig[0];vm.expectRevert();gate.verify(terms,sig);
+        sig=witnessSignatures(d);(sig[0],sig[1])=(sig[1],sig[0]);vm.expectRevert();gate.verify(terms,sig);
+        sig=witnessSignatures(d);
+        (uint8 v,bytes32 r,bytes32 s)=vm.sign(0x45678,d);
+        sig[0]=abi.encodePacked(r,bytes32(0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141-uint256(s)),uint8(v==27?28:27));
+        vm.expectRevert();gate.verify(terms,sig);
+    }
+    function testWitnessAttestationRejectsOverlappingRolesAndEmptyContext() public {
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        k[2]=k[0];vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();k[2]=MARKETING;vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();k[2]=REVIEWER;vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();k[2]=TEAM;vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();k[2]=A;vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();k[2]=vm.addr(keys[0]);vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+        k=witnessKeys();c[3]=0;vm.expectRevert();new V4LegacyWitnessAttestationLocal(guard,k,c);
+    }
+    function testWitnessAttestationRejectsMutatedTermsAndCode() public {
+        V4LegacyWitnessAttestationLocal gate=witnessGate();
+        bytes[3] memory sig=witnessSignatures(gate.digest(terms.sealId));
+        V4LegacyGovernedReserveLocal.Terms memory changed=terms;changed.sealId=bytes32(uint256(99));
+        vm.expectRevert();gate.verify(changed,sig);
+        changed=terms;changed.root=bytes32(uint256(99));vm.expectRevert();gate.verify(changed,sig);
+        address r=token.reserves(10);bytes memory original=r.code;
+        vm.etch(r,hex"60006000f3");vm.expectRevert();gate.verify(terms,sig);vm.etch(r,original);
+        address w=gate.witnesses(0);vm.etch(w,hex"60006000f3");vm.expectRevert();gate.verify(terms,sig);
+        vm.etch(w,hex"");require(gate.verify(terms,sig));
+        vm.chainId(8453);vm.expectRevert();gate.verify(terms,sig);
+    }
+    function testWitnessAttestationRejectsPendingAndRotatedOwner() public {
+        V4LegacyWitnessAttestationLocal gate=witnessGate();
+        bytes[3] memory sig=witnessSignatures(gate.digest(terms.sealId));
+        address[] memory owners=wallet.getOwners();address w=gate.witnesses(0);
+        quorum(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],w,START,START+1 hours));
+        vm.expectRevert();gate.verify(terms,sig);
+        bytes memory swap=abi.encodePacked(abi.encodeWithSignature("swapOwner(address,address,address)",owners[3],owners[4],w),uint256(1));
+        vm.warp(START+2 days);
+        require(wallet.execTransaction(address(wallet),0,swap,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigsTo(address(wallet),swap,3)));
+        vm.expectRevert();gate.verify(terms,sig);
     }
 }

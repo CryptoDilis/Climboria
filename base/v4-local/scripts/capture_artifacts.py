@@ -26,6 +26,7 @@ CONTRACTS = {
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
     "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
+    "V4LegacyWitnessAttestationLocal.sol": ["V4LegacyWitnessAttestationLocal"],
     "V4GovernedModularSafeLocal.sol": ["V4GovernedModularSafeLocal"],
     "V4GovernedModularBindingVerifierLocal.sol": ["V4GovernedModularBindingVerifierLocal"],
     "V4GovernedModularProvenanceLocal.sol": ["V4GovernedModularProvenanceLocal"],
@@ -113,7 +114,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
