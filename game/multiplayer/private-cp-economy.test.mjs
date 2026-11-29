@@ -190,3 +190,60 @@ test('personal storage upgrade and CP recycling commit together across retries',
  assert.equal(final.vault.tier,1);
  assert.equal((await restarted.supply()).unmined,CP_MAX-100);
 });
+
+
+test('enhancement CP spending is denied without an atomic equipment effect',async()=>{
+ const f=fixture(),cp=f.make(),order='enhancement_order_one';
+ await cp.initialize(init);
+ f.earn('enhancement_funding_one');
+ await cp.earn(s,'enhancement_funding_one');
+ f.spend(order,s,10,'enhancement');
+ assert.equal((await cp.spend(s,order)).reason,'cp-spend-service-unavailable');
+ assert.equal((await cp.inspect(s)).balance,50);
+ assert.equal((await cp.supply()).unmined,CP_MAX-50);
+ assert.equal((await cp.historyReceipt(s,order)).ok,false);
+});
+
+test('trusted enhancement effect and CP debit commit once in the same transaction',async()=>{
+ const f=fixture(),order='enhancement_order_two',key='test:enhanced-weapon';
+ const applyWeaponEnhancement=async(tx,p)=>{
+  assert.deepEqual(p,{sessionId:s,accountId:a,orderId:order,purpose:'enhancement',cost:10});
+  await tx.put(key,{level:1});
+  return {ok:true,revalidate:()=>true,service:{level:1}};
+ };
+ const make=()=>createPrivateCpEconomy({...f.opts,applyWeaponEnhancement});
+ const cp=make();await cp.initialize(init);
+ f.earn('enhancement_funding_two');await cp.earn(s,'enhancement_funding_two');
+ f.spend(order,s,10,'enhancement');
+ const results=await Promise.all([cp.spend(s,order),make().spend(s,order)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ assert.equal(results.filter(r=>r.reason==='cp-replay').length,1);
+ assert.deepEqual(f.data().get(key),{level:1});
+ assert.equal((await make().inspect(s)).balance,40);
+ assert.equal((await make().supply()).unmined,CP_MAX-40);
+ assert.deepEqual((await make().historyReceipt(s,order)).receipt.service,{level:1});
+});
+
+test('enhancement effect denial, revocation and receipt failure roll back CP and item writes',async()=>{
+ for(const mode of ['denied','revoked','receipt-failure']){
+  const f=fixture(),order='enhancement_order_three',key='test:enhanced-weapon';
+  let valid=true;
+  const applyWeaponEnhancement=async(tx)=>{
+   await tx.put(key,{level:1});
+   if(mode==='denied')return {ok:false};
+   return {ok:true,revalidate:()=>valid,service:{level:1}};
+  };
+  const make=()=>createPrivateCpEconomy({...f.opts,applyWeaponEnhancement});
+  const cp=make();await cp.initialize(init);
+  f.earn('enhancement_funding_three');await cp.earn(s,'enhancement_funding_three');
+  f.spend(order,s,10,'enhancement');
+  if(mode==='revoked')valid=false;
+  if(mode==='receipt-failure')f.setFail(4);
+  assert.equal((await cp.spend(s,order)).reason,'cp-storage-unavailable');
+  f.setFail(0);
+  assert.equal(f.data().get(key),undefined);
+  assert.equal((await make().inspect(s)).balance,50);
+  assert.equal((await make().supply()).unmined,CP_MAX-50);
+  assert.equal((await make().historyReceipt(s,order)).ok,false);
+ }
+});

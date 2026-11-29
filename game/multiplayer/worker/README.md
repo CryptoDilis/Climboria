@@ -125,3 +125,13 @@ Confirm the reserve/circulation totals and account isolation on protected stagin
 Protected deployments may enable `GAME_STORAGE_ENROLLMENT_ENABLED=true` with `GAME_STORAGE_PROFILE_ENABLED=true`. After a successful verified registered ticket issuance, the Worker starts bounded background enrollment in the existing account Durable Object. First enrollment initializes 20 empty backpack slots and 30 empty vault slots. Repeated admissions retain existing inventory and capacity. The Profile reads committed records and may briefly show unavailable after a first admission. Enrollment failures leave multiplayer admission usable and are retried on a subsequent admission. Verify the protected Worker and registered accounts before enabling either flag.
 
 Protected staging can enable `GAME_STORAGE_MOVEMENT_ENABLED=true` alongside `GAME_STORAGE_PROFILE_ENABLED=true` to exercise the existing registered encumbrance tiers in the playable client. The Worker marks only a verified storage projection as eligible to affect movement. Rollout and combat authority remain separate.
+
+### Registered equipment
+
+`GAME_STORAGE_EQUIPMENT_ENABLED=true` alongside `GAME_STORAGE_PROFILE_ENABLED=true` adds registered weapon and shield slot changes. The authenticated Profile receives a revision and backpack indices for the two slots. `POST /storage/equipment` uses that revision to atomically equip a matching stack or clear a slot. The authenticated account is derived from the provider bearer. Slot assignments keep the item and its weight in the backpack. Protected acceptance is required before rollout.
+
+### Registered CP capacity upgrades
+
+Protected staging can enable `GAME_STORAGE_UPGRADES_ENABLED=true` together with the CP and storage Profile flags. A real ledger-backed Profile exposes server quotes. `POST /storage/upgrade` accepts purpose, storage revision and a unique UUID. The existing atomic CP and storage services determine the price, apply the tier, and return spent CP to the reserve. The request never supplies price, balance or the affected account. Enrollment, CP earning and storage transfer permissions remain separate.
+
+`GAME_STORAGE_DEATH_HISTORY_ENABLED=true` allows the authenticated storage Profile to show a committed death record. The feature reports tracked events from the death transaction onward. The read includes cause, timestamp and drop count only.

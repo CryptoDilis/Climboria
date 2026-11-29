@@ -8,7 +8,7 @@
  * authorize gameplay state. PvP damage and grabbing remain disabled.
  */
 import {PresenceRoom} from '../presence-room.mjs';
-import {modernItem} from '../../modern-gear.mjs';
+import {modernItem,quoteWeaponEnhancement,weaponEnhancementStats} from '../../modern-gear.mjs';
 import {createPrivatePersonalStorage} from '../private-personal-storage.mjs';
 import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 import {ServerCombatState} from '../server-combat-state.mjs';
@@ -25,17 +25,20 @@ function approvedCpProvisioning(body,env){
 }
 const storageEnrollmentEnabled=env=>env?.GAME_STORAGE_ENROLLMENT_ENABLED==='true'&&
  env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+const storageUpgradeEnabled=env=>env?.GAME_STORAGE_UPGRADES_ENABLED==='true'&&
+ env?.GAME_STORAGE_PROFILE_ENABLED==='true'&&env?.GAME_CP_PROFILE_ENABLED==='true';
+const storageEquipmentEnabled=env=>env?.GAME_STORAGE_PROFILE_ENABLED==='true'&&env?.GAME_STORAGE_EQUIPMENT_ENABLED==='true';
 function registeredOwner(accountId){
  return (sessionId,roomId)=>sessionId===accountId?
   {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
 }
-function registeredStorage(storage,accountId,resolveSeed){
+function registeredStorage(storage,accountId,resolveSeed,resolveUpgrade=null){
  return createPrivatePersonalStorage({roomId:STORAGE_AUTHORITY,storage,resolveOwner:registeredOwner(accountId),
-  resolveTransfer:()=>null,resolveSeed,
+  resolveTransfer:()=>null,resolveSeed,resolveUpgrade,
   resolveItem(id){
    const item=modernItem(id);
    return item?.weightGrams&&['weapon','shield'].includes(item.kind)?
-    {id,weightGrams:item.weightGrams,stackLimit:1}:null;
+    {id,weightGrams:item.weightGrams,stackLimit:1,slot:item.kind==='weapon'?'main-hand':'off-hand'}:null;
   }
  });
 }
@@ -225,13 +228,17 @@ export const gateway={
    },origin);
   }
   if(!validOrigin(req))return response(403,{error:'origin-not-allowed'},origin);
-  if(url.pathname==='/cp/profile'){
-   if(!profileEnabled(env))return response(404,{error:'not-found'},origin);
+  if(url.pathname==='/cp/profile'||url.pathname==='/storage/equipment'||url.pathname==='/storage/upgrade'){
+   const equipmentWrite=url.pathname==='/storage/equipment',upgradeWrite=url.pathname==='/storage/upgrade';
+   const mutation=equipmentWrite||upgradeWrite;
+   const enabled=equipmentWrite?storageEquipmentEnabled(env):upgradeWrite?storageUpgradeEnabled(env):profileEnabled(env);
+   if(!enabled)return response(404,{error:'not-found'},origin);
    if(req.method==='OPTIONS')
     return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
-     'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization',
+     'access-control-allow-methods':mutation?'POST,OPTIONS':'GET,OPTIONS',
+     'access-control-allow-headers':mutation?'authorization,content-type':'authorization',
      'cache-control':'no-store'}});
-   if(req.method!=='GET'||url.search)return response(400,{error:'invalid-request'},origin);
+   if(req.method!==(mutation?'POST':'GET')||url.search)return response(400,{error:'invalid-request'},origin);
    if(!env.ROOMS||!env.SUPABASE_PUBLISHABLE_KEY||!env.SUPABASE_URL)
     return response(503,{error:'cp-unavailable'},origin);
    const authorization=req.headers.get('Authorization')||'';
@@ -239,17 +246,26 @@ export const gateway={
    if(!match||match[1].length>MAX_AUTH_BYTES)return response(401,{error:'login-required'},origin);
    const user=await verifyRegisteredUser(authorization,env,origin);
    if(user instanceof Response)return user;
+   const payload={accountId:user.id};
+   if(mutation){
+    const intent=await readBoundedJSON(req);
+    if(!intent||typeof intent!=='object')return response(400,{error:'invalid-request'},origin);
+    if(equipmentWrite)Object.assign(payload,{slot:intent.slot,index:intent.index,revision:intent.revision});
+    else Object.assign(payload,{purpose:intent.purpose,id:intent.id,revision:intent.revision});
+   }
    try{
+    const path=equipmentWrite?'/_storage-equipment':upgradeWrite?'/_storage-upgrade':'/_cp-profile';
     const result=await withGatewayDeadline(async signal=>{
      const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
-     const reply=await cp.fetch(new Request('https://room.internal/_cp-profile',{
-      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accountId:user.id}),signal
+     const reply=await cp.fetch(new Request('https://room.internal'+path,{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal
      }));
-     return reply.ok?await reply.json():null;
+     return {status:reply.status,body:reply.ok?await reply.json():null};
     },TICKET_ISSUE_DEADLINE_MS);
-    if(result?.ok===true)return response(200,result,origin);
+    if(result.body?.ok===true)return response(200,result.body,origin);
+    if(mutation&&result.status===409)return response(409,{error:equipmentWrite?'equipment-changed':'upgrade-unavailable'},origin);
    }catch{}
-   return response(503,{error:'cp-unavailable'},origin);
+   return response(503,{error:mutation?'storage-unavailable':'cp-unavailable'},origin);
   }
   if(url.pathname==='/ticket'&&req.method==='OPTIONS')
    return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
@@ -359,6 +375,41 @@ export class JarrellRoom {
    if(result.ok||result.reason==='storage-already-initialized')return response(200,{ok:true});
    return response(503,{error:'storage-enrollment-unavailable'});
   }
+  if(url.pathname==='/_storage-equipment'&&req.method==='POST'){
+   if(!storageEquipmentEnabled(this.env))return response(404,{error:'not-found'});
+   const payload=await readBoundedJSON(req);
+   if(typeof payload?.accountId!=='string'||!uuid.test(payload.accountId))return response(400,{error:'invalid-account'});
+   const {accountId,slot,index,revision}=payload;
+   const inventory=registeredStorage(this.state.storage,accountId,()=>null);
+   const result=await inventory.setEquipment(accountId,{slot,index,revision});
+   if(result.ok)return response(200,{ok:true});
+   if(result.reason==='personal-storage-unavailable')return response(503,{error:'equipment-unavailable'});
+   return response(409,{error:'equipment-changed'});
+  }
+  if(url.pathname==='/_storage-upgrade'&&req.method==='POST'){
+   if(!storageUpgradeEnabled(this.env))return response(404,{error:'not-found'});
+   const intent=await readBoundedJSON(req);
+   if(typeof intent?.accountId!=='string'||!uuid.test(intent.accountId)||typeof intent.id!=='string'||!uuid.test(intent.id)||
+      !['bag-expansion','vault-expansion'].includes(intent.purpose)||!Number.isSafeInteger(intent.revision)||intent.revision<0)
+    return response(409,{error:'upgrade-unavailable'});
+   const {accountId,purpose,revision}=intent,orderId=accountId+'_'+intent.id;
+   const owner=registeredOwner(accountId);
+   const storage=this.state.storage;
+   const inventory=registeredStorage(storage,accountId,()=>null,(sessionId,order,roomId)=>sessionId===accountId&&order===orderId?
+    {roomId,sessionId,accountId,orderId,purpose,revision,eligible:true}:null);
+   const view=await inventory.inspect(accountId);
+   const quote=view.upgrades?.[purpose==='bag-expansion'?'bag':'vault'];
+   if(!view.ok||view.revision!==revision||!quote)return response(409,{error:'upgrade-unavailable'});
+   const cp=createPrivateCpEconomy({roomId:CP_AUTHORITY,storage,resolveOwner:owner,
+    resolveEarn:()=>null,resolveInitialization:()=>false,applyStorageUpgrade:inventory.applyUpgradeInTransaction,
+    resolveSpend:(sessionId,order,roomId)=>sessionId===accountId&&order===orderId?
+     {roomId,sessionId,accountId,orderId,purpose,cost:quote.cost,verified:true}:null
+   });
+   const result=await cp.spend(accountId,orderId);
+   if(result.ok)return response(200,{ok:true});
+   if(result.reason==='cp-storage-unavailable')return response(503,{error:'upgrade-unavailable'});
+   return response(409,{error:'upgrade-unavailable'});
+  }
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
    if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
@@ -383,13 +434,28 @@ export class JarrellRoom {
       const result=await inventory.inspect(accountId);
       if(result.ok){
        const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;
-       const backpackItems=result.backpack.stacks.map(({item:id,quantity})=>{
+       const projectGear=({item:id,quantity,enhancementLevel=0,enhancementHistory,durability})=>{
         const {name,kind,weightGrams,damage,speed,blockPercent}=modernItem(id);
-        return {name,kind,quantity,weightGrams,damage,speed,blockPercent};
-       });
+        const enhanced=weaponEnhancementStats(id,enhancementLevel);
+        const quote=quoteWeaponEnhancement(id,enhancementLevel);
+        return {name,kind,quantity,weightGrams,damage,speed,blockPercent,
+         ...(enhanced?{enhancementLevel:enhanced.level,damageHundredths:enhanced.damageHundredths}:{}),
+         ...(durability!==undefined?{durability}:{}),...(enhancementHistory?{enhancementHistory}:{}),
+         ...(quote?{nextEnhancement:{level:quote.next.level,costCp:quote.costCp,chanceBasisPoints:quote.chanceBasisPoints}}:{})};
+       };
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
-        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
+        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems:result.backpack.stacks.map(projectGear),
+        vaultItems:result.vault.stacks.map(projectGear),
         ...(storageMovementEnabled(this.env)?{affectsGameplay:true}:{})};
+       if(this.env.GAME_STORAGE_DEATH_HISTORY_ENABLED==='true'&&result.deathHistory)
+        fields.storage.deaths=result.deathHistory;
+       if(storageUpgradeEnabled(this.env)&&Object.hasOwn(fields,'balance')&&result.upgrades){
+        fields.storage.upgrades={revision:result.revision,...result.upgrades};
+       }
+       if(storageEquipmentEnabled(this.env)){
+        const itemIndex=slot=>result.backpack.stacks.findIndex(stack=>stack.id===result.equipment[slot]);
+        fields.storage.equipment={revision:result.revision,mainHand:itemIndex('main-hand'),offHand:itemIndex('off-hand')};
+       }
       }
      }
      return fields;
