@@ -693,8 +693,8 @@ gearModal.addEventListener('keydown',event=>{
 });
 document.getElementById("menuInventory").addEventListener("click",()=>openModal("levelInventoryModal"));
 document.getElementById("menuArena").addEventListener("click",()=>openModal("arenaStatusModal"));
-document.querySelectorAll("[data-close]").forEach(button=>button.addEventListener("click",()=>document.getElementById(button.dataset.close)?.classList.remove("open")));
-document.querySelectorAll(".menu-modal").forEach(modal=>{modal.addEventListener("click",event=>{if(event.target===modal)modal.classList.remove("open")});modal.addEventListener("keydown",event=>{if(event.key==="Escape")modal.classList.remove("open")})});
+document.querySelectorAll('[data-close]:not([data-close="levelShopModal"])').forEach(button=>button.addEventListener("click",()=>document.getElementById(button.dataset.close)?.classList.remove("open")));
+document.querySelectorAll(".menu-modal:not(#levelShopModal)").forEach(modal=>{modal.addEventListener("click",event=>{if(event.target===modal)modal.classList.remove("open")});modal.addEventListener("keydown",event=>{if(event.key==="Escape")modal.classList.remove("open")})});
 function launchGameLevel(level){
  if(!heroAuthChecked){
   document.getElementById('heroGateNotice').textContent='Checking account session… Use Play as Guest for immediate guest exploration.';
