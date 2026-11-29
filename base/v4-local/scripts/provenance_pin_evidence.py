@@ -2,7 +2,9 @@
 import re
 
 ARGS_BYTES = {"V4ModularSafeLocal":128, "V4ModularExactProvenanceLocal":32,
-              "V4ModularGenesisLocal":512}
+              "V4ModularGenesisLocal":512, "V4GovernedModularGenesisLocal":512,
+              "V4LegacyActivationSafeLocal":64, "V4LegacyGovernedGenesisLocal":64,
+              "V4LegacyGovernedReserveLocal":64}
 
 
 def check_provenance_pin(actual, source):
