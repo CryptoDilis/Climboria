@@ -19,10 +19,12 @@ interface IModularReserveIdentityLocal {
 /// @dev The guard creates this exact verifier and pins its runtime in its constructor.
 contract V4ModularBindingVerifierLocal {
     error InvalidStage();
+    // Exact compiler runtime from #1269 run 46243041901; both clean builds must reproduce it.
+    bytes32 public constant PROVENANCE_RUNTIME_HASH = 0x0e17de41e648fc753feade69965018a2ef5d2646a1735d44ec5905620220627a;
     function verify(address stage,bytes32 plan,bytes32 record,address controller,address marketing)
         external view returns(address asset,bytes32 h)
     {
-        if(block.chainid!=31337||stage.codehash!=keccak256(type(V4ModularExactProvenanceLocal).runtimeCode))revert InvalidStage();
+        if(block.chainid!=31337||stage.codehash!=PROVENANCE_RUNTIME_HASH)revert InvalidStage();
         V4ModularExactProvenanceLocal s=V4ModularExactProvenanceLocal(stage);
         asset=address(s.token());h=asset.codehash;
         if(s.controller()!=controller||V4ModularGenesisLocal(asset).marketing()!=marketing)revert InvalidStage();
@@ -37,7 +39,7 @@ contract V4ModularBindingVerifierLocal {
         return a[i];
     }
     function verifyReserve(address stage,address asset,address controller,uint256 i) external view returns(address a,bytes32 h){
-        if(block.chainid!=31337||i>=11||stage.codehash!=keccak256(type(V4ModularExactProvenanceLocal).runtimeCode)||
+        if(block.chainid!=31337||i>=11||stage.codehash!=PROVENANCE_RUNTIME_HASH||
            controller.code.length==0)revert InvalidStage();
         V4ModularExactProvenanceLocal s=V4ModularExactProvenanceLocal(stage);
         if(address(s.token())!=asset||s.controller()!=controller||s.tokenHash()!=asset.codehash)revert InvalidStage();

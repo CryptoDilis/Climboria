@@ -8,7 +8,7 @@ import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
 import {V4ModularSafeLocal} from "../src/V4ModularSafeLocal.sol";
 import {V4CanonicalStakeRewardsLocal,V4CanonicalStakePrincipalLocal} from "../src/V4CanonicalStakingLocal.sol";
 import {V4BoundVestingLocal} from "../src/V4BoundVestingLocal.sol";
-import {V4FiveStageVerifierLocal} from "../src/V4FiveStageVerifierLocal.sol";
+import {V4ModularBindingVerifierLocal} from "../src/V4ModularBindingVerifierLocal.sol";
 import {IV4DistributionControl,V4DistributionLocal} from "../src/V4DistributionLocal.sol";
 import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
 import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
@@ -225,5 +225,23 @@ contract V4ModularSafeLocalTest {
         vm.prank(PAYEE);r.claim(0);
         require(r.paid()==1000&&token.balanceOf(PAYEE)==1100&&token.balanceOf(address(r))==r.ALLOCATION()-1000);
         require(token.totalSupply()==888888888000000&&guard.registry().memberCount()==5);
+    }
+
+    function testFixedProvenancePinRejectsChangedRuntimeAtBothBoundaries() public {
+        V4ModularBindingVerifierLocal verifier=guard.stageVerifier();
+        address a=address(stage);
+        bytes32 plan=stage.expectedPlan();bytes32 record=stage.record();
+        bytes memory original=a.code;
+        require(verifier.PROVENANCE_RUNTIME_HASH()==a.codehash);
+        require(verifier.PROVENANCE_RUNTIME_HASH()==keccak256(type(V4ModularExactProvenanceLocal).runtimeCode));
+        (address asset,bytes32 h)=verifier.verify(a,plan,record,address(guard),MARKETING);
+        require(asset==address(token)&&h==asset.codehash);
+        vm.etch(a,bytes.concat(original,hex"00"));
+        vm.expectRevert();verifier.verify(a,plan,record,address(guard),MARKETING);
+        vm.expectRevert();verifier.verifyReserve(a,asset,address(guard),10);
+        vm.etch(a,original);
+        verifier.verify(a,plan,record,address(guard),MARKETING);
+        (address r,bytes32 rh)=verifier.verifyReserve(a,asset,address(guard),10);
+        require(r==token.reserves(10)&&rh==r.codehash);
     }
 }

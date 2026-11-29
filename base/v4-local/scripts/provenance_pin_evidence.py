@@ -1,0 +1,21 @@
+"""Local provenance runtime pin and static constructor argument size gates."""
+import re
+
+ARGS_BYTES = {"V4ModularSafeLocal":128, "V4ModularExactProvenanceLocal":32,
+              "V4ModularGenesisLocal":512}
+
+
+def check_provenance_pin(actual, source):
+    pins = re.findall(r"bytes32 public constant PROVENANCE_RUNTIME_HASH = (0x[0-9a-f]{64});", source)
+    if len(pins)!=1 or pins[0]!=actual:
+        raise ValueError("fixed provenance runtime mismatch")
+    return actual
+
+
+def check_initcode(name, creation_bytes):
+    if type(creation_bytes) is not int or creation_bytes<=0:
+        raise ValueError("invalid creation size")
+    total=creation_bytes+ARGS_BYTES[name]
+    if total>49152:
+        raise ValueError("initcode including constructor arguments exceeds EIP-3860: "+name)
+    return total

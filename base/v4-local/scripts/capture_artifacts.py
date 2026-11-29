@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from factory_pin_evidence import factory_runtime_hash, FACTORIES
+from provenance_pin_evidence import check_provenance_pin, check_initcode
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACTS = {
@@ -93,6 +94,13 @@ def capture():
                 raise ValueError("size exceeded: " + name)
             if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+            if name == "V4ModularExactProvenanceLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                check_provenance_pin(runtime["keccak256"],
+                    (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
+            # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal"):
+                creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
                 "metadataSha256": sha(canonical(meta)),
