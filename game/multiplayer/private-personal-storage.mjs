@@ -8,6 +8,7 @@ const dropKey = id => PREFIX + 'death:' + id;
 const DEATH_CAUSES = new Set(['pvp', 'wildlife', 'fall', 'drowning', 'starvation', 'environment', 'trap', 'intentional']);
 const DEATH_RECOVERY_MS = 90_000;
 const MAX_DEATH_STACK_COUNT = 120;
+const DEATH_HISTORY_LIMIT = 10;
 const timeOk = n => Number.isSafeInteger(n) && n >= 0;
 const pointOk = p => p && [p.x, p.y, p.z].every(n => Number.isFinite(n) && Math.abs(n) <= 100_000);
 export const STARTING_BACKPACK_SLOTS = 20;
@@ -105,10 +106,20 @@ export function createPrivatePersonalStorage({
       if (!equipmentSlots.has(slot) || !equipped || equipped.quantity !== 1 ||
           resolveItem(equipped.item, ROOM)?.slot !== slot) return null;
     }
+    const history = record.deathHistory;
+    if (history !== undefined && (!int(history?.count, 1, Number.MAX_SAFE_INTEGER) || !Array.isArray(history.entries) ||
+        history.entries.length !== Math.min(history.count, DEATH_HISTORY_LIMIT) ||
+        !history.entries.every(entry => timeOk(entry?.atMs) && DEATH_CAUSES.has(entry.cause) && int(entry.droppedStacks, 0, MAX_DEATH_STACK_COUNT)))) return null;
     return {
       ok: true,
       revision: record.revision,
       equipment: { ...equipment },
+      deathHistory: history ? { count: history.count, entries: history.entries.map(({atMs,cause,droppedStacks})=>({atMs,cause,droppedStacks})) } : null,
+      upgrades: record.deadBy ? null : {
+        bag: bagTier < bagCosts.length ? { cost: bagCosts[bagTier], slots: bagSlots + 10,
+          capacityGrams: capacityGrams + 15_000 * (bagTier + 1) } : null,
+        vault: vaultTier < vaultCosts.length ? { cost: vaultCosts[vaultTier], slots: vaultSlots + 20 } : null,
+      },
       backpack: {
         ...loadProfile(record.backpack.length, bagSlots, grams, capacityGrams + 15_000 * bagTier),
         tier: bagTier,
@@ -270,7 +281,10 @@ export function createPrivatePersonalStorage({
       const drop = { version: 1, id: deathId, owner: proof.accountId, position: proof.position,
         openedAtMs: proof.atMs, expiresAtMs, status, stacks: dropped };
       const equipment = Object.fromEntries(Object.entries(record.equipment ?? {}).filter(([, id]) => !selected.has(id)));
-      await tx.put(key, { ...record, revision: record.revision + 1, deadBy: deathId, equipment,
+      const history = record.deathHistory ?? { count: 0, entries: [] };
+      const deathHistory = { count: Math.min(Number.MAX_SAFE_INTEGER, history.count + 1), entries:
+        [{atMs:proof.atMs,cause:proof.cause,droppedStacks:dropped.length}, ...history.entries].slice(0, DEATH_HISTORY_LIMIT) };
+      await tx.put(key, { ...record, revision: record.revision + 1, deadBy: deathId, equipment, deathHistory,
         backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
       await tx.put(dropKey(deathId), drop);
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);

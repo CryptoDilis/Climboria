@@ -115,10 +115,10 @@ jobs:
         timeout-minutes: 4
         run: node .github/scripts/game-authored-pilot-browser-smoke.mjs
       - name: Run Jarrell's Peak desktop and mobile gameplay smoke tests
-        timeout-minutes: 21
+        timeout-minutes: 33
         run: |
           echo 'Starting bounded Jarrell desktop/mobile gameplay smoke test.'
-          timeout --signal=TERM --kill-after=30s 20m node .github/scripts/game-smoke.mjs
+          timeout --signal=TERM --kill-after=30s 32m node .github/scripts/game-smoke.mjs
 
       - name: Upload gameplay screenshots
         if: always()

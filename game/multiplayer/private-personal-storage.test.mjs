@@ -195,6 +195,8 @@ test('authoritative death protects prior vault holdings and allows one grounded 
   const death = await vault.dropOnDeath(f.deathId);
   assert.deepEqual(death, {ok:true, deathId:f.deathId, status:'open', expiresAtMs:95_000, droppedStacks:1});
   assert.equal((await vault.dropOnDeath(f.deathId)).reason, 'death-loot-replay');
+  assert.deepEqual((await f.make().inspect(alice)).deathHistory,{count:1,entries:[{atMs:5000,cause:'drowning',droppedStacks:1}]});
+  assert.equal((await f.make().inspect(bob)).deathHistory,null);
   assert.equal((await vault.inspect(alice)).backpack.occupied, 0);
   assert.deepEqual((await vault.inspect(alice)).vault.stacks, [rope]);
   assert.equal((await vault.transfer(alice, f.permit(alice, 'request_while_dead', rope.id, 'vault', 2))).reason, 'storage-transfer-denied');
@@ -215,6 +217,7 @@ test('authoritative death protects prior vault holdings and allows one grounded 
   assert.equal((await vault.respawnAfterDeath(f.deathId)).reason, 'death-respawn-denied');
   f.spawn(true);
   assert.equal((await vault.respawnAfterDeath(f.deathId)).ok, true);
+  assert.equal((await f.make().inspect(alice)).deathHistory.count,1);
   assert.equal((await vault.transfer(alice, f.permit(alice, 'request_after_spawn', rope.id, 'vault', 3))).ok, true);
 });
 

@@ -753,7 +753,7 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
- let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null,equipmentOwner=null,equipmentWrite=null;
+ let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null,storageWriteOwner=null,storageWrite=null;
  function clearCpProfile(){
   cpProfileRead?.abort();
   cpProfileRead=null;
@@ -769,7 +769,7 @@
  function refreshCpProfile(afterAdmission=false){
   if(disposed||(!afterAdmission&&!profileOpen()))return;
   clearCpProfile();
-  equipmentOwner=null;
+  storageWriteOwner=null;
   publishCpProfile(null);
   const request=new AbortController();
   cpProfileRead=request;
@@ -813,8 +813,19 @@
      const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
      const validEquipment=validItems&&equipped&&validTotal(equipped.revision)&&
       validSlot(equipped.mainHand,'weapon')&&validSlot(equipped.offHand,'shield');
-     equipmentOwner=validEquipment?session.user.id:null;
-     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null};
+     const quotes=inventory.upgrades;
+     const validQuote=(quote,slots)=>quote===null||(quote&&validTotal(quote.cost)&&quote.cost>0&&quote.slots===slots);
+     const validUpgrades=cpAvailable&&quotes&&validTotal(quotes.revision)&&
+      validQuote(quotes.bag,inventory.slots+10)&&validQuote(quotes.vault,inventory.vaultSlots+20)&&
+      (quotes.bag===null||quotes.bag.capacityGrams===inventory.capacityGrams+15000);
+     const deaths=inventory.deaths;
+     const validDeaths=deaths&&validTotal(deaths.count)&&deaths.count>0&&Array.isArray(deaths.entries)&&
+      deaths.entries.length===Math.min(deaths.count,10)&&deaths.entries.every(entry=>
+       validTotal(entry?.atMs)&&entry.atMs<=8640000000000000&&typeof entry.cause==='string'&&/^[a-z]{3,16}$/.test(entry.cause)&&
+       validTotal(entry.droppedStacks)&&entry.droppedStacks<=120);
+     storageWriteOwner=validEquipment||validUpgrades?session.user.id:null;
+     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null,
+      upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{
      movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
@@ -828,42 +839,41 @@
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
   })();
  }
- function reportEquipment(detail){
+ function reportStorageAction(detail){
   document.dispatchEvent(new CustomEvent('climboria:equipment-status',{detail}));
  }
- document.addEventListener('climboria:equipment-change',event=>{
-  if(disposed||!equipmentOwner||equipmentWrite||
-     document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')!=='true')return;
-  const {slot,index,revision}=event.detail??{};
-  const owner=equipmentOwner,epoch=cpAuthEpoch,controller=new AbortController();
+ function mutateRegisteredStorage(event,endpoint,label){
+  if(disposed||!storageWriteOwner||storageWrite||!profileOpen())return;
+  const owner=storageWriteOwner,epoch=cpAuthEpoch,controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),5000);
-  equipmentWrite=controller;
-  reportEquipment('Updating equipment…');
+  storageWrite=controller;
+  reportStorageAction('Updating '+label.toLowerCase()+'…');
   void (async()=>{
-   let message='Equipment could not be updated.';
+   let message=label+' could not be updated.';
    try{
     const {data,error}=await auth.auth.getSession();
     const session=data?.session;
     if(error||controller.signal.aborted||epoch!==cpAuthEpoch||session?.user?.id!==owner||!session.access_token)return;
-    const response=await fetch(new URL('/storage/equipment',base),{
+    const response=await fetch(new URL(endpoint,base),{
      method:'POST',signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error',
-     headers:{Authorization:'Bearer '+session.access_token,'content-type':'application/json'},
-     body:JSON.stringify({slot,index,revision})
+     headers:{Authorization:'Bearer '+session.access_token,'content-type':'application/json'},body:JSON.stringify(event.detail)
     });
-    if(response.ok&&(await response.json())?.ok===true)message='Equipment updated.';
-    else if(response.status===409)message='Equipment changed or the item is unavailable. Review the current backpack.';
+    if(response.ok&&(await response.json())?.ok===true)message=label+' updated.';
+    else if(response.status===409)message=label+' changed or the action is unavailable. Review the current Profile.';
    }catch{}
    finally{
     clearTimeout(timer);
-    if(equipmentWrite===controller)equipmentWrite=null;
-    if(epoch===cpAuthEpoch&&!disposed){reportEquipment(message);refreshCpProfile();}
+    if(storageWrite===controller)storageWrite=null;
+    if(epoch===cpAuthEpoch&&!disposed){reportStorageAction(message);refreshCpProfile();}
    }
   })();
- });
+ }
+ document.addEventListener('climboria:equipment-change',event=>mutateRegisteredStorage(event,'/storage/equipment','Equipment'));
+ document.addEventListener('climboria:capacity-upgrade',event=>mutateRegisteredStorage(event,'/storage/upgrade','Capacity'));
  document.addEventListener('climboria:cp-profile-open',()=>refreshCpProfile());
  window.addEventListener('pagehide',()=>{
   ++cpAuthEpoch;
-  equipmentOwner=null;equipmentWrite?.abort();equipmentWrite=null;
+  storageWriteOwner=null;storageWrite?.abort();storageWrite=null;
   clearCpProfile();
   publishEncumbrance(null);
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
@@ -881,7 +891,7 @@
  authSubscription=auth.auth.onAuthStateChange((_event,session)=>{
   if(disposed)return;
   const profileEpoch=++cpAuthEpoch;
-  equipmentOwner=null;equipmentWrite?.abort();equipmentWrite=null;
+  storageWriteOwner=null;storageWrite?.abort();storageWrite=null;
   clearCpProfile();
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true'){
    publishCpProfile(null);
