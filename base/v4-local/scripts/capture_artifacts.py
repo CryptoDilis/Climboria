@@ -19,6 +19,8 @@ CONTRACTS = {
     "V4StakingSafeLocal.sol": ["V4StakingSafeLocal"],
     "V4LiquidityLockLocal.sol": ["V4LpLockLocal", "V4LpNoticeSafeLocal"],
     "V4LegacyDestinationLocal.sol": ["V4LegacyDestinationLocal"],
+    "V4LegacyGovernedReserveLocal.sol": ["V4LegacyGovernedReserveLocal", "V4LegacyGovernedGenesisLocal"],
+    "V4LegacyActivationSafeLocal.sol": ["V4LegacyActivationSafeLocal"],
     "V4LegacyDirectReserveLocal.sol": ["V4LegacyDirectReserveLocal", "V4LegacyGenesisCandidateLocal"],
     "V4ModularExactProvenanceLocal.sol": ["V4ModularExactProvenanceLocal"],
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
