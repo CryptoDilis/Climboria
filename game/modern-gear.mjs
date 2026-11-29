@@ -27,13 +27,19 @@ const shields = [
   ['Heavy Tactical Shield', 75, 10_000],
 ].map(([name, blockPercent, weightGrams]) => ({ name, kind: 'shield', blockPercent, weightGrams }));
 
+// Delegated initial balance, not a playtested or active combat/ownership policy.
+// Defense is a rating, not a percentage of incoming damage.
 const clothing = [
-  ['Baseball Cap', 'head'], ['Beanie', 'head'], ['Tactical Helmet', 'head'], ['Climbing Helmet', 'head'],
-  ['T-Shirt', 'upper-body'], ['Longsleeve Shirt', 'upper-body'], ['Hoodie', 'upper-body'],
-  ['Expedition Jacket', 'upper-body'], ['Tactical Vest', 'upper-body'],
-  ['Cargo Pants', 'lower-body'], ['Tactical Pants', 'lower-body'], ['Shorts', 'lower-body'], ['Joggers', 'lower-body'],
-  ['Tactical Gloves', 'hands'], ['Work Gloves', 'hands'], ['Trail Shoes', 'feet'], ['Expedition Boots', 'feet'],
-].map(([name, slot]) => ({ name, kind: 'clothing', slot }));
+  ['Baseball Cap', 'head', 100, 1], ['Beanie', 'head', 80, 1],
+  ['Tactical Helmet', 'head', 1400, 12], ['Climbing Helmet', 'head', 350, 5],
+  ['T-Shirt', 'upper-body', 180, 1], ['Longsleeve Shirt', 'upper-body', 250, 2],
+  ['Hoodie', 'upper-body', 650, 3], ['Expedition Jacket', 'upper-body', 1100, 6],
+  ['Tactical Vest', 'upper-body', 2500, 15],
+  ['Cargo Pants', 'lower-body', 550, 3], ['Tactical Pants', 'lower-body', 850, 7],
+  ['Shorts', 'lower-body', 250, 1], ['Joggers', 'lower-body', 400, 2],
+  ['Tactical Gloves', 'hands', 200, 4], ['Work Gloves', 'hands', 150, 2],
+  ['Trail Shoes', 'feet', 750, 3], ['Expedition Boots', 'feet', 1500, 6],
+].map(([name, slot, weightGrams, defenseRating]) => ({ name, kind: 'clothing', slot, weightGrams, defenseRating }));
 
 const accessories = [
   ['Lucky Ring', 'ring'], ['Silver Necklace', 'necklace'], ['Gold Bracelet', 'bracelet'],
@@ -93,3 +99,14 @@ export function quoteWeaponEnhancement(itemId, level) {
   });
 }
 
+
+// Initial balance preview only: enhancement scales the primary defense rating.
+// No change to movement, secondary resistance, durability or damage reduction.
+export function clothingEnhancementStats(itemId, level) {
+  const item = modernItem(itemId);
+  const bonusPercent = enhancementBonus(level);
+  if (item?.kind !== 'clothing' || bonusPercent === null) return null;
+  return Object.freeze({itemId:item.id, slot:item.slot, level,
+    baseDefenseRating:item.defenseRating, bonusPercent,
+    defenseRatingHundredths:item.defenseRating*(100+bonusPercent), weightGrams:item.weightGrams});
+}
