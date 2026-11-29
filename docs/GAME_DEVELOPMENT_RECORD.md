@@ -7,6 +7,12 @@
 - 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
 - Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
 
+## Private server-side forge proximity — 2026-11-29 PHT
+
+- The enhancement transaction now requires a separately resolved server station proof for the same registered human session, account and room. The fixed private Forge uses the authored fixture coordinates, surrounding collision checks and server-ticked grounded movement. A player leaving the forge cannot commit a reserved order until they return.
+- All 54 cases in the expanded enhancement CI command passed locally. The SQLite test drove real server movement away from the station while the order still claimed proximity, then verified no charge, material loss or receipt before returning and settling the original order. The existing campfire proof tests also pass.
+- This is a private movement authority. A reviewed room binding, approved weights and recipes, Worker release configuration and two-account acceptance remain open.
+
 ## Enhancement settlement validates registered storage — 2026-11-29 PHT
 
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
