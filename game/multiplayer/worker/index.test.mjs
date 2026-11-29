@@ -918,3 +918,26 @@ test('registered capacity upgrade charges canonical CP once and atomically expan
   assert.equal((await read()).storage.slots,30);
  }finally{globalThis.fetch=previousFetch}
 });
+
+test('authenticated registered Profile returns persisted weapon enhancement and effective damage',async()=>{
+ const rows=new Map(),storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const roomId='preview-personal-storage-fixture',intent='approved_weapon_seed';
+ const vault=createPrivatePersonalStorage({roomId,storage,resolveOwner:()=>null,resolveTransfer:()=>null,
+  resolveSeed:()=>({roomId,intent,verified:true,accountId:uid,backpack:[
+   {id:'enhanced_profile_stack',item:'baseball-bat',quantity:1,enhancementLevel:15}
+  ]}),resolveItem:id=>({id,weightGrams:1100,stackLimit:1})});
+ assert.equal((await vault.initialize(intent)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true'};
+ const bindings={...env(new JarrellRoom({storage},flags)),...flags};
+ const oldFetch=globalThis.fetch;
+ let identity=uid;
+ globalThis.fetch=async()=>Response.json({id:identity,is_anonymous:false});
+ const read=()=>gateway.fetch(mkRequest('/cp/profile',{headers:{Authorization:'Bearer '+token}}),bindings);
+ try{
+  assert.deepEqual((await (await read()).json()).storage.backpackItems,[{
+   name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:15,damageHundredths:8325
+  }]);
+  identity=uid2;
+  assert.equal((await read()).status,503);
+ }finally{globalThis.fetch=oldFetch}
+});

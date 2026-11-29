@@ -2377,10 +2377,10 @@ function renderRegisteredBackpack(){
  list.replaceChildren(...items.map((item,index)=>{
   const details=document.createElement('details');
   const name=document.createElement('summary');
-  name.textContent=item.name+' ×'+item.quantity;
+  name.textContent=item.name+(Number.isInteger(item.enhancementLevel)?' +'+item.enhancementLevel:'')+' ×'+item.quantity;
   const stats=document.createElement('p');
   stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
-   'Base attack damage '+item.damage+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
+   (Number.isSafeInteger(item.damageHundredths)?'Enhanced attack damage '+(item.damageHundredths/100).toFixed(2):'Base attack damage '+item.damage)+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
   details.append(name,stats);
   if(equipment){
    const main=item.kind==='weapon';
@@ -5505,6 +5505,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-death-history-7"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-enhanced-profile-8"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { weaponEnhancementStats } from '../modern-gear.mjs';
 import { authorizeWorldGrab } from './server-authority-rules.mjs';
 
 // Isolated Game ownership fixture. Personal storage has no economy or public route.
@@ -87,6 +88,8 @@ export function createPrivatePersonalStorage({
     const vaultSlots = STARTING_STORAGE_SLOTS + 20 * vaultTier;
     if (!Array.isArray(record.backpack) || record.backpack.length > bagSlots ||
         !Array.isArray(record.vault) || record.vault.length > vaultSlots) return null;
+    const copyStack = ({ id, item, quantity, enhancementLevel }) => ({ id, item, quantity,
+      ...(enhancementLevel !== undefined ? { enhancementLevel } : {}) });
     const ids = new Set();
     let grams = 0;
     for (const stacks of [record.backpack, record.vault]) {
@@ -95,6 +98,8 @@ export function createPrivatePersonalStorage({
         const item = resolveItem(stack.item, ROOM);
         if (item?.id !== stack.item || !int(item.weightGrams, 1, 100_000) ||
             !int(item.stackLimit, 1, 10_000) || !int(stack.quantity, 1, item.stackLimit)) return null;
+        if (Object.hasOwn(stack,'enhancementLevel') &&
+            (stack.quantity !== 1 || !weaponEnhancementStats(stack.item,stack.enhancementLevel))) return null;
         ids.add(stack.id);
         if (stacks === record.backpack) grams += stack.quantity * item.weightGrams;
       }
@@ -123,11 +128,11 @@ export function createPrivatePersonalStorage({
       backpack: {
         ...loadProfile(record.backpack.length, bagSlots, grams, capacityGrams + 15_000 * bagTier),
         tier: bagTier,
-        stacks: record.backpack.map(({ id, item, quantity }) => ({ id, item, quantity })),
+        stacks: record.backpack.map(copyStack),
       },
       vault: {
         occupied: record.vault.length, slots: vaultSlots, tier: vaultTier,
-        stacks: record.vault.map(({ id, item, quantity }) => ({ id, item, quantity })),
+        stacks: record.vault.map(copyStack),
       },
     };
   }
