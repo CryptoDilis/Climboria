@@ -497,6 +497,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
   player.vy-=30*dt;player.y+=player.vy*dt;
   if(player.y<floor){
    const landed=wasAirborne&&player.vy<0&&player.y<floor;
+   if(landed)player.landingSpeed=-player.vy;
    player.y=floor;player.vy=0;
    if(landed){player.jumpState='land';player.jumpStateTimer=.2;player.landCount=(player.landCount||0)+1;recordJumpPhase(player,'land');}
    else if(player.jumpState!=='land')player.jumpState='grounded';
@@ -2008,7 +2009,7 @@ function takeOver(){startClimboriaMusic();if(P.mode!='cine')return;
  if(assetHero){assetHero.visible=true;assetHero.position.set(P.x,P.y-1.75+assetHeroGroundOffset,P.z);assetHero.rotation.y=P.yaw+Math.PI;hero.visible=false;document.documentElement.dataset.climboriaHeroRenderer='glb';}else{hero.visible=false;document.documentElement.dataset.climboriaHeroRenderer='awaiting-saved-glb';}
  free(true)}
 function resetRepositionLocomotion(){
- P.breathSeconds=DIVE_AIR_SECONDS;P.drowningSeconds=0;
+ P.breathSeconds=DIVE_AIR_SECONDS;P.drowningSeconds=0;P.landingSpeed=0;
  Object.assign(P,{mode:'walk',moveTarget:null,vy:0,swim:false,swimDepth:0,
   waterBodyId:null,jumpState:'grounded',jumpStateTimer:0,jumpTrace:null});
  clearFishingCast();
@@ -3884,6 +3885,10 @@ function updateDiveBreath(dt){
  }
 }
 function gameTick(dt,cp){
+ const impact=P.landingSpeed??0;
+ P.landingSpeed=0;
+ const fallDamage=Math.min(P.maxHp,Math.round(2.5*Math.max(0,impact-18)**2));
+ if(fallDamage>0)hurt(fallDamage,'Fall impact');
  updateDiveBreath(dt);
  updateDeathLootBag();
  updateExpeditionCamp(dt);

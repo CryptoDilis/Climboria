@@ -368,6 +368,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 `game/play.html` now tracks air from the actual dive depth. Deep dives use a 30-second air budget, surfacing replenishes it, and exhaustion applies 100 damage per active second through the normal death path. A real drowning uses the same random carried-stack drop, 90-second bag, account-scoped death history and Sanctuary respawn. The HUD only shows the Air meter during a dive or recovery. Registered local position saves retain the matching water body, depth and remaining air. Chromium desktop and landscape touch verified air recovery, actual drowning, Sanctuary reset and the unchanged loot deadline. Protected multiplayer hazards remain gated.
 
+## Local landing impact and fall death — 2026-11-29 PHT
+
+`game/play.html` consumes a dry landing's downward speed once. Landings up to 18 m/s take no damage, faster landings use the initial quadratic damage curve, and entering swimmable water does not apply land impact damage. Lethal falls reuse the existing random stack, death history, 90-second recovery and Sanctuary respawn. Chromium desktop and landscape touch verified a harmless jump landing, nonfatal damage, a harmless splash and a lethal fall with a recoverable bag. The tuning is local and awaits playtesting.
+
 ## R0.3 local death-loot reachability — 2026-11-29 PHT
 
 `game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
