@@ -5,6 +5,8 @@ on:
     paths:
       - 'game/modern-gear.mjs'
       - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/private-cp-economy*.mjs'
+      - 'game/multiplayer/private-personal-storage.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - '.github/workflows/game-modern-weapon-enhancement.yml'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'game/modern-gear.mjs'
       - 'game/modern-gear.test.mjs'
+      - 'game/multiplayer/private-cp-economy*.mjs'
+      - 'game/multiplayer/private-personal-storage.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - '.github/workflows/game-modern-weapon-enhancement.yml'
@@ -28,4 +32,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-cp-economy.test.mjs
