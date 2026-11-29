@@ -10,6 +10,7 @@ on:
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
       - '.github/workflows/game-modern-weapon-enhancement.yml'
   pull_request:
     branches: [main]
@@ -21,6 +22,7 @@ on:
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
+      - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
       - '.github/workflows/game-modern-weapon-enhancement.yml'
   workflow_dispatch:
 permissions:
@@ -34,4 +36,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-cp-economy.test.mjs
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-cp-economy.test.mjs
