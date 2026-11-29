@@ -32,10 +32,10 @@ function bountyState(v,id,g){
 // All resolvers are trusted server-side adapters, not client data. No random roll or
 // amount may be supplied by a public client. Stable globally unique completion IDs
 // must be issued by authoritative activity systems. No production initialization.
-export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,resolveSpend,resolveInitialization,resolveBountyFunding=null,resolveBountyKill=null,applyStorageUpgrade=null}={}){
+export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,resolveSpend,resolveInitialization,resolveBountyFunding=null,resolveBountyKill=null,applyStorageUpgrade=null,applyWeaponEnhancement=null}={}){
  if(roomId!==ROOM||typeof storage?.transaction!=='function'||
     [resolveOwner,resolveEarn,resolveSpend,resolveInitialization].some(f=>typeof f!=='function')||
-    [resolveBountyFunding,resolveBountyKill,applyStorageUpgrade].some(f=>f!==null&&typeof f!=='function'))
+    [resolveBountyFunding,resolveBountyKill,applyStorageUpgrade,applyWeaponEnhancement].some(f=>f!==null&&typeof f!=='function'))
   throw Error('Explicit private CP authority required');
  let unavailable=false;
  async function tx(fn){if(unavailable)return deny('cp-storage-unavailable');try{return await storage.transaction(fn);}catch{unavailable=true;return deny('cp-storage-unavailable');}}
@@ -74,6 +74,14 @@ export function createPrivateCpEconomy({roomId,storage,resolveOwner,resolveEarn,
    const next={...g,unmined:g.unmined-delta,circulating:g.circulating+delta,revision:g.revision+1},account={...p,balance:p.balance+delta};
    if(!globalState(next)||!int(account.balance)||account.balance>next.circulating-next.escrowed)return deny('cp-invalid-state');
    let upgrade;
+   if(kind==='spend'&&q.purpose==='enhancement'){
+    // No enhancement charge without a transaction-bound item/material effect.
+    if(!applyWeaponEnhancement)return deny('cp-spend-service-unavailable');
+    upgrade=await applyWeaponEnhancement(t,{sessionId:session,accountId:a,orderId:i,purpose:q.purpose,cost:q.cost});
+    // Abort the transaction even if a defective effect wrote before returning denial.
+    if(upgrade?.ok!==true||typeof upgrade.revalidate!=='function'||!upgrade.revalidate()||!valid())
+     throw Error('Weapon enhancement effect denied or authority changed');
+   }
    if(kind==='spend'&&['bag-expansion','vault-expansion'].includes(q.purpose)){
     if(!applyStorageUpgrade)return deny('cp-spend-service-unavailable');
     upgrade=await applyStorageUpgrade(t,{sessionId:session,accountId:a,orderId:i,purpose:q.purpose,cost:q.cost});
