@@ -133,3 +133,22 @@ export function accessoryLuckPreview(loadout = []) {
   }
   return Object.freeze({luckRating, weightGrams, equippedSlots:slots.size});
 }
+
+
+// Initial shield balance proposal, NOT an active mitigation formula.
+// Preserve the authored base block and tier ordering. The shared progression
+// curve drives at most ten percentage points of additional preview block.
+// Actual block eligibility, stamina costs, timing and damage composition await
+// reviewed combat authority. This function must not authorize any hit.
+export const SHIELD_PREVIEW_CAP_BPS = 8500;
+export function shieldEnhancementPreview(itemId, level) {
+  const item = modernItem(itemId);
+  const bonus = enhancementBonus(level);
+  if (item?.kind !== 'shield' || bonus === null) return null;
+  const baseBlockBasisPoints = item.blockPercent * 100;
+  const bonusBlockBasisPoints = Math.floor(bonus * 1000 / 85);
+  const blockBasisPoints = Math.min(SHIELD_PREVIEW_CAP_BPS, baseBlockBasisPoints + bonusBlockBasisPoints);
+  return Object.freeze({itemId:item.id, level, baseBlockBasisPoints,
+    blockBasisPoints, addedBlockBasisPoints:blockBasisPoints-baseBlockBasisPoints,
+    weightGrams:item.weightGrams});
+}
