@@ -78,6 +78,10 @@ test('durable reservation, actual CP spend and depleted material index persist a
  f.restart();const p=f.make(),record=await f.read(accountKey);
  assert.equal(record.revision,8);assert.equal(record.backpack.length,1);
  assert.equal(record.backpack[0].enhancementLevel,1);assert.equal(record.backpack[0].durability,70);
+ const [history]=record.backpack[0].enhancementHistory;
+ assert.deepEqual(history,{previousLevel:0,level:1,success:true,costCp:10,atMs:history.atMs});
+ assert.ok(Number.isSafeInteger(history.atMs)&&history.atMs>0);
+ assert.equal(record.backpack[0].enhancementHistory.length,1);
  assert.equal(record.equipment['main-hand'],stackId);assert.equal(await f.read(indexKey),undefined);
  assert.equal((await f.read(attemptKey)).status,'settled');
  assert.equal((await p.cp.inspect(sessionId)).balance,40);
@@ -90,6 +94,7 @@ test('receipt failure rolls back inventory, material index, attempt and CP toget
  assert.equal((await m.cp.spend(sessionId,orderId)).reason,'cp-storage-unavailable');
  f.fail(null);f.restart();const p=f.make();
  assert.equal((await f.read(accountKey)).revision,7);
+ assert.equal((await f.read(accountKey)).backpack[0].enhancementHistory,undefined);
  assert.equal(await f.read(indexKey),accountId);
  assert.equal((await f.read(attemptKey)).status,'reserved');
  assert.equal((await p.cp.inspect(sessionId)).balance,50);

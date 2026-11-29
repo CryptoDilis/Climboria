@@ -1,4 +1,5 @@
-import { weaponEnhancementStats } from '../modern-gear.mjs';
+import { modernItem, weaponEnhancementStats } from '../modern-gear.mjs';
+import { validWeaponEnhancementHistory } from './modern-weapon-enhancement-policy.mjs';
 import { authorizeWorldGrab } from './server-authority-rules.mjs';
 
 // Isolated Game ownership fixture. Personal storage has no economy or public route.
@@ -88,8 +89,11 @@ export function createPrivatePersonalStorage({
     const vaultSlots = STARTING_STORAGE_SLOTS + 20 * vaultTier;
     if (!Array.isArray(record.backpack) || record.backpack.length > bagSlots ||
         !Array.isArray(record.vault) || record.vault.length > vaultSlots) return null;
-    const copyStack = ({ id, item, quantity, enhancementLevel }) => ({ id, item, quantity,
-      ...(enhancementLevel !== undefined ? { enhancementLevel } : {}) });
+    const copyStack = ({ id, item, quantity, enhancementLevel, enhancementHistory, durability }) => ({ id, item, quantity,
+      ...(enhancementLevel !== undefined ? { enhancementLevel } : {}),
+      ...(enhancementHistory ? { enhancementHistory: enhancementHistory.map(({ previousLevel, level, success, costCp, atMs }) =>
+        ({ previousLevel, level, success, costCp, atMs })) } : {}),
+      ...(durability !== undefined ? { durability } : {}) });
     const ids = new Set();
     let grams = 0;
     for (const stacks of [record.backpack, record.vault]) {
@@ -100,6 +104,10 @@ export function createPrivatePersonalStorage({
             !int(item.stackLimit, 1, 10_000) || !int(stack.quantity, 1, item.stackLimit)) return null;
         if (Object.hasOwn(stack,'enhancementLevel') &&
             (stack.quantity !== 1 || !weaponEnhancementStats(stack.item,stack.enhancementLevel))) return null;
+        if (Object.hasOwn(stack,'enhancementHistory') && (!Object.hasOwn(stack,'enhancementLevel') ||
+            !validWeaponEnhancementHistory(stack.item,stack.enhancementLevel,stack.enhancementHistory))) return null;
+        if (Object.hasOwn(stack,'durability') && (!int(stack.durability,0,100) || stack.quantity !== 1 ||
+            !['weapon','shield'].includes(modernItem(stack.item)?.kind))) return null;
         ids.add(stack.id);
         if (stacks === record.backpack) grams += stack.quantity * item.weightGrams;
       }
@@ -196,7 +204,7 @@ export function createPrivatePersonalStorage({
         delete equipment[slot];
       } else {
         const stack = record.backpack[index];
-        if (!stack || stack.quantity !== 1 || resolveItem(stack.item, ROOM)?.slot !== slot ||
+        if (!stack || stack.quantity !== 1 || stack.durability === 0 || resolveItem(stack.item, ROOM)?.slot !== slot ||
             await tx.get(stackKey(stack.id)) !== account) return deny('equipment-item-unavailable');
         if (equipment[slot] === stack.id) return view;
         equipment[slot] = stack.id;

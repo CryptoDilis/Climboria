@@ -8,7 +8,7 @@
  * authorize gameplay state. PvP damage and grabbing remain disabled.
  */
 import {PresenceRoom} from '../presence-room.mjs';
-import {modernItem,weaponEnhancementStats} from '../../modern-gear.mjs';
+import {modernItem,quoteWeaponEnhancement,weaponEnhancementStats} from '../../modern-gear.mjs';
 import {createPrivatePersonalStorage} from '../private-personal-storage.mjs';
 import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
 import {ServerCombatState} from '../server-combat-state.mjs';
@@ -434,11 +434,14 @@ export class JarrellRoom {
       const result=await inventory.inspect(accountId);
       if(result.ok){
        const {occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease}=result.backpack;
-       const backpackItems=result.backpack.stacks.map(({item:id,quantity,enhancementLevel=0})=>{
+       const backpackItems=result.backpack.stacks.map(({item:id,quantity,enhancementLevel=0,enhancementHistory,durability})=>{
         const {name,kind,weightGrams,damage,speed,blockPercent}=modernItem(id);
         const enhanced=weaponEnhancementStats(id,enhancementLevel);
+        const quote=quoteWeaponEnhancement(id,enhancementLevel);
         return {name,kind,quantity,weightGrams,damage,speed,blockPercent,
-         ...(enhanced?{enhancementLevel:enhanced.level,damageHundredths:enhanced.damageHundredths}:{})};
+         ...(enhanced?{enhancementLevel:enhanced.level,damageHundredths:enhanced.damageHundredths}:{}),
+         ...(durability!==undefined?{durability}:{}),...(enhancementHistory?{enhancementHistory}:{}),
+         ...(quote?{nextEnhancement:{level:quote.next.level,costCp:quote.costCp,chanceBasisPoints:quote.chanceBasisPoints}}:{})};
        });
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
         vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
