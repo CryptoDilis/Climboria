@@ -132,7 +132,7 @@ try {
    const {inventory}=window.__climboriaJarrellsPeak;
    inventory.splice(0,inventory.length,{name:'Reed Carp',qty:1},{name:'Wood',qty:1});
   });
-  await guestProbe.getByRole('button',{name:'Cook Fish · 1 fish + 1 Wood'}).click();
+  await guestProbe.getByRole('button',{name:'Cook Fish · 1 fish + 1 Wood'}).press('Enter');
   const cookedMeal=await guestProbe.evaluate(()=>window.__climboriaJarrellsPeak.inventory.map(item=>({...item})));
   if(cookedMeal.length!==1||cookedMeal[0].name!=='Cooked Fish'||cookedMeal[0].qty!==1)
    errors.push('Campfire did not exchange exactly one raw fish and Wood for Cooked Fish');
