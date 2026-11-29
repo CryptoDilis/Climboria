@@ -741,6 +741,9 @@ try {
   console.log('Jarrell dropped-loot direction audit:',JSON.stringify(lootDirection));
 
 
+  const temperature=await page.evaluate(()=>window.__climboriaJarrellsPeak?.temperatureExposureAudit?.());
+  if(!temperature||temperature.exposed>=37||temperature.covered!==37||temperature.swimming>=temperature.exposed||temperature.warmed!==37)
+   errors.push('Body Temperature weather, water, shelter or campfire rates failed: '+JSON.stringify(temperature));
   const wood=await page.evaluate(()=>window.__climboriaJarrellsPeak?.expeditionWoodAudit?.());
   if(!wood||Object.values(wood).includes(false))errors.push('Expedition Wood gathering and refueling failed: '+JSON.stringify(wood));
   const caveSpikeTick=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveSpikeDamageTickAudit?.()??null);

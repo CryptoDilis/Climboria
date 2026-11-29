@@ -122,6 +122,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 
 `game/play.html` tracks Hydration at one point per 20 visible gameplay seconds and shows the actual current value in the Player Profile. A water cask south of the hearth refills the meter from a grounded interaction using the existing desktop and mobile controls. The meter is browser-local and account-scoped, with no offline depletion. `game/multiplayer/game-campfire-play.test.mjs` covers the water cue and airborne denial. Chromium keyboard and landscape touch verified refilling, grounded denial and reload persistence. This initial balance affects the local meter only.
 
+## Local weather exposure and Body Temperature — 2026-11-29 PHT
+
+`game/play.html` advances the local Body Temperature meter from actual weather, swimming, tent protection and nearby lit campfire. Initial balancing converges toward 36 °C in rain, 35.5 °C in storms and 35 °C in water, with recovery toward 37 °C under shelter or at a lit fire. The meter saves with local survival progress, pauses when hidden and leaves combat and health effects for later balancing. Chromium desktop and landscape touch verified Profile warming at the actual lit hearth. The Game smoke also checks the distinct storm, shelter and swimming outcomes.
+
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
 - The existing private campsite and crafting ledgers now renew the fire and spend exactly one wood in the same transaction. Refueling checks camp and inventory revisions, the room-resolved owner, grounded placement, campfire station, and lease expiry. An active fire keeps its remaining time, and a denied or rolled-back renewal keeps its wood.
