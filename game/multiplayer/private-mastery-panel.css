@@ -29,3 +29,8 @@
   .private-mastery-panel .mastery-row { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .private-mastery-panel .mastery-progress { text-align: left; }
 }
+
+
+/* Related skill affinities remain visibly distinct from preference state. */
+.private-mastery-panel .mastery-skills + .mastery-title { margin-top: 24px; }
+.private-mastery-panel .profession-affinities { margin: 3px 0 0; color: #d4dbe2; font-size: 0.875em; }
