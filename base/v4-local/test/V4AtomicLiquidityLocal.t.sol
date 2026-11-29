@@ -113,4 +113,78 @@ contract V4AtomicLiquidityLocalTest {
         require(quote.balanceOf(FUNDER)+quote.balanceOf(address(pair))==1000000);
         require(pair.totalSupply()==a&&pair.balanceOf(address(locker))==a&&guard.funded()==a&&locker.locked()==a);
     }
+
+    function fundedFixture(uint256 a) private {
+        V4AtomicLiquiditySafeLocal.Request memory x=req(a);approveQuote(a);quorum(schedule(x));
+        vm.warp(START+2 days);quorum(fund(x));
+    }
+    function migrationReq() private view returns(V4AtomicLiquiditySafeLocal.Migration memory){
+        uint256 amount=guard.funded();
+        return V4AtomicLiquiditySafeLocal.Migration(amount,amount,locker.unlockAt(),locker.revision(),
+            guard.epoch(),block.timestamp+30 days,bytes32(uint256(77)),bytes32(uint256(88)));
+    }
+    function notice(V4AtomicLiquiditySafeLocal.Migration memory x) private view returns(bytes memory){
+        return abi.encodeCall(guard.announceMigration,(x,block.timestamp,block.timestamp+1 hours));
+    }
+    function migration(V4AtomicLiquiditySafeLocal.Migration memory x) private view returns(bytes memory){
+        return abi.encodeCall(guard.migrate,(x,block.timestamp,block.timestamp+1 hours));
+    }
+    function assertMigrated(uint256 amount,uint256 oldEnd) private view {
+        V4MockPairLocal np=guard.nextPair();V4AtomicReceiptLockLocal nl=guard.nextLocker();
+        require(guard.migrated()&&pair.retired()&&locker.retired()&&pair.totalSupply()==0&&locker.locked()==0);
+        require(climb.balanceOf(address(pair))==0&&quote.balanceOf(address(pair))==0);
+        require(np.totalSupply()==amount&&np.balanceOf(address(nl))==amount&&nl.locked()==amount&&nl.unlockAt()>=oldEnd);
+        require(climb.balanceOf(address(np))==amount&&quote.balanceOf(address(np))==amount);
+    }
+    function testMigrationTwoQuorumsNoticeAndAtomicRelock() public {
+        fundedFixture(100);V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        reject(notice(x),2);quorum(notice(x));reject(migration(x),3);
+        vm.warp(START+16 days-1);reject(migration(x),3);
+        vm.warp(START+16 days);reject(migration(x),2);quorum(migration(x));
+        assertMigrated(100,x.preserveUntil);reject(migration(x),3);
+        require(guard.nextLocker().unlockAt()>=block.timestamp+1080 days);
+        reject(schedule(req(1)),3);
+    }
+    function testMigrationNoticeCancellationAndNoShortenedTerm() public {
+        fundedFixture(100);V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        x.preserveUntil-=1;reject(notice(x),3);x=migrationReq();
+        x.announcement=0;reject(notice(x),3);x=migrationReq();
+        quorum(notice(x));bytes32 id=guard.migrationDigest(x);
+        quorum(abi.encodeCall(guard.cancelMigration,(id,1,block.timestamp,block.timestamp+1 hours)));
+        vm.warp(START+16 days);reject(migration(x),3);reject(notice(x),3);
+        require(!guard.migrated()&&locker.locked()==100);
+    }
+    function testMigrationMutationAndBackingFailureRollback() public {
+        fundedFixture(100);V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        quorum(notice(x));vm.warp(START+16 days);
+        address dst=address(guard.nextLocker());bytes memory original=dst.code;
+        vm.etch(dst,hex"60006000f3");reject(migration(x),3);vm.etch(dst,original);
+        vm.prank(address(pair));require(quote.transfer(FUNDER,1));
+        reject(migration(x),3);require(!guard.migrated()&&pair.totalSupply()==100&&locker.locked()==100);
+        vm.prank(FUNDER);require(quote.transfer(address(pair),1));
+        quorum(migration(x));assertMigrated(100,x.preserveUntil);
+    }
+    function testMigrationLateAndStaleRevisionDenied() public {
+        fundedFixture(100);V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        quorum(notice(x));V4AtomicLiquiditySafeLocal.Request memory y=req(10);approveQuote(10);quorum(schedule(y));
+        vm.warp(START+4 days);quorum(fund(y));vm.warp(START+16 days);reject(migration(x),3);
+        x=migrationReq();quorum(notice(x));vm.warp(x.deadline);reject(migration(x),3);
+        require(locker.locked()==110&&!guard.migrated());
+    }
+    function testMigrationDirectCallsAndImpossibleOutputDenied() public {
+        fundedFixture(100);V4MockPairLocal np=guard.nextPair();
+        vm.expectRevert();pair.migrateBacking(address(locker),np,100);
+        vm.expectRevert();locker.retire(100);
+        V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();x.minimumLp=101;
+        quorum(notice(x));vm.warp(START+16 days);reject(migration(x),3);
+        require(pair.balanceOf(address(locker))==100&&np.totalSupply()==0);
+    }
+    function testFuzz_MigrationConservesBothAssetsAndLock(uint256 raw,uint256 extra) public {
+        uint256 a=1+raw%1000000;fundedFixture(a);
+        V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();x.preserveUntil+=extra%1000 days;
+        quorum(notice(x));vm.warp(START+16 days);quorum(migration(x));
+        assertMigrated(a,x.preserveUntil);
+        require(climb.balanceOf(address(guard))+climb.balanceOf(address(guard.nextPair()))==ALLOCATION);
+        require(quote.balanceOf(FUNDER)+quote.balanceOf(address(guard.nextPair()))==1000000);
+    }
 }
