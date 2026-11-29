@@ -114,6 +114,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 
 `game/play.html` shows a keyboard- and touch-accessible cooking action at the lit Expedition Camp hearth. The recipe exchanges one caught fish and one Wood for one Cooked Fish. The catch tables are shared with recipe eligibility so the Old Boot stays excluded. The action checks the current ground contact, ingredients, and backpack capacity before inventory writes. The recipe produces a saved local item. Chromium verified keyboard and landscape touch cooking, full capacity and junk denial, and dismissal on leaving the hearth. All 553 local Game tests passed. Registered crafting and food consumption effects remain to be integrated.
 
+## Local hunger and Cooked Fish consumption — 2026-11-29 PHT
+
+`game/play.html` advances the local Hunger meter by one point per 30 visible gameplay seconds and stores it under the current account scope. Inspect Cooked Fish in the Player Profile to eat one portion and restore 20 points, matching the private meal recovery amount. Full Hunger, airborne movement and swimming leave the item intact. Guests have session-only Hunger. Chromium desktop and landscape touch verified one consumed unit, full-meter denial, reload persistence and separate test identities. The local meter leaves movement, combat and death rules unchanged. Registered survival effects require protected integration.
+
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
 - The existing private campsite and crafting ledgers now renew the fire and spend exactly one wood in the same transaction. Refueling checks camp and inventory revisions, the room-resolved owner, grounded placement, campfire station, and lease expiry. An active fire keeps its remaining time, and a denied or rolled-back renewal keeps its wood.
