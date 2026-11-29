@@ -1,27 +1,6 @@
 // Pure modern weapon enhancement policy. No ownership, randomness, debit or mutation authority.
-import { modernItem, enhancementBonus, enhancementTerms } from '../modern-gear.mjs';
-
-export function weaponEnhancementStats(itemId, level) {
-  const item = modernItem(itemId);
-  const bonusPercent = enhancementBonus(level);
-  if (item?.kind !== 'weapon' || bonusPercent === null) return null;
-  // Exact hundredths avoid floating point rounding and preserve authored base damage.
-  return Object.freeze({
-    itemId: item.id, level, baseDamage: item.damage, bonusPercent,
-    damageHundredths: item.damage * (100 + bonusPercent),
-    weightGrams: item.weightGrams, speed: item.speed,
-  });
-}
-
-export function quoteWeaponEnhancement(itemId, level) {
-  const current = weaponEnhancementStats(itemId, level);
-  const terms = enhancementTerms(level);
-  if (!current || !terms) return null;
-  return Object.freeze({
-    current, next: weaponEnhancementStats(itemId, terms.level),
-    costCp: terms.costCp, chanceBasisPoints: terms.chanceBasisPoints,
-  });
-}
+import { quoteWeaponEnhancement } from '../modern-gear.mjs';
+export { weaponEnhancementStats, quoteWeaponEnhancement } from '../modern-gear.mjs';
 
 // Internal candidate only: caller must supply a trusted, independently derived
 // zero-based roll, verified ownership/revision and atomic material/CP effects.
