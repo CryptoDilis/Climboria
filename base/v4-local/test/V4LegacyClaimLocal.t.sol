@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
+import {MerkleProof} from "openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol";
 import {V4LegacyClaimLocal} from "../src/V4LegacyClaimLocal.sol";
 interface VmLegacyLocal {
     function chainId(uint256) external;
@@ -103,5 +104,21 @@ contract V4LegacyClaimLocalTest {
         c.claim(record(2,100,B,b),pb);c.claim(record(1,99,A,a),pa);
         require(c.paid()==MAX&&token.balanceOf(address(c))==0&&token.balanceOf(A)==a&&token.balanceOf(B)==b);
         require(token.totalSupply()==supply);
+    }
+
+    function testLegacyIndependentOfflineMerkleVector() public {
+        (V4LegacyClaimLocal c,,)=make(record(1,99,A,60),record(2,99,B,40),100,100);
+        bytes32 m=0x1adfebe2dfc82d43916acc8a7e612fb1af956953856e669b5035fd805b7f8c15;
+        bytes32 l1=c.leafFor(address(0x10001),address(0x10002),m,100,
+            V4LegacyClaimLocal.Claim(0x0724c98c92cfeba98ad73287663712985f1a1dd78f0d6f746aa5d2a5ab50cf88,100,address(2),40));
+        bytes32 l2=c.leafFor(address(0x10001),address(0x10002),m,100,
+            V4LegacyClaimLocal.Claim(0xa9eceabc26774a0fe1a1cc75ec0717f3125a3bc75810cadb1350dd25853c6660,100,address(1),60));
+        require(l1==0x58940c22f259eff7865583c7f073d3776b8664b0c7065626b7b83e558959a1d7);
+        require(l2==0x3af1d1d48b17418b35d531f137dad3acb3ea88d0c15cc43280c29f32567d66cf);
+        bytes32 r=0x19fed27bd1bfdc4ac232ebfa4a3b60cdbcdf96fc0536377b3bc24002c5731822;
+        bytes32[] memory p=new bytes32[](1);p[0]=l2;
+        require(MerkleProof.verify(p,r,l1));
+        p[0]=l1;require(MerkleProof.verify(p,r,l2));
+        require(!MerkleProof.verify(p,r,l1));
     }
 }

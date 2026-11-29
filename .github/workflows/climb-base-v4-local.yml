@@ -43,12 +43,12 @@ jobs:
           git -C lib/safe-contracts checkout --detach FETCH_HEAD
           test "$(git -C lib/safe-contracts rev-parse HEAD)" = bf943f80fec5ac647159d26161446ac5d716a294
       - name: Synthetic legacy manifest validation
-        run: python3 -m unittest discover -s scripts -p test_legacy_manifest.py -v
+        run: python3 -m unittest discover -s scripts -p 'test_legacy_*.py' -v
       - name: Local genesis regressions and fuzz
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '199 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '200 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           forge build --sizes
       - name: Rebuild and compare local compiler evidence
