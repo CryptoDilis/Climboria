@@ -151,4 +151,79 @@ contract V4ModularSafeLocalTest {
         vm.warp(START+3 days);vm.etch(r,hex"60006000f3");reject(md(x),3);vm.etch(r,original);
         quorum(md(x));require(token.balanceOf(PAYEE)==10&&token.balanceOf(r)==8888888880000&&token.totalSupply()==888888888000000);
     }
+
+    function testCancellationTerminalAndRebindDenied() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);bytes32 id=milestone.digest(x);
+        quorum(sched(5,id));quorum(abi.encodeCall(guard.cancel,(5,id,1,START,START+1 hours)));
+        reject(sched(5,id),3);vm.warp(START+3 days);reject(md(x),3);
+        reject(abi.encodeCall(guard.bindGenesis,(binding())),3);
+        require(milestone.spent()==0);
+    }
+
+    function testSharedEvidenceWithActualSafeDistribution() public {
+        V4MilestoneLocal.Request memory x=mreq(1);approve(x);quorum(sched(5,milestone.digest(x)));
+        bytes32 salt=bytes32(uint256(999));
+        quorum(abi.encodeCall(guard.proposeDistribution,(1,PAYEE,5,x.evidence,0,salt,0,1,START,START+1 hours)));
+        address v=guard.vault(1);
+        bytes32 id=keccak256(abi.encode(block.chainid,v,address(token),uint256(1),PAYEE,uint256(5),x.evidence,uint256(0),salt,uint256(0)));
+        vm.warp(START+3 days);V4DistributionLocal(v).execute(id);reject(md(x),3);
+        require(token.balanceOf(PAYEE)==5&&milestone.spent()==0);
+    }
+
+    function testPaymentFailureRestoresScheduleAndEvidence() public {
+        V4DaoAuthorizationLocal.Request memory x=dreq(1);vote(x);bytes32 id=dao.digest(x);quorum(sched(6,id));
+        address v=guard.vault(6);uint256 balance=token.balanceOf(v);
+        vm.prank(v);require(token.transfer(address(this),balance));
+        vm.warp(START+3 days);reject(dd(x),3);
+        (,,uint8 state)=guard.schedules(keccak256(abi.encode(uint256(6),id)));
+        (address paid,)=guard.registry().consumed(x.evidence);
+        require(state==1&&paid==address(0)&&dao.spent()==0);
+        require(token.transfer(v,balance));quorum(dd(x));require(token.balanceOf(PAYEE)==20);
+    }
+
+    function testIntegratedVestingCliffAndFullConservation() public {
+        V4BoundVestingLocal t=V4BoundVestingLocal(token.reserves(7));
+        V4BoundVestingLocal a=V4BoundVestingLocal(token.reserves(9));
+        require(guard.teamBeneficiary()==TEAM&&guard.advisorBeneficiary()==ADVISOR);
+        require(t.start()==START&&a.start()==START&&t.allocation()==token.reserveAmount(7)&&a.allocation()==token.reserveAmount(9));
+        vm.warp(START+360 days);vm.expectRevert();t.release();vm.expectRevert();a.release();
+        vm.warp(START+900 days);vm.prank(PAYEE);t.release();a.release();
+        require(token.balanceOf(TEAM)==t.allocation()/2&&token.balanceOf(ADVISOR)==a.allocation()/2&&token.balanceOf(PAYEE)==0);
+        vm.warp(START+1440 days);t.release();a.release();
+        require(token.balanceOf(TEAM)==t.allocation()&&token.balanceOf(ADVISOR)==a.allocation());
+        require(token.balanceOf(address(t))==0&&token.balanceOf(address(a))==0&&token.totalSupply()==888888888000000);
+        vm.expectRevert();t.release();
+    }
+
+    function testVestingBeneficiariesExcludedFromExpenseAndRotation() public {
+        require(!guard.recipientAllowed(TEAM)&&!guard.recipientAllowed(ADVISOR));
+        address[] memory owners=wallet.getOwners();
+        reject(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],TEAM,START,START+1 hours),3);
+        reject(abi.encodeWithSignature("scheduleRotation(uint256,address,address,address,uint256,uint256)",1,owners[3],owners[4],ADVISOR,START,START+1 hours),3);
+    }
+
+    function stakeFixture() private returns(V4CanonicalStakeRewardsLocal r,V4CanonicalStakePrincipalLocal p){
+        r=V4CanonicalStakeRewardsLocal(token.reserves(0));p=r.principal();
+        require(token.balanceOf(address(r))==r.ALLOCATION()&&p.start()==START&&address(p.token())==address(token));
+        vm.prank(MARKETING);require(token.transfer(PAYEE,100));
+        vm.prank(PAYEE);token.approve(address(p),100);
+        vm.prank(PAYEE);p.stake(0,100);
+        vm.warp(START+30 days);
+    }
+
+    function stakingAuth(uint256 budget) private view returns(bytes memory){
+        return abi.encodeCall(guard.authorizeStaking,(0,budget,100,guard.epoch(),block.timestamp,block.timestamp+1 hours));
+    }
+
+    function testCanonicalStakingTwoQuorumsAndSeparatePrincipal() public {
+        (V4CanonicalStakeRewardsLocal r,V4CanonicalStakePrincipalLocal p)=stakeFixture();
+        bytes32 id=r.digest(0,1000,100,1);
+        reject(sched(0,id),3);vm.prank(REVIEWER);r.approve(0,1000,100,1);
+        reject(sched(0,id),2);quorum(sched(0,id));reject(stakingAuth(1000),3);
+        vm.prank(PAYEE);p.withdraw(0);require(p.totalLiability()==0&&token.balanceOf(PAYEE)==100);
+        vm.warp(START+32 days);reject(stakingAuth(1000),2);quorum(stakingAuth(1000));
+        vm.prank(PAYEE);r.claim(0);
+        require(r.paid()==1000&&token.balanceOf(PAYEE)==1100&&token.balanceOf(address(r))==r.ALLOCATION()-1000);
+        require(token.totalSupply()==888888888000000&&guard.registry().memberCount()==5);
+    }
 }
