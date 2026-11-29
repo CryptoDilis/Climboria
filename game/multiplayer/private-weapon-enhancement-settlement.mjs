@@ -21,6 +21,8 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveRecipe,validateRecord].some(f=>typeof f!=='function'))
     throw Error('Explicit private weapon enhancement settlement authority required');
   const stableKey=serverKey.slice();
+  const keyFingerprint=async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',stableKey)),
+    b=>b.toString(16).padStart(2,'0')).join('');
   function fact(sessionId,orderId) {
     if(!idOk(sessionId)||!idOk(orderId))return null;
     const p=resolveIntent(sessionId,orderId,ROOM);
@@ -67,7 +69,7 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
       if(!recipe||!plan(current,f,orderId,recipe,0).ok||!same(f,fact(sessionId,orderId)))
         return deny('enhancement-recipe-or-materials-denied');
       const attempt={version:1,orderId,...f,itemId:current.weapon.item,level:current.level,
-        cost:current.quote.costCp,keyId,recipe,status:'reserved'};
+        cost:current.quote.costCp,keyId,keyFingerprint:await keyFingerprint(),recipe,status:'reserved'};
       await tx.put(attemptKey(orderId),attempt);
       await tx.put(lockKey(f),orderId);
       if(!same(f,fact(sessionId,orderId))||!same(recipe,recipeFor(attempt.itemId,attempt.level)))
@@ -86,7 +88,7 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     if(!f||f.accountId!==accountId)return deny('enhancement-intent-denied');
     const attempt=await tx.get(attemptKey(orderId));
     if(attempt?.version!==1||attempt.status!=='reserved'||attempt.orderId!==orderId||
-      attempt.keyId!==keyId||attempt.cost!==cost||attempt.accountId!==accountId||
+      attempt.keyId!==keyId||attempt.keyFingerprint!==await keyFingerprint()||attempt.cost!==cost||attempt.accountId!==accountId||
       attempt.stackId!==f.stackId||attempt.revision!==f.revision||
       await tx.get(lockKey(f))!==orderId)return deny('enhancement-attempt-denied');
     const current=await owned(tx,f);
