@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {sourceDomain,sourceId,sourceIntentBytes} from './legacy_source_auth.mjs';
 import {prepareSyntheticDestination,verifySyntheticDual} from './legacy_dual_auth.mjs';
 import {checkpointBytes,publishFinalSeal,buildWitnessedProofs} from './legacy_witness.mjs';
+import {initializeSignerFence,signFencedFinalSeal,buildFencedProofs} from './legacy_witness_fence.mjs';
 import {reserveSyntheticDual} from './legacy_ledger.mjs';
 const cwd=fileURLToPath(new URL('.',import.meta.url));
 const h=(n,len=32)=>n.toString(16).padStart(2,'0').repeat(len);
@@ -145,4 +146,28 @@ test('witnessed proofs execute real local claim bytecode with conserved syntheti
  encoding:'utf8',timeout:120000,maxBuffer:1048576});
  assert.match(output,/\[PASS\] testWitnessedLocalExecution\(/);
  assert.match(output,/1 tests passed, 0 failed, 0 skipped/);
+});
+
+test('hardened final seal requires three fenced signers before proof output',t=>{
+ const f=fixture(t);f.reserve(0);f.reserve(1);
+ const path=join(f.dir,'fenced-witness.db');execFileSync('python3',['legacy_witness.py','init',path],{cwd,input:'{}'});
+ const keys=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+ const pinned=keys.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+ const manifest=digest('climb-v4-legacy-manifest-v1',{...f.doc,records:ordered(f.doc.records)});
+ const cert={schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:f.cfg.sourceDomain,campaign:f.cfg.campaign,
+ eligibilityCommitment:f.cfg.eligibilityCommitment,reservationCheckpoint:f.expected,manifest,
+ claimContract:f.cfg.claimContract,asset:f.cfg.asset,cutoff:'100',budgetRaw:'100'};
+ const expectedSeal=createHash('sha256').update(checkpointBytes(cert)).digest('hex');
+ const signatures=keys.map((k,i)=>{
+  const journal=join(f.dir,'fence-'+i+'.db');initializeSignerFence(journal,k.privateKey,pinned);
+  return signFencedFinalSeal(journal,cert,k.privateKey,pinned,cert.sourceDomain,expectedSeal);
+ });
+ const old=join(f.dir,'old-witness.db');execFileSync('python3',['legacy_witness.py','init',old],{cwd,input:'{}'});
+ publishFinalSeal(old,cert,signatures.slice(0,2),pinned,cert.sourceDomain);
+ assert.throws(()=>buildFencedProofs(old,f.path,f.doc,pinned,cert.sourceDomain,expectedSeal),/UNANIMOUS_SEAL_REQUIRED/);
+ publishFinalSeal(path,cert,signatures,pinned,cert.sourceDomain);
+ const r=buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,expectedSeal);
+ assert.equal(r.authorization,false);assert.equal(r.sealId,expectedSeal);
+ assert.equal(r.claims.length,2);
+ assert.throws(()=>buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,h(99)),/EXTERNAL_SEAL_MISMATCH/);
 });
