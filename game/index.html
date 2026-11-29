@@ -676,11 +676,20 @@ const gearModal=document.getElementById('levelShopModal');
 marketplaceButton.addEventListener('click',()=>{
  openModal('levelShopModal');gearModal.querySelector('[data-close]').focus();loadGearCatalog();
 });
+function closeGearCatalog(){
+ if(!gearModal.classList.contains('open'))return;
+ gearModal.classList.remove('open');
+ marketplaceButton.focus();
+}
 gearModal.addEventListener('click',event=>{
- if(event.target===gearModal||event.target.closest('[data-close]'))marketplaceButton.focus();
+ if(event.target===gearModal||event.target.closest('[data-close="levelShopModal"]'))closeGearCatalog();
 });
 gearModal.addEventListener('keydown',event=>{
- if(event.key==='Escape')marketplaceButton.focus();
+ // Native select popups may consume their own Escape before DOM dispatch.
+ // On a delivered Escape close the dialog first, then restore trigger focus.
+ if(event.key==='Escape'&&!event.defaultPrevented){
+  event.preventDefault();closeGearCatalog();
+ }
 });
 document.getElementById("menuInventory").addEventListener("click",()=>openModal("levelInventoryModal"));
 document.getElementById("menuArena").addEventListener("click",()=>openModal("arenaStatusModal"));
