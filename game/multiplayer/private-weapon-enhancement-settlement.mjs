@@ -9,7 +9,7 @@ const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,100}$/.test(v);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const deny=reason=>({ok:false,reason});
 const attemptKey=id=>PREFIX+'attempt:'+id;
-const lockKey=f=>PREFIX+'lock:'+f.stackId+':'+f.revision;
+const lockKey=f=>PREFIX+'lock:'+f.accountId+':'+f.stackId+':'+f.revision;
 const accountKey=id=>STORE+'account:'+id;
 const indexKey=id=>STORE+'stack:'+id;
 
