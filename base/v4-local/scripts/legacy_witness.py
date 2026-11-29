@@ -5,7 +5,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from contextlib import closing
-from legacy_manifest_gate import build_reconciled, reconcile
+from legacy_manifest_gate import build_from_reconciled, reconcile
 from validate_legacy_manifest import parse, require, hexword
 from legacy_ledger import encode
 
@@ -61,15 +61,16 @@ def build(path, payload):
     require(all(cfg[k]==cert[k] for k in ("sourceDomain","campaign","eligibilityCommitment","claimContract","asset")),"seal context")
     require(str(cfg["cutoff"])==cert["cutoff"] and str(cfg["budgetRaw"])==cert["budgetRaw"],"seal terms")
     require(preflight["manifestSha256"]==cert["manifest"],"seal manifest")
-    return build_reconciled(doc,path,cert["reservationCheckpoint"])
+    return build_from_reconciled(doc,cfg,preflight,cert["reservationCheckpoint"])
 
 
 def main(argv):
     if len(argv)!=3 or argv[1] not in ("init","publish","read","build"):
         raise SystemExit("usage: legacy_witness.py init|publish|read|build PRIVATE_LOCAL_DB")
     try:
-        data=parse(sys.stdin.buffer.read(1048577))
-        require(len(encode(data))<=1048576,"input size")
+        raw=sys.stdin.buffer.read(1048577)
+        require(len(raw)<=1048576,"input size")
+        data=parse(raw)
         op,path=argv[1:]
         result=init(path) if op=="init" else publish(path,data) if op=="publish" else read(path,data["sourceDomain"]) if op=="read" else build(path,data)
     except (ValueError,KeyError,TypeError,OSError,sqlite3.Error,RecursionError,UnicodeError):
