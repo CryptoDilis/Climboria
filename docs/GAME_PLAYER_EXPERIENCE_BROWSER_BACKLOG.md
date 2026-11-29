@@ -101,6 +101,7 @@ Phase 03 shoreline follow-up adds sampled-bed clearance to diving and deep-to-sh
 ## R3 — Skill and character progression (critical)
 
 - [ ] R3.1 Skill mastery from validated activities: climbing, strength/combat, endurance, swimming, fishing, survival, crafting and treasure hunting. No final level requirement, balanced unlocks, anti-grind and anti-cheat.
+  - Modern profession preference candidate extends the existing private mastery ledger to 18 approved professions with three legacy aliases and preserved historical Treasure Hunter choice. Owner isolation, revision checks and no mastery grants from selection retained. Actual verified profession activities, rank thresholds and authenticated UI remain open; see modern economy specification. #1277 material catalog merged with five green hosted workflows.
 - [ ] R3.2 Equipment, armor, accessories and climbing gear, item stats, equipping and upgrades; no unapproved hero redesign.
 - [ ] R3.3 Crafting recipes/materials, unlockable outfits/hairstyles/accessories only if asset supports them, personal artifact/trophy collections.
 - [ ] R3.4 Durable authenticated progress/inventory with atomic updates, migrations, reconnect, replay protection, ownership and isolation; guest/local preview remains clearly separate.
