@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sourceDomain,sourceId,sourceIntentBytes} from './legacy_source_auth.mjs';
 import {prepareSyntheticDestination,verifySyntheticDual} from './legacy_dual_auth.mjs';
+import {checkpointBytes,publishFinalSeal,buildWitnessedProofs} from './legacy_witness.mjs';
 import {reserveSyntheticDual} from './legacy_ledger.mjs';
 const cwd=fileURLToPath(new URL('.',import.meta.url));
 const h=(n,len=32)=>n.toString(16).padStart(2,'0').repeat(len);
@@ -94,4 +95,24 @@ test('final evidence substitution and signed entitlement mutation reject',t=>{
  const terms=structuredClone(f.doc);terms.records[0].amountRaw=59;terms.records[1].amountRaw=41;
  assert.throws(()=>gate(f.path,terms,f.expected));
  assert.equal(gate(f.path,f.doc,f.expected).authorization,false);
+});
+
+test('independent quorum seal gates complete dual-signed manifest proof generation',t=>{
+ const f=fixture(t);f.reserve(0);
+ const stale=join(f.dir,'stale-ledger.db');copyFileSync(f.path,stale);f.reserve(1);
+ const path=join(f.dir,'witness.db');execFileSync('python3',['legacy_witness.py','init',path],{cwd,input:'{}'});
+ const keys=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+ const pinned=keys.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+ const manifest=digest('climb-v4-legacy-manifest-v1',{...f.doc,records:ordered(f.doc.records)});
+ const cert={schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:f.cfg.sourceDomain,campaign:f.cfg.campaign,
+ eligibilityCommitment:f.cfg.eligibilityCommitment,reservationCheckpoint:f.expected,manifest,
+ claimContract:f.cfg.claimContract,asset:f.cfg.asset,cutoff:'100',budgetRaw:'100'};
+ const signatures=keys.slice(0,2).map((k,i)=>({key:pinned[i],signature:sign(null,checkpointBytes(cert),k.privateKey).toString('hex')}));
+ const seal=publishFinalSeal(path,cert,signatures,pinned,cert.sourceDomain);
+ const result=buildWitnessedProofs(path,f.path,f.doc,pinned,cert.sourceDomain);
+ assert.equal(result.authorization,false);assert.equal(result.sealId,seal.sealId);
+ assert.equal(result.manifest,'0x'+manifest);assert.equal(result.claims.length,2);
+ assert.throws(()=>buildWitnessedProofs(path,stale,f.doc,pinned,cert.sourceDomain));
+ const altered=structuredClone(f.doc);altered.records[0].destinationEvidence=h(99);
+ assert.throws(()=>buildWitnessedProofs(path,f.path,altered,pinned,cert.sourceDomain));
 });
