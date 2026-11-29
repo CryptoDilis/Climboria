@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Registered Vault gear inspection — 2026-11-29 PHT
+
+- The authenticated Player Profile now shows the same verified item details for gear in Personal Storage as for carried gear. The vault list shows level, effective damage, durability and recent attempts while keeping equip controls limited to the backpack.
+- All 92 focused Worker and presence tests passed. The local Workerd SQLite fixture moved an owned +15 Baseball Bat into the vault. The desktop and landscape-touch Profile showed 83.25 damage, durability and attempt history, then removed those details on sign-out. The fixture used a private trusted transfer. Production transfer authority remains pending.
+
 ## Playable Forge weapon inspection — 2026-11-29 PHT
 
 - The forge and anvil now open the Enhancement Station panel when the player uses the physical fixture at ground level and within reach. The station checks the same authenticated Profile read as ordinary gear inspection. It shows owned weapons, their current attributes and next-tier quotes. Enhancement attempts remain unavailable pending approved material and station authority.
