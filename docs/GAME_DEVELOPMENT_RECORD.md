@@ -116,7 +116,7 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 
 ## Local hunger and Cooked Fish consumption — 2026-11-29 PHT
 
-`game/play.html` advances the local Hunger meter by one point per 30 visible gameplay seconds and stores it under the current account scope. Inspect Cooked Fish in the Player Profile to eat one portion and restore 20 points, matching the private meal recovery amount. Full Hunger, airborne movement and swimming leave the item intact. Guests have session-only Hunger. Chromium desktop and landscape touch verified one consumed unit, full-meter denial, reload persistence and separate test identities. The local meter leaves movement, combat and death rules unchanged. Registered survival effects require protected integration.
+`game/play.html` advances the local Hunger meter by one point per 30 visible gameplay seconds and stores it under the current account scope. Inspect Cooked Fish in the Player Profile to eat one portion and restore 20 points, matching the private meal recovery amount. Full Hunger, airborne movement and swimming leave the item intact. Guests have session-only Hunger. Chromium desktop and landscape touch verified one consumed unit, full-meter denial, reload persistence and separate test identities. The local meter leaves movement, combat and death rules unchanged. Registered survival effects require protected integration. Hosted gameplay smoke `46211367468` reached the existing cooking button but timed out performing a pointer click. The native Enter activation keeps the same inventory assertions and matches the locally verified keyboard path.
 
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
