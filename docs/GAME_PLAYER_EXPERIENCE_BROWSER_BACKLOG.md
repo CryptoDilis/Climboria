@@ -23,6 +23,8 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] Verify one-time CP initialization through the protected operator queue and remove provisioning access after checking the ledger. The private local workerd Queue and SQLite path passed.
 
+- [ ] Verify registered encumbrance on the protected Game deployment. The browser uses the verified slot/weight rates for local walking, running, swimming, stamina and punch cooldown. Bind authoritative movement and combat checks before production enforcement.
+
 ## Reconciled baseline (2026-11-27)
 
 | Existing work | Evidence / status | Outstanding |

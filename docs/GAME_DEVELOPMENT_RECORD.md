@@ -1,5 +1,11 @@
 # Climboria Game Development Record
 
+## Registered encumbrance in playable movement — 2026-11-29 PHT
+
+- **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
+- **TESTED** — 90 focused local tests passed. Workerd SQLite seeded a real 30 kg backpack under a test identity. In Chromium desktop and landscape touch the Profile showed 2.7 m/s walk and a 1.5 second punch cooldown, full-load sprint and jump were denied, a punch cost 10 stamina, and sign-out restored baseline movement.
+- **NEXT** — Verify exact hosted checks and protected rollout. Add server-side movement/combat enforcement alongside authoritative writes and refresh load after those writes. Client-side locomotion and visual punches do not establish PvP authority.
+
 ## Registered storage enrollment on ticket issuance — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The existing authenticated Game Worker schedules an empty backpack and vault enrollment after successful registered ticket issuance. `game/multiplayer/worker/index.mjs` derives ownership from the verified provider session and invokes a private internal Durable Object operation. The current Profile read exposes the persisted 20 backpack slots and 30 vault slots. Existing records stay intact and enrollment failures leave Game admission usable. Two explicit protected configuration flags control the feature.
@@ -9,7 +15,7 @@
 ## Authenticated weapon and shield equipment slots — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The Game Profile equips or unequips registered weapons and shields through the opt-in authenticated `/storage/equipment` route. `game/multiplayer/private-personal-storage.mjs` validates slot compatibility, backpack ownership, single-item stacks, storage revision and living state in the same transaction. Equipped items stay in the backpack for capacity, weight, and death consequences. Vault deposits require unequipping first. A dropped equipped item clears its slot atomically.
-- **TESTED** — 98 focused cases passed. Regressions cover incompatible slots, stale revisions, other-account writes, equipped deposits, death settlement, and protected route defaults. Chromium desktop and landscape touch equipped and unequipped the same registered Riot Shield through the local Game Worker and SQLite. Its 3 kg remained counted and sign-out removed the account details.
+- **TESTED** — 98 focused cases passed. Regressions cover incompatible slots, stale revisions, other-account writes, equipped deposits, death settlement, and protected route defaults. Chromium desktop and landscape touch equipped and unequipped the same registered Riot Shield through the local Game Worker and SQLite. Its 3 kg remained counted and sign-out removed the account details. The combined encumbrance and equipment snapshot passed all 555 local Game tests and the same browser flow with both options enabled.
 - **NEXT** — Verify exact CI and protected accounts. Extend the item registry to clothing/accessories when their weights and attributes are established, and calculate combat effects in the authoritative combat path.
 
 ## Registered backpack gear inspection — 2026-11-29 PHT

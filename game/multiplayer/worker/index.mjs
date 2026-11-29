@@ -17,6 +17,7 @@ const ROOM='jarrell-peak';
 const CP_OBJECT='climboria-global-cp-v1',CP_AUTHORITY='preview-cp-economy-fixture';
 const STORAGE_AUTHORITY='preview-personal-storage-fixture';
 const profileEnabled=env=>env?.GAME_CP_PROFILE_ENABLED==='true'||env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+const storageMovementEnabled=env=>env?.GAME_STORAGE_MOVEMENT_ENABLED==='true'&&env?.GAME_STORAGE_PROFILE_ENABLED==='true';
 function approvedCpProvisioning(body,env){
  return typeof env?.GAME_CP_PROVISIONING_QUEUE==='string'&&env.GAME_CP_PROVISIONING_QUEUE.length>0&&
   typeof env.GAME_CP_PROVISIONING_ID==='string'&&/^[A-Za-z0-9_-]{32,100}$/.test(env.GAME_CP_PROVISIONING_ID)&&
@@ -314,6 +315,7 @@ export const gateway={
     }));
    }
    return response(200,{ticket,protocol:'climboria-v1',ttlSeconds:30,
+    ...(storageMovementEnabled(env)?{encumbranceEnabled:true}:{}),
     ...(validResumePosition(issued.body?.resumePosition)?{resumePosition:issued.body.resumePosition}:{})},origin);
   }
   if(url.pathname==='/ws'&&req.method==='GET'&&/websocket/i.test(req.headers.get('Upgrade')||'')){
@@ -408,7 +410,8 @@ export class JarrellRoom {
         return {name,kind,quantity,weightGrams,damage,speed,blockPercent};
        });
        fields.storage={occupied,slots,grams,capacityGrams,movementPenalty,attackSpeedPenalty,staminaCostIncrease,
-        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems};
+        vaultOccupied:result.vault.occupied,vaultSlots:result.vault.slots,backpackItems,
+        ...(storageMovementEnabled(this.env)?{affectsGameplay:true}:{})};
        if(storageEquipmentEnabled(this.env)){
         const itemIndex=slot=>result.backpack.stacks.findIndex(stack=>stack.id===result.equipment[slot]);
         fields.storage.equipment={revision:result.revision,mainHand:itemIndex('main-hand'),offHand:itemIndex('off-hand')};

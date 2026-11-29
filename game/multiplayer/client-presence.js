@@ -88,7 +88,7 @@
  }
  const {auth,renderer,world}=readyClients;
  let socket=null,disposed=false,reconnect=null,movement=null,clientUser=null,selfId=null;
- let connecting=false,connectEpoch=0,authSubscription=null,spawnConfirmed=false;
+ let connecting=false,connectEpoch=0,authSubscription=null,spawnConfirmed=false,encumbranceAdvertised=false;
  let sameAccountInUse=false,waitForVoluntarySpawn=false;
  let admissionTimer=null,retryFailures=0;
  let sessionLookupCancel=null,ticketLookupCancel=null;
@@ -401,6 +401,7 @@
     ensureWorldChatUi();updateNpcChatControl();
     world.roomResumeVerified=true;
     showStatus('connected','ONLINE: '+(known.size+1));
+    if(encumbranceAdvertised)refreshCpProfile(true);
    }
   }else if(msg.type==='player-joined'){
    if(spawnConfirmed)addPlayer(msg.player);
@@ -683,6 +684,7 @@
    if(!/^[a-f0-9]{64}$/.test(ticket?.ticket||'')||
       ticket.protocol!=='climboria-v1'||ticket.ttlSeconds!==30)
     throw Error('Invalid room ticket');
+   encumbranceAdvertised=ticket.encumbranceEnabled===true;
    const anchor=validPosition(ticket.resumePosition)?ticket.resumePosition:null;
    const resumed=!!anchor&&world.resumeAtRoomPosition?.(anchor)===true;
    // Only a deliberate player action, after registered ticket verification,
@@ -751,7 +753,7 @@
    if(epoch===connectEpoch)connecting=false;
   }
  }
- let cpProfileRead=null,cpAuthEpoch=0,equipmentOwner=null,equipmentWrite=null;
+ let cpProfileRead=null,cpAuthEpoch=0,encumbranceOwner=null,equipmentOwner=null,equipmentWrite=null;
  function clearCpProfile(){
   cpProfileRead?.abort();
   cpProfileRead=null;
@@ -759,9 +761,14 @@
  function publishCpProfile(detail){
   document.dispatchEvent(new CustomEvent('climboria:cp-profile',{detail}));
  }
- function refreshCpProfile(){
+ const profileOpen=()=>document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true';
+ function publishEncumbrance(detail,owner=null){
+  encumbranceOwner=detail?owner:null;
+  document.dispatchEvent(new CustomEvent('climboria:encumbrance',{detail}));
+ }
+ function refreshCpProfile(afterAdmission=false){
+  if(disposed||(!afterAdmission&&!profileOpen()))return;
   clearCpProfile();
-  if(disposed||document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')!=='true')return;
   equipmentOwner=null;
   publishCpProfile(null);
   const request=new AbortController();
@@ -791,7 +798,7 @@
      'attackSpeedPenalty','staminaCostIncrease','vaultOccupied','vaultSlots'].every(key=>validTotal(inventory[key]))&&
      inventory.slots>=20&&inventory.occupied<=inventory.slots&&
      inventory.vaultSlots>=30&&inventory.vaultOccupied<=inventory.vaultSlots&&
-     inventory.capacityGrams>0&&inventory.movementPenalty<=100&&inventory.attackSpeedPenalty<=100&&
+     inventory.capacityGrams>0&&inventory.movementPenalty<=70&&inventory.attackSpeedPenalty<=40&&
      inventory.staminaCostIncrease<=100;
     let storage=null;
     if(storageAvailable){
@@ -809,6 +816,11 @@
      equipmentOwner=validEquipment?session.user.id:null;
      storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null};
     }
+    publishEncumbrance(storage?.affectsGameplay===true?{
+     movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
+     staminaMultiplier:1+storage.staminaCostIncrease/100,
+     full:storage.occupied===storage.slots||storage.grams>=storage.capacityGrams
+    }:null,session.user.id);
     if(cpAvailable||storage)publishCpProfile({
      ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),storage
     });
@@ -848,15 +860,15 @@
    }
   })();
  });
- document.addEventListener('climboria:cp-profile-open',refreshCpProfile);
- document.addEventListener('climboria:cp-profile-close',clearCpProfile);
+ document.addEventListener('climboria:cp-profile-open',()=>refreshCpProfile());
  window.addEventListener('pagehide',()=>{
   ++cpAuthEpoch;
   equipmentOwner=null;equipmentWrite?.abort();equipmentWrite=null;
   clearCpProfile();
+  publishEncumbrance(null);
   if(document.getElementById?.('player-profile-toggle')?.getAttribute('aria-expanded')==='true')publishCpProfile(null);
  });
- window.addEventListener('pageshow',event=>{if(event.persisted)refreshCpProfile()});
+ window.addEventListener('pageshow',event=>{if(event.persisted)refreshCpProfile(spawnConfirmed&&encumbranceAdvertised)});
  function stop(){
   if(disposed)return;
   disposed=true;
@@ -881,6 +893,7 @@
   const verifiedUser=session?.user?.is_anonymous===true||
     session?.user?.app_metadata?.provider==='anonymous'
     ?null:(session?.user?.id||null);
+  if(encumbranceOwner&&encumbranceOwner!==verifiedUser)publishEncumbrance(null);
   if(!verifiedUser){
    // Logout must remove ghosts, transcript and socket immediately, without
    // forbidding the next independent login on this open Game page.

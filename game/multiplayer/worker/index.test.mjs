@@ -740,6 +740,9 @@ test('authenticated profile reads registered backpack and vault totals independe
    staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,
    backpackItems:[{name:'Riot Shield',kind:'shield',quantity:1,weightGrams:3000,blockPercent:35}]
   }});
+  flags.GAME_STORAGE_MOVEMENT_ENABLED='true';
+  bindings.GAME_STORAGE_MOVEMENT_ENABLED='true';
+  assert.equal((await (await route()).json()).storage.affectsGameplay,true);
   const write=(slot,index,revision,path='/storage/equipment')=>gateway.fetch(mkRequest(path,{
    method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({slot,index,revision,accountId:uid})
   }),bindings);
@@ -851,7 +854,9 @@ test('verified registered admission enrolls empty storage and never replaces exi
   assert.equal(registered.vaultSlots,30);
   assert.deepEqual(registered.backpackItems,[]);
   account=uid2;
-  assert.equal((await ticket()).status,200);
+  const response=await ticket({...bindings,GAME_STORAGE_MOVEMENT_ENABLED:'true'});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).encumbranceEnabled,true);
   await Promise.all(visits.splice(0));
   assert.equal(enrollmentCalls,2);
   const existing=(await (await profile()).json()).storage;
