@@ -45,7 +45,7 @@ jobs:
       - name: Synthetic legacy manifest validation
         run: python3 -m unittest discover -s scripts -p 'test_legacy_*.py' -v
       - name: Synthetic legacy source authorization
-        run: node --test scripts/legacy_source_auth.test.mjs scripts/legacy_dual_auth.test.mjs
+        run: node --test scripts/legacy_source_auth.test.mjs scripts/legacy_dual_auth.test.mjs scripts/legacy_ledger.test.mjs
       - name: Local genesis regressions and fuzz
         run: |
           set -euo pipefail
