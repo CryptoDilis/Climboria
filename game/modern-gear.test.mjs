@@ -189,3 +189,22 @@ test('shield preview cannot be used for weapons, clothing, accessories or invali
  for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
   assert.equal(shieldEnhancementPreview('riot-shield',level),null);
 });
+
+
+test('clothing secondary resistance ratings stay independent of enhancement and combat percentages',()=>{
+ const clothing=MODERN_ITEMS.filter(item=>item.kind==='clothing');
+ const keys=['impactResistanceRating','cutResistanceRating','pierceResistanceRating'];
+ for(const item of clothing){
+  for(const key of keys) assert.ok(Number.isSafeInteger(item[key])&&item[key]>=0&&item[key]<=10);
+  for(let level=0;level<=15;level++){
+   const stats=clothingEnhancementStats(item.id,level);
+   for(const key of keys)assert.equal(stats[key],undefined);
+  }
+  assert.equal(item.damageReductionPercent,undefined);
+ }
+ assert.ok(modernItem('climbing-helmet').impactResistanceRating>modernItem('baseball-cap').impactResistanceRating);
+ assert.ok(modernItem('tactical-vest').pierceResistanceRating>modernItem('t-shirt').pierceResistanceRating);
+ for(const item of MODERN_ITEMS.filter(item=>item.kind!=='clothing')){
+  for(const key of keys)assert.equal(item[key],undefined);
+ }
+});
