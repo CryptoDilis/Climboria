@@ -127,6 +127,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 - Local workerd verified concurrent refuel requests, then restarted its SQLite Durable Object and checked persisted stock, an active renewed fire, replay rejection and fuel expiry. The outer Worker still returns 404.
 - The authenticated room-to-world station binding remains separate. The playable Expedition Camp hearth has a local fuel budget, and real inventory release remains subject to the existing acceptance gates.
 
+## Account-scoped local woodpile cooldown — 2026-11-29 PHT
+
+`game/play.html` now saves the remaining Wood restock time for the active registered account on gather, expiry, scope change, page hide and visibility pause. Reopening restores the remaining active-play duration for the same account. Guest sessions retain temporary stock. Desktop and landscape Chromium verified reload persistence and separate stock for a second test identity. All six focused campfire tests passed. This is browser-local persistence. Shared stock still requires a server-owned world resource.
+
 ## Phase 05 mastery panel with the consolidated ledger — 2026-11-28 PHT
 
 - Reconciled the existing private read-only panel with the merged Living World ledger. Native Chromium verified the desktop and narrow layouts and rendered all ten skill ranks directly from the actual private ledger after one verified climbing activity. The existing stale-scope and malformed-data tests remain.
