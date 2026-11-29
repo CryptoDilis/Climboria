@@ -55,9 +55,9 @@ contract V4LegacyDirectReserveLocalTest {
         require(token.totalSupply()==888888888000000&&token.decimals()==6);
         for(uint256 i;i<11;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
         V4GenesisLocalFixture old=new V4GenesisLocalFixture(MARKETING);
-        address sealed=old.reserves(10);
-        (bool ok,)=sealed.call(abi.encodeWithSignature("withdraw(address,uint256)",A,1));
-        require(!ok&&old.balanceOf(sealed)==ALLOCATION);
+        address sealedReserve=old.reserves(10);
+        (bool ok,)=sealedReserve.call(abi.encodeWithSignature("withdraw(address,uint256)",A,1));
+        require(!ok&&old.balanceOf(sealedReserve)==ALLOCATION);
     }
     function testDirectReserveRequiresAllApprovalsAndNoRepeat() public {
         vm.expectRevert();reserve.approve(terms);
