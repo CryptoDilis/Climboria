@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,sign} from 'node:crypto';
+import {generateKeyPairSync,sign,createPrivateKey,createPublicKey,verify} from 'node:crypto';
 import {strictEd25519Key,strictEd25519Signature,snapshotStrings,snapshotArray} from './legacy_strict_input.mjs';
 import {verifySourceIntent,sourceDomain,sourceId,sourceIntentBytes} from './legacy_source_auth.mjs';
 import {checkpointBytes,verifyFinalSeal} from './legacy_witness.mjs';
@@ -16,8 +16,19 @@ function intent(key){
 }
 function cert(){return {schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:h(1),campaign:h(2),eligibilityCommitment:h(3),reservationCheckpoint:h(4),manifest:h(5),claimContract:h(6,20),asset:h(7,20),cutoff:'100',budgetRaw:'100'};}
 test('RFC 8032 canonical key and signature plus generated signatures pass admission',()=>{
- strictEd25519Key(Buffer.from('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a','hex'));
- strictEd25519Signature(Buffer.from('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b','hex'));
+ const publicHex='d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a';
+ // RFC 8032 section 7.1, TEST 1 (public test seed, never a funded key).
+ const seed='9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
+ const signatureHex='e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155'+
+ '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b';
+ assert.equal(signatureHex.length,128);
+ const key=createPrivateKey({key:Buffer.from('302e020100300506032b657004220420'+seed,'hex'),format:'der',type:'pkcs8'});
+ const publicKey=createPublicKey(key),message=Buffer.alloc(0),signature=Buffer.from(signatureHex,'hex');
+ assert.equal(publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'),publicHex);
+ assert.equal(sign(null,message,key).toString('hex'),signatureHex);
+ assert.equal(verify(null,message,publicKey,signature),true);
+ strictEd25519Key(Buffer.from(publicHex,'hex'));
+ strictEd25519Signature(signature);
  const k=keypair(),x=intent(k.hex),s=sign(null,sourceIntentBytes(x),k.privateKey).toString('hex');
  assert.equal(verifySourceIntent(x,x,s,1001).authorization,false);
 });
