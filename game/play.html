@@ -460,7 +460,7 @@ function recordJumpPhase(player,phase){
  if(!trace||trace.jumpCount!==player.jumpCount)return;
  if(trace.phases.at(-1)!==phase)trace.phases.push(phase);
 }
-function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceInput=0,time=0){
+function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceInput=0,time=0,allowLandJump=true,swimRate=1){
  if((player.swim=!!body&&groundHeight<body.surfaceY-.2)){
   // Space is a swim-to-surface control in water, never a land-jump trigger.
   player.jumpHeld=!!surfaceInput;
@@ -471,7 +471,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
   // A water body has a nominal depth, but its shoreline and bed vary across terrain triangles.
   const bedFloor=groundHeight+1.75;
   const depthLimit=Math.min(maxSwimDepth(body),Math.max(0,swimTargetY(body)-bedFloor));
-  player.swimDepth=Math.max(0,Math.min(depthLimit,(player.swimDepth||0)+(diveInput-surfaceInput)*dt*2.4));
+  player.swimDepth=Math.max(0,Math.min(depthLimit,(player.swimDepth||0)+(diveInput-surfaceInput)*dt*2.4*swimRate));
   const swimY=swimTargetY(body,player.swimDepth)+.045*Math.sin(time*2.2);
   player.y=Math.max(bedFloor,player.y+(swimY-player.y)*Math.min(1,dt*7));
  }else{
@@ -484,7 +484,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
    player.jumpTrace=null;
   }
   const wasAirborne=['takeoff','airborne','descent'].includes(player.jumpState);
-  if(surfaceInput&&!player.jumpHeld&&grounded){
+  if(allowLandJump&&surfaceInput&&!player.jumpHeld&&grounded){
    // Keep a short, explicit takeoff phase before ascent so the renderer can
    // blend from the authored run/walk clip into the procedural jump pose.
    player.vy=11;player.jumpState='takeoff';player.jumpStateTimer=.12;
@@ -2035,13 +2035,28 @@ const TP={1:()=>tp(0,-30,0),2:()=>tp(POI.summit.px+6,POI.summit.pz+6,Math.PI*.75
 // No forced Sanctuary return: saved locations are respected. Initial room
 // admission is validated against the registered user's trusted server anchor.
 let punchEndAt=0,punchLastAt=-100000;
+const normalLoad=Object.freeze({movementRate:1,attackRate:1,staminaMultiplier:1,full:false});
+let activeLoad=normalLoad;
+const speedLabel=()=>{
+ const walk=(GROUND_WALK_SPEED*activeLoad.movementRate).toFixed(2).replace(/\.?0+$/,'');
+ const sprint=(GROUND_SPRINT_SPEED*activeLoad.movementRate).toFixed(2).replace(/\.?0+$/,'');
+ return walk+' m/s walk · '+(activeLoad.full?'Sprint unavailable':sprint+' m/s sprint');
+};
+const punchCooldownLabel=()=> (PUNCH_COOLDOWN_MS/activeLoad.attackRate/1000).toFixed(2).replace(/\.?0+$/,'')+' s';
+document.addEventListener('climboria:encumbrance',event=>{
+ activeLoad=event.detail??normalLoad;
+ const move=document.getElementById('profile-ground-speed'),punch=document.getElementById('profile-punch-cooldown');
+ if(move)move.textContent=speedLabel();
+ if(punch)punch.textContent=punchCooldownLabel();
+});
 const PUNCH_COST=5,PUNCH_COOLDOWN_MS=900,PUNCH_DURATION_MS=650;
 // Local punch animation only. Trusted backend required for PvP hit/damage and loot.
 function requestVisualPunch(){
  const now=performance.now();
- if(P.mode!=='walk'||P.swim||!window.__climboriaGameReady||document.hidden||P.stamina<PUNCH_COST||now-punchLastAt<PUNCH_COOLDOWN_MS)return false;
+ const staminaCost=PUNCH_COST*activeLoad.staminaMultiplier,cooldown=PUNCH_COOLDOWN_MS/activeLoad.attackRate;
+ if(P.mode!=='walk'||P.swim||!window.__climboriaGameReady||document.hidden||P.stamina<staminaCost||now-punchLastAt<cooldown)return false;
  punchLastAt=now;punchEndAt=now+PUNCH_DURATION_MS;
- P.stamina=Math.max(0,P.stamina-PUNCH_COST);
+ P.stamina=Math.max(0,P.stamina-staminaCost);
  // Start the authored animation at input time, not at the next WebGL tick.
  // A busy software renderer must not silently drop a 650ms ATTACK input.
  if(assetHero&&assetMixer&&assetActions.length)chooseAssetAnimation('punch');
@@ -2146,6 +2161,28 @@ const readInventory = (key) => {
  } catch (_) { return []; }
 };
 let inventoryStorageKey = INVENTORY_KEY;
+function saveExpeditionWoodCooldown(){
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ const key=inventoryStorageKey+':expedition-wood';
+ try{
+  const remaining=Math.ceil(expeditionWoodpile.remaining);
+  if(remaining>0)localStorage.setItem(key,String(remaining));
+  else localStorage.removeItem(key);
+ }catch(_){ }
+}
+function loadExpeditionWoodCooldown(){
+ let remaining=0;
+ try{
+  if(!window.__climboriaGuestMode&&inventoryStorageKey.startsWith(INVENTORY_KEY+':user:')){
+   const saved=localStorage.getItem(inventoryStorageKey+':expedition-wood');
+   if(saved&&/^\d+$/.test(saved))remaining=Math.min(CAMP_FUEL_SECONDS,Number(saved));
+  }
+ }catch(_){ }
+ expeditionWoodpile.remaining=remaining;
+ expeditionWoodpile.logs.visible=remaining===0;
+}
+addEventListener('pagehide',saveExpeditionWoodCooldown);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveExpeditionWoodCooldown()});
 const SURVIVAL_MAX=100,HUNGER_RECOVERY=20,HUNGER_SECONDS_PER_POINT=30,HYDRATION_SECONDS_PER_POINT=20;
 let hunger=SURVIVAL_MAX,hydration=SURVIVAL_MAX;
 function saveSurvivalMeters(){
@@ -2555,9 +2592,9 @@ function renderInventory(){
  profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
  profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  profileRows('Attributes',[
-  ['Ground Movement Speed',GROUND_WALK_SPEED+' m/s walk · '+GROUND_SPRINT_SPEED+' m/s sprint'],
+  ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
   ['Stamina Recovery',STAMINA_RECOVERY+' points/s while not sprinting'],
-  ['Local Punch Cooldown',PUNCH_COOLDOWN_MS/1000+' s'],
+  ['Local Punch Cooldown',punchCooldownLabel(),'profile-punch-cooldown'],
   ['Hunger (local)',hungerLabel(),'profile-hunger'],
   ['Hydration (local)',Math.ceil(hydration)+' / '+SURVIVAL_MAX,'profile-hydration'],
   ...['Attack Speed','Defense','Critical Chance','Critical Damage','Armor Penetration','Impact Resistance',
@@ -2631,6 +2668,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
       : 0;
     if (targetKey === previousKey) return { unclaimedLocalItems: 0 };
     clearDeathLootBag(true); // Preserve prior identity's stored bag; only unload its mesh.
+    saveExpeditionWoodCooldown();
     saveSurvivalMeters();
 
     const cached = readInventory(targetKey);
@@ -2641,6 +2679,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
     }
 
     inventoryStorageKey = targetKey;
+    loadExpeditionWoodCooldown();
     loadSurvivalMeters();
     loadDeathLootBag(); // Restore only the new identity's unexpired local bag.
     inventory.splice(0, inventory.length, ...nextItems);
@@ -3178,11 +3217,11 @@ P.hp=500;P.maxHp=500;P.stamina=200;P.maxStamina=200;P.sprintExhausted=false;P.da
 // ~16.7 seconds sustained sprint and ~25 seconds full rest recovery.
 const GROUND_WALK_SPEED=9,GROUND_SPRINT_SPEED=22;
 const STAMINA_SPRINT_DRAIN=12,STAMINA_RECOVERY=8,STAMINA_RESTART=40;
-function sprintStaminaStep(current,exhausted,wantsSprint,dt){
+function sprintStaminaStep(current,exhausted,wantsSprint,dt,staminaMultiplier=1){
  const clamped=Math.max(0,Math.min(200,Number(current)||0)),delta=Math.max(0,Math.min(.1,dt));
  const recovering=!!exhausted&&clamped<STAMINA_RESTART;
  const sprinting=!!wantsSprint&&!recovering&&clamped>0;
- const stamina=Math.max(0,Math.min(200,clamped+(sprinting?-STAMINA_SPRINT_DRAIN:STAMINA_RECOVERY)*delta));
+ const stamina=Math.max(0,Math.min(200,clamped+(sprinting?-STAMINA_SPRINT_DRAIN*staminaMultiplier:STAMINA_RECOVERY)*delta));
  return {stamina,exhausted:stamina<=0||(recovering&&stamina<STAMINA_RESTART),sprinting};
 }
 function sprintStaminaAudit(){
@@ -3619,8 +3658,12 @@ function updateExpeditionCamp(dt){
    shelter.remaining=Math.max(0,shelter.remaining-dt);
    if(shelter.remaining===0)setExpeditionShelter(false);
   }
-  expeditionWoodpile.remaining=Math.max(0,expeditionWoodpile.remaining-dt);
-  expeditionWoodpile.logs.visible=expeditionWoodpile.remaining===0;
+  const woodpile=expeditionWoodpile;
+  if(woodpile.remaining>0){
+   woodpile.remaining=Math.max(0,woodpile.remaining-dt);
+   if(woodpile.remaining===0)saveExpeditionWoodCooldown();
+  }
+  woodpile.logs.visible=woodpile.remaining===0;
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
@@ -3671,7 +3714,7 @@ function expeditionWoodAudit(){
   inventory.splice(0,inventory.length,...previousInventory);
   saveInventory();renderInventory();
   expeditionFire.remaining=previousFuel;setExpeditionFire(previousFire);
-  pile.remaining=previousCooldown;updateExpeditionCamp(0);
+  pile.remaining=previousCooldown;updateExpeditionCamp(0);saveExpeditionWoodCooldown();
  }
 }
 function underShelterRoof(x,y,z){
@@ -3715,6 +3758,7 @@ function interact(){if(P.mode!='walk')return;
  if(canReachCampSite(expeditionWoodpile)){
   if(expeditionWoodpile.remaining===0&&addInventoryItem('Wood')){
    expeditionWoodpile.remaining=CAMP_FUEL_SECONDS;
+   saveExpeditionWoodCooldown();
    publishInventory();
   }
   updateExpeditionCamp(0);
@@ -5331,19 +5375,20 @@ function update(dt){
    if(P.moveTarget&&Math.hypot(fw,rt)<.08){const dx=P.moveTarget.x-P.x,dz=P.moveTarget.z-P.z,dist=Math.hypot(dx,dz);if(dist<2.5)P.moveTarget=null;else{fw=Math.max(-1,Math.min(1,(-Math.cos(cameraYaw)*dz-Math.sin(cameraYaw)*dx)/dist));rt=Math.max(-1,Math.min(1,(Math.cos(cameraYaw)*dx-Math.sin(cameraYaw)*dz)/dist));}}else if(Math.hypot(fw,rt)>.08){P.moveTarget=null;}
   const moving=Math.hypot(fw,rt)>.08;
   const wasExhausted=P.sprintExhausted;
-  const staminaStep=sprintStaminaStep(P.stamina,P.sprintExhausted,P.mode==='walk'&&moving&&gameplayActionHeld('ShiftLeft'),dt);
+  const load=P.mode==='walk'?activeLoad:normalLoad;
+  const staminaStep=sprintStaminaStep(P.stamina,P.sprintExhausted,P.mode==='walk'&&moving&&!load.full&&gameplayActionHeld('ShiftLeft'),dt,load.staminaMultiplier);
   P.stamina=staminaStep.stamina;P.sprintExhausted=staminaStep.exhausted;
   if(!wasExhausted&&P.sprintExhausted)toast('Out of stamina · rest to recover');
   const sprinting=staminaStep.sprinting;
   document.documentElement.dataset.climboriaSprint=sprinting?'running':P.sprintExhausted?'exhausted':'ready';
-  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED;
+  const sp=((sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED)*load.movementRate;
   let gh=groundAt(P.x,P.z),activeWater=waterBodyAt(P.x,P.z),sw=activeWater&&gh<activeWater.surfaceY-.2?.5:1,l=Math.max(1,Math.hypot(fw,rt));
   if(Math.hypot(fw,rt)>.08){const moveX=(-sy*fw+cy*rt)/l,moveZ=(-cy*fw-sy*rt)/l,targetYaw=Math.atan2(-moveX,-moveZ),yawDelta=Math.atan2(Math.sin(targetYaw-P.yaw),Math.cos(targetYaw-P.yaw));P.yaw+=yawDelta*Math.min(1,dt*24);}
   {const mx=(-sy*fw+cy*rt)/l*sp*sw*dt,mz=(-cy*fw-sy*rt)/l*sp*sw*dt;moveWalk(mx,mz);}
   gh=groundAt(P.x,P.z);
   activeWater=waterBodyAt(P.x,P.z);
   const diveInput=(gameplayActionHeld('ControlLeft')||keys.ControlRight)?1:0,surfaceInput=gameplayActionHeld('Space')?1:0;
-  updatePlayerWaterState(P,activeWater,gh,dt,diveInput,surfaceInput,Tm);
+  updatePlayerWaterState(P,activeWater,gh,dt,diveInput,surfaceInput,Tm,!load.full,load.movementRate);
   // Third-person follow camera keeps the explorer visible in the world.
   cameraDistance+=(targetCameraDistance-cameraDistance)*Math.min(1,dt*9);
   const back=cameraDistance;
@@ -5472,6 +5517,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-registered-gear-3"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-encumbrance-4"></script>
 </body>
 </html>

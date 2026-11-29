@@ -15,6 +15,7 @@ function campfireFixture() {
   expeditionFire: { flame: { visible: false }, light: { visible: false }, remaining: 2 },
   expeditionWoodpile: { x: -12, z: 0, logs: { visible: false }, remaining: 2 },
   inventory: [],
+  saveExpeditionWoodCooldown: () => {},
   expeditionWaterCask: { x: 0, z: 12 }, hydration: 80, SURVIVAL_MAX: 100,
   P: { mode: 'walk', x: 0, z: 0, y: 1.75, swim: false, jumpState:'grounded' },
   POI: { camp: { x: 0, z: 0 } },
