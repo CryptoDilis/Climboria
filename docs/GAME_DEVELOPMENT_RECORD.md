@@ -1,5 +1,11 @@
 # Climboria Game Development Record
 
+## Registered storage enrollment on ticket issuance — 2026-11-29 PHT
+
+- **IMPLEMENTED** — The existing authenticated Game Worker schedules an empty backpack and vault enrollment after successful registered ticket issuance. `game/multiplayer/worker/index.mjs` derives ownership from the verified provider session and invokes a private internal Durable Object operation. The current Profile read exposes the persisted 20 backpack slots and 30 vault slots. Existing records stay intact and enrollment failures leave Game admission usable. Two explicit protected configuration flags control the feature.
+- **TESTED** — 28 focused local cases passed. Coverage includes rejected anonymous or full-room admission, disabled enrollment, client-supplied owner and inventory fields, first-use capacity, an existing owner’s gear, and private route visibility. The real local Worker issued a ticket, enrolled the account on SQLite, and retained both capacities after Workerd restart. Chromium desktop and landscape touch showed the actual Profile slots and cleared the data on sign-out. The identity provider used a test account.
+- **NEXT** — Verify the exact hosted checks and protected registered-account rollout. Use committed registered records and approved movement/combat proofs for subsequent transfer and equipment writes.
+
 ## Registered backpack gear inspection — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The authenticated Profile projects the registered backpack weapon and shield stacks from the same storage read as capacity. `game/play.html` renders expandable item quantities, unit weight, and base damage and speed or base block. `game/multiplayer/client-presence.js` validates item data, tolerates older summary-only Workers, and clears records on sign-out. The Worker returns catalog attributes without stack IDs or vault contents. This surface has read access only.
@@ -104,6 +110,10 @@
 
 At Expedition Camp, the playable world now has a woodpile east of the hearth. A grounded interaction gathers one Wood stack unit when space is available. Restocking takes 120 active seconds. An exhausted campfire consumes one Wood and lights for 120 active seconds. `game/play.html` reuses the existing interaction and inventory save paths and `.github/scripts/game-smoke.mjs` covers capacity, airborne denial, a single gather, refueling, and restocking. The playable loop passed Chromium desktop and landscape touch. The existing isolated campfire test fixture was updated to supply the new stock dependency and exercise visible-time restocking. Shared stock, registered inventory and CP remain separate gated integrations.
 
+## Local campfire cooking — 2026-11-29 PHT
+
+`game/play.html` shows a keyboard- and touch-accessible cooking action at the lit Expedition Camp hearth. The recipe exchanges one caught fish and one Wood for one Cooked Fish. The catch tables are shared with recipe eligibility so the Old Boot stays excluded. The action checks the current ground contact, ingredients, and backpack capacity before inventory writes. The recipe produces a saved local item. Chromium verified keyboard and landscape touch cooking, full capacity and junk denial, and dismissal on leaving the hearth. All 553 local Game tests passed. Registered crafting and food consumption effects remain to be integrated.
+
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
 - The existing private campsite and crafting ledgers now renew the fire and spend exactly one wood in the same transaction. Refueling checks camp and inventory revisions, the room-resolved owner, grounded placement, campfire station, and lease expiry. An active fire keeps its remaining time, and a denied or rolled-back renewal keeps its wood.
@@ -136,6 +146,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 - Prior exact candidate `c231ce53a04f5781a5dd661697742833ac67c623` passed all five CI workflows, including Chromium panel acceptance. Reconciled with main `a995e50f2787e32e5f1b5a577967c65155b8bebc` retaining equipment panel acceptance and every existing record; fresh combined CI required.
 
 - Exact prior head `92f2c94e0aeed451c1aed9353d25affb847599a0` passed 7/7 CI workflows; reconciled with latest main `69b2cd05decc9d8c34917813867fef604abf1d49` without dropping existing Game records or equipment acceptance. Fresh CI required.
+
+## HUD-03 defer closed Player Profile rendering — 2026-11-29 PHT
+
+`game/play.html` skips Profile DOM work while the panel is closed. Closing removes the stale view. Reopening builds the view from the current inventory and starts its existing authenticated read. The Game browser smoke checks that closing clears the Profile subtree. Inventory updates still persist while the panel is closed. Chromium desktop and landscape touch verified a catch earned with the Profile closed, fresh inventory on open and reopen, and focus return after dismissal.
 
 ## Phase 03 hero preview gestures — 2026-11-28 PHT
 
@@ -305,6 +319,18 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 - Recovery observes the Game's 20 distinct starting slots. A full backpack leaves the bag and stock intact. An already-carried legacy bag may restore its own slot count without increasing that allowance. The updated original-GLB browser run verified denial with all 20 slots occupied and a successful claim after freeing space.
 
 - Private access follow-up implements the proposed 60-second combat quiet period and 10-second stationary transfer channel. Sanctuary requires verified location. Movement, attack, damage, account change, death, expired proof, disconnect and rollback invalidate the intent. Eight tests passed, including a shared vault transfer rolled back when actor authority reports death during the transaction. Timing is configurable and needs protected real-room acceptance.
+
+## R0.3 local death-loot reachability — 2026-11-29 PHT
+
+`game/play.html` now uses the same reachability check for the interaction prompt and recovery. Local recovery keeps the four-metre horizontal envelope and requires the player to be within 2.5 metres vertically while standing or swimming. This avoids recovery from a different elevation and keeps submerged bags retrievable by diving. `.github/scripts/game-smoke.mjs` checks the elevated case alongside the existing grounded, out-of-range, full-pack and expiry cases. Registered multiplayer recovery still needs the protected authoritative route. Desktop and landscape Chromium passed the elevated denial and grounded recovery. The 550-test Game suite passed locally. Hosted and physical-device acceptance remain open.
+
+## R0.3 randomized local carried-item loss — 2026-11-29 PHT
+
+`game/play.html` selects a single carried stack uniformly from the local backpack on death and persists the remaining inventory. The selected stack retains its original quantity. The 90-second lifetime, prior bag replacement and legacy deadline compatibility are preserved. The Game smoke test chooses a deterministic random value for a three-stack backpack, verifies that only the intended stack was dropped, and checks that both retained stacks remain in the saved backpack after expiration. Server-owned randomness and guarded registered death events remain necessary for shared gameplay. The full death-loot lifecycle passed locally in Chromium desktop and landscape touch.
+
+## Local death loot publishes inventory changes — 2026-11-29 PHT
+
+`game/play.html` uses the normal inventory publisher after successful death drops and recoveries. This keeps the local snapshot and Profile in sync and requests the existing debounced cloud-save path for a registered session. Denied claims and bag expiry leave the backpack untouched. Browser smoke checks one publication per successful mutation with the expected quantities. The full local lifecycle passed in desktop and landscape touch Chromium. The dropped bag remains browser-local, and guarded shared loot persistence is tracked separately.
 
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 

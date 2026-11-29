@@ -22,6 +22,7 @@ function campfireFixture() {
   FACILITY_USE_RANGE: 5,
   groundAt: () => 0,
   campfirePrompt: { hidden: true, textContent: '' },
+  campCookButton: { hidden: true },
   deathLootPrompt: { style: {} },
   chests: [],
   MOB: false,

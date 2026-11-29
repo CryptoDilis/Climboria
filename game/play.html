@@ -1152,6 +1152,9 @@ function camp(){
  return {flame,light,remaining:CAMP_FUEL_SECONDS};
 }
 const CAMP_FUEL_SECONDS=120;
+const SEA_CATCHES=['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)'];
+const FRESHWATER_CATCHES=['Reed Carp','Golden Trout','Moonpool Koi','Woodland Perch'];
+const COOKABLE_FISH=new Set([...SEA_CATCHES.slice(0,3),...FRESHWATER_CATCHES]);
 const expeditionFire=camp();
 const expeditionWoodpile=(()=>{
  const x=POI.camp.x+11,z=POI.camp.z;
@@ -2220,21 +2223,27 @@ function loadDeathLootBag(){
  placeDeathLootBag(data.items.map(item=>({name:item.name,qty:item.qty})),data.x,data.z,data.expiresAt);
  return true;
 }
-function dropDeathLoot(){
+function dropDeathLoot(random=Math.random){
  if(!inventory.length)return 0;
  // A second death with carried items replaces the previous unrecovered bag.
  clearDeathLootBag();
- const items=inventory.map(item=>({name:item.name,qty:item.qty}));
+ const index=Math.floor(random()*inventory.length);
+ const {name,qty}=inventory[index];
+ const items=[{name,qty}];
  placeDeathLootBag(items,P.x,P.z,Date.now()+DEATH_LOOT_RECOVERY_SECONDS*1000);
  saveDeathLootBag();
- inventory.splice(0,inventory.length);
- saveInventory();renderInventory();
+ inventory.splice(index,1);
+ publishInventory();
  emit('death-loot-dropped',{x:P.x,z:P.z,itemCount:items.length,expiresAt:deathLootBag.expiresAt});
  return items.length;
 }
+function canReachDeathLoot(bag){
+ return P.mode==='walk'&&Math.hypot(P.x-bag.x,P.z-bag.z)<=DEATH_LOOT_RECOVERY_RANGE&&
+  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction());
+}
 function recoverDeathLoot(){
  const bag=deathLootBag;
- if(!bag||Math.hypot(P.x-bag.x,P.z-bag.z)>DEATH_LOOT_RECOVERY_RANGE)return false;
+ if(!bag||!canReachDeathLoot(bag))return false;
  if(Date.now()>=bag.expiresAt){clearDeathLootBag();return false;}
  const newSlots=bag.items.filter(item=>!inventory.some(owned=>owned.name===item.name)).length;
  // A previously carried legacy bag may restore its own slot count without increasing it.
@@ -2247,8 +2256,8 @@ function recoverDeathLoot(){
   const existing=inventory.find(owned=>owned.name===item.name);
   if(existing)existing.qty+=item.qty;else inventory.push({name:item.name,qty:item.qty});
  }
- saveInventory();renderInventory();
  const count=bag.items.length;clearDeathLootBag();
+ publishInventory();
  toast('Recovered death loot · '+count+' item stacks');
  emit('death-loot-recovered',{itemCount:count});
  return true;
@@ -2285,8 +2294,9 @@ function updateDeathLootBag(){
  deathLootBag.group.rotation.y+=.005;
  if(P.mode!=='walk'){deathLootPrompt.style.display='none';return;}
  const direction=lootRecoveryDirection(P.x,P.z,deathLootBag.x,deathLootBag.z,cameraYaw);
- deathLootPrompt.textContent=direction.distance<=DEATH_LOOT_RECOVERY_RANGE?
+ deathLootPrompt.textContent=canReachDeathLoot(deathLootBag)?
   (MOB?'USE':'E')+' · RECOVER DROPPED LOOT ('+remaining+'s)':
+  direction.distance<=DEATH_LOOT_RECOVERY_RANGE?'MOVE CLOSER TO DROPPED LOOT ('+remaining+'s)':
   direction.arrow+' DROPPED LOOT · '+direction.meters+'m · '+
    Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')+' remaining';
  deathLootPrompt.style.display='block';
@@ -2352,6 +2362,7 @@ function closePlayerProfile(restoreFocus=false){
  cpProfile=null;
  document.dispatchEvent(new Event('climboria:cp-profile-close'));
  invPanel.style.display='none';
+ invPanel.replaceChildren();
  profileToggle.setAttribute('aria-expanded','false');
  if(restoreFocus)profileToggle.focus();
 }
@@ -2430,6 +2441,7 @@ function captureProfileHero(){
  updateProfileHeroPreview();
 }
 function renderInventory(){
+ if(invPanel.style.display==='none')return;
  const activeElement=document.activeElement;
  const priorItemFocus=activeElement?.dataset?.inventoryItem;
  const restoreCloseFocus=invPanel.contains(activeElement);
@@ -2626,8 +2638,8 @@ setInterval(()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.(),50
 window.addEventListener('pagehide',()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.());
 function toggleInventory(){
  if(invPanel.style.display!=='none'){closePlayerProfile(true);return}
- renderInventory();
  invPanel.style.display='block';
+ renderInventory();
  profileToggle.setAttribute('aria-expanded','true');
  document.dispatchEvent(new Event('climboria:cp-profile-open'));
  releaseGameplayInput();
@@ -3148,6 +3160,9 @@ function deathLootLifecycleAudit(){
  const priorDeathLootRaw=localStorage.getItem(deathLootStorageKey());
  const hadPriorDeathLoot=!!deathLootBag;
  let droppedEvents=0,recoveredEvents=0;
+ const publishedInventories=[];
+ const onInventory=event=>publishedInventories.push(event.detail.items);
+ addEventListener('climboria:inventory',onInventory);
  const onDrop=()=>droppedEvents++,onRecover=()=>recoveredEvents++;
  addEventListener('climboria:death-loot-dropped',onDrop);
  addEventListener('climboria:death-loot-recovered',onRecover);
@@ -3199,7 +3214,11 @@ function deathLootLifecycleAudit(){
   const outsideRangePrompt=deathLootPrompt.textContent;
   const outsideRangeRejected=!recoverDeathLoot()&&!!deathLootBag&&inventory.length===0&&
    deathLootPrompt.style.display==='block'&&outsideRangePrompt.includes('remaining');
-  P.x=129;
+  Object.assign(P,{x:129,y:groundAt(129,125)+6,jumpState:'descent'});
+  updateDeathLootBag();
+  const highAboveRejected=!recoverDeathLoot()&&!!deathLootBag&&inventory.length===0&&
+   deathLootPrompt.textContent.startsWith('MOVE CLOSER TO DROPPED LOOT');
+  Object.assign(P,{y:groundAt(129,125)+1.75,jumpState:'grounded'});
   updateDeathLootBag();
   const nearDirectionPrompt=deathLootPrompt.textContent;
   const nearDirectionVisible=deathLootPrompt.style.display==='block'&&
@@ -3216,12 +3235,21 @@ function deathLootLifecycleAudit(){
   const recoveredStored=readInventory(inventoryStorageKey)?.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
   const clearedOnRecovery=localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterRecovery=deathLootMapMarkerAudit();
-  P.x=126;P.z=126;dropDeathLoot();
+  inventory.push({name:'Smoke Retained Supplies',qty:3},{name:'Smoke Selected Ore',qty:5});
+  P.x=126;P.z=126;dropDeathLoot(()=>.99);
+  const retained=readInventory(inventoryStorageKey);
+  const singleStackSelected=deathLootBag?.items.length===1&&deathLootBag.items[0].name==='Smoke Selected Ore'&&
+   deathLootBag.items[0].qty===5&&inventory.length===2&&retained?.length===2&&
+   retained.some(item=>item.name==='Smoke Retained Supplies'&&item.qty===3)&&
+   retained.some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2);
   if(deathLootBag)deathLootBag.expiresAt=Date.now()-1;
   updateDeathLootBag();
-  const expired=deathLootBag===null&&!inventory.length&&deathLootPrompt.style.display==='none'&&
+  const expired=deathLootBag===null&&inventory.length===2&&deathLootPrompt.style.display==='none'&&
    localStorage.getItem(deathLootStorageKey())===null;
   const mapAfterExpiry=deathLootMapMarkerAudit();
+  const inventoryChangesPublished=publishedInventories.length===3&&publishedInventories[0].length===0&&
+   publishedInventories[1].some(item=>item.name==='Smoke Recovery Relic'&&item.qty===2)&&
+   publishedInventories[2].length===2&&publishedInventories[2].every(item=>item.name!=='Smoke Selected Ore');
   const oldDeadline=Date.now()+150000;
   localStorage.setItem(deathLootStorageKey(),JSON.stringify({...serialized,version:1,expiresAt:oldDeadline}));
   const legacyDeadlinePreserved=loadDeathLootBag()&&deathLootBag.expiresAt===oldDeadline;
@@ -3231,15 +3259,15 @@ function deathLootLifecycleAudit(){
   return {ok:!!dropped&&dropped.stacks===1&&dropped.qty===2&&dropped.markerVisible&&
     dropped.ttl>0&&dropped.ttl<=90000&&dropped.deadlineFromStart>=90000&&inventoryCleared&&respawned&&locomotionReset&&castCleared&&persisted&&
     survivesUnload&&isolated&&rehydrated&&fullBackpackPreserved&&recovered&&recoveredStored&&
-    clearedOnRecovery&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&droppedEvents===2&&recoveredEvents===1&&
+    clearedOnRecovery&&singleStackSelected&&expired&&legacyDeadlinePreserved&&overlongDeadlineRejected&&inventoryChangesPublished&&droppedEvents===2&&recoveredEvents===1&&
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
-    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected,
+    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
-   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,expired,legacyDeadlinePreserved,overlongDeadlineRejected,droppedEvents,recoveredEvents,hadPriorDeathLoot,
+   fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,inventoryChangesPublished,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
-   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected};
+   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
  }finally{
   inventoryStorageKey=savedScope;
   clearDeathLootBag();
@@ -3249,6 +3277,7 @@ function deathLootLifecycleAudit(){
   inventory.splice(0,inventory.length,...savedItems);saveInventory();renderInventory();
   Object.assign(P,savedPlayer);cameraYaw=savedCameraYaw;cameraPitch=savedCameraPitch;
   removeEventListener('climboria:death-loot-dropped',onDrop);
+  removeEventListener('climboria:inventory',onInventory);
   removeEventListener('climboria:death-loot-recovered',onRecover);
  }
 }
@@ -3488,6 +3517,15 @@ campfirePrompt.id='expedition-campfire-prompt';
 campfirePrompt.setAttribute('role','status');
 campfirePrompt.hidden=true;
 document.body.appendChild(campfirePrompt);
+const campCookButton=css(document.createElement('button'),'position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;max-width:calc(100vw - 24px);min-height:36px;padding:7px 12px;border:1px solid #dfae6388;border-radius:9px;background:#10191f;color:#ffe3a3;font:700 12px/1.4 system-ui;cursor:pointer');
+campCookButton.id='expedition-cook-fish';
+campCookButton.type='button';
+campCookButton.textContent='Cook Fish · 1 fish + 1 Wood';
+campCookButton.hidden=true;
+campCookButton.addEventListener('pointerdown',event=>{event.stopPropagation();releaseGameplayInput()});
+campCookButton.addEventListener('click',cookExpeditionFish);
+campCookButton.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation()});
+document.body.appendChild(campCookButton);
 function isGroundedForInteraction(){
  return P.mode==='walk'&&!P.swim&&(P.jumpState==='grounded'||P.jumpState==='land')&&
   Math.abs(P.y-groundAt(P.x,P.z)-1.75)<.6;
@@ -3500,6 +3538,24 @@ function canReachTreasureChest(chest){
   Math.abs(P.y-1.75-chest.g.position.y)<2.5&&isGroundedForInteraction();
 }
 function canReachCampfire(){return canReachCampSite(POI.camp)}
+function cookExpeditionFish(){
+ if(!canReachCampfire()||!expeditionFire.flame.visible)return;
+ const fish=inventory.find(item=>COOKABLE_FISH.has(item.name));
+ const wood=inventory.find(item=>item.name==='Wood');
+ if(!fish||!wood){toast('Cooking requires a raw fish and one Wood');return;}
+ const cooked=inventory.find(item=>item.name==='Cooked Fish');
+ if(!cooked&&inventory.length>=STARTING_BAG_SLOTS&&fish.qty>1&&wood.qty>1){
+  toast('Backpack full · make room for Cooked Fish');
+  return;
+ }
+ for(const ingredient of [fish,wood]){
+  if(--ingredient.qty===0)inventory.splice(inventory.indexOf(ingredient),1);
+ }
+ if(cooked)cooked.qty++;
+ else inventory.push({name:'Cooked Fish',qty:1});
+ publishInventory();
+ toast('Cooked Fish added to your backpack');
+}
 function setExpeditionShelter(deployed){
  expeditionShelter.tent.visible=deployed;
  expeditionShelter.packed.visible=!deployed;
@@ -3530,6 +3586,7 @@ function updateExpeditionCamp(dt){
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
  campfirePrompt.hidden=(!nearFire&&!nearShelter&&!nearWoodpile)||deathLootPrompt.style.display==='block'||
   chests.some(canReachTreasureChest);
+ campCookButton.hidden=campfirePrompt.hidden||!nearFire||!fire.flame.visible;
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
  let action;
@@ -3669,7 +3726,7 @@ function gameTick(dt,cp){
  }
  if(P.fish>0&&(P.fish-=dt)<=0){
   const waterBodyId=P.fishSource||'open_sea';
-  const table=waterBodyId==='open_sea'?['Silverfin','Bluefin Tuna','Mahi-Mahi','Old Boot (junk)']:['Reed Carp','Golden Trout','Moonpool Koi','Woodland Perch'];
+  const table=waterBodyId==='open_sea'?SEA_CATCHES:FRESHWATER_CATCHES;
   const fish=table[Math.floor(Math.random()*table.length)];
   clearFishingCast();
   if(addInventoryItem(fish,1)){
