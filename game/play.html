@@ -2323,6 +2323,7 @@ function closePlayerProfile(restoreFocus=false){
  cpProfile=null;
  document.dispatchEvent(new Event('climboria:cp-profile-close'));
  invPanel.style.display='none';
+ invPanel.replaceChildren();
  profileToggle.setAttribute('aria-expanded','false');
  if(restoreFocus)profileToggle.focus();
 }
@@ -2401,6 +2402,7 @@ function captureProfileHero(){
  updateProfileHeroPreview();
 }
 function renderInventory(){
+ if(invPanel.style.display==='none')return;
  const activeElement=document.activeElement;
  const priorItemFocus=activeElement?.dataset?.inventoryItem;
  const restoreCloseFocus=invPanel.contains(activeElement);
@@ -2595,8 +2597,8 @@ setInterval(()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.(),50
 window.addEventListener('pagehide',()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.());
 function toggleInventory(){
  if(invPanel.style.display!=='none'){closePlayerProfile(true);return}
- renderInventory();
  invPanel.style.display='block';
+ renderInventory();
  profileToggle.setAttribute('aria-expanded','true');
  document.dispatchEvent(new Event('climboria:cp-profile-open'));
  releaseGameplayInput();
