@@ -171,3 +171,34 @@ test('hardened final seal requires three fenced signers before proof output',t=>
  assert.equal(r.claims.length,2);
  assert.throws(()=>buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,h(99)),/EXTERNAL_SEAL_MISMATCH/);
 });
+
+test('unanimous fenced witness proofs execute directly from synthetic genesis reserve 10',t=>{
+ const factory='000000000000000000000000000000000000f124';
+ const createAddress=(creator,n)=>execFileSync('cast',['keccak','0xd694'+creator+n.toString(16).padStart(2,'0')],{encoding:'utf8'}).trim().slice(-40).toLowerCase();
+ const asset=createAddress(factory,1),claimContract=createAddress(asset,11);
+ const f=fixture(t,{asset,claimContract});f.reserve(0);f.reserve(1);
+ const path=join(f.dir,'direct-witness.db');execFileSync('python3',['legacy_witness.py','init',path],{cwd,input:'{}'});
+ const keys=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+ const pinned=keys.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+ const manifest=digest('climb-v4-legacy-manifest-v1',{...f.doc,records:ordered(f.doc.records)});
+ const cert={schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:f.cfg.sourceDomain,campaign:f.cfg.campaign,
+ eligibilityCommitment:f.cfg.eligibilityCommitment,reservationCheckpoint:f.expected,manifest,
+ claimContract,asset,cutoff:'100',budgetRaw:'100'};
+ const sealId=createHash('sha256').update(checkpointBytes(cert)).digest('hex');
+ const signatures=keys.map((k,i)=>{
+  const journal=join(f.dir,'direct-fence-'+i+'.db');initializeSignerFence(journal,k.privateKey,pinned);
+  return signFencedFinalSeal(journal,cert,k.privateKey,pinned,cert.sourceDomain,sealId);
+ });
+ publishFinalSeal(path,cert,signatures,pinned,cert.sourceDomain);
+ const r=buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,sealId);
+ assert.equal(r.authorization,false);assert.equal(r.sealId,sealId);assert.equal(r.claims.length,2);
+ const vector={root:r.root,manifest:r.manifest,instance:r.instance,asset:r.asset,sealId:'0x'+sealId,
+ cutoff:r.cutoffSlot,budget:r.budgetRaw,
+ a:{...r.claims[0],sourceId:'0x'+r.claims[0].sourceId},
+ b:{...r.claims[1],sourceId:'0x'+r.claims[1].sourceId}};
+ const output=execFileSync('forge',['test','--match-contract','V4LegacyDirectWitnessExecutionTest','-vv'],{
+ cwd:join(cwd,'..'),env:{...process.env,FOUNDRY_TEST:'integration',V4_DIRECT_WITNESSED_VECTOR:JSON.stringify(vector)},
+ encoding:'utf8',timeout:120000,maxBuffer:1048576});
+ assert.match(output,/\[PASS\] testDirectWitnessExecution\(/);
+ assert.match(output,/1 tests passed, 0 failed, 0 skipped/);
+});
