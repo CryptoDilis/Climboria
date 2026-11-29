@@ -2416,11 +2416,19 @@ function renderRegisteredBackpack(){
   const cell=document.getElementById('profile-equipped-'+id);
   if(cell)cell.textContent=equipment?(items?.[index]?.name??'Empty'):'Unavailable';
  }
- const list=document.getElementById('profile-registered-backpack-items');
+ renderRegisteredGearList('profile-registered-backpack-items',items,equipment,
+  forgeInspection?'No registered weapons in your backpack.':'No items in the registered backpack.',
+  forgeInspection?'Registered weapon information is unavailable.':'Unavailable');
+}
+function renderRegisteredVault(){
+ renderRegisteredGearList('profile-registered-vault-items',cpProfile?.storage?.vaultItems,null,
+  'No items in the registered vault.','Unavailable');
+}
+function renderRegisteredGearList(id,items,equipment,empty,unavailable){
+ const list=document.getElementById(id);
  if(!list)return;
  if(!items?.length){
-  list.textContent=items?(forgeInspection?'No registered weapons in your backpack.':'No items in the registered backpack.'):
-   (forgeInspection?'Registered weapon information is unavailable.':'Unavailable');
+  list.textContent=items?empty:unavailable;
   return;
  }
  list.replaceChildren(...items.map((item,index)=>{
@@ -2502,6 +2510,7 @@ document.addEventListener('climboria:cp-profile',event=>{
   if(row)row.textContent=storageValue(format);
  }
  renderRegisteredBackpack();
+ renderRegisteredVault();
  renderRegisteredDeathHistory();
 });
 function closePlayerProfile(restoreFocus=false){
@@ -2617,7 +2626,7 @@ function renderInventory(){
  const name=document.createElement('h2');name.textContent=savedHeroName;
  overview.append(portrait,name);invPanel.append(overview);
  updateProfileHeroPreview();
- function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
+ function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section);return section}
  profileRows('Overview',[...cpFields.map(([label,key])=>[label,formatCp(key),'profile-cp-'+key]),['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
@@ -2669,7 +2678,12 @@ function renderInventory(){
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
  profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable','profile-upgrade-bag']]);
  appendRegisteredBackpack();
- profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
+ const vaultSection=profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
+ const vaultItems=document.createElement('div');vaultItems.id='profile-registered-vault-items';
+ vaultItems.setAttribute('role','group');
+ vaultItems.setAttribute('aria-label','Registered vault items');
+ vaultItems.setAttribute('aria-live','polite');vaultSection.append(vaultItems);
+ renderRegisteredVault();
  renderCapacityUpgrades();
  profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  renderRegisteredDeathHistory();
@@ -5663,6 +5677,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-enhancement-history-9"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-vault-gear-10"></script>
 </body>
 </html>

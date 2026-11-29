@@ -13,6 +13,11 @@
 - The forge and anvil now open the Enhancement Station panel when the player uses the physical fixture at ground level and within reach. The station checks the same authenticated Profile read as ordinary gear inspection. It shows owned weapons, their current attributes and next-tier quotes. Enhancement attempts remain unavailable pending approved material and station authority.
 - Local Workerd SQLite and playable Chromium verified keyboard and landscape touch interaction, out-of-range and airborne denial, +14 effective damage of 76.50, the +15 quote of 10,000 CP at 1%, and account-data removal on sign-out. The check used seeded inventory and a test identity. The selected 522 Game and Worker Node tests passed.
 
+## Registered Vault gear inspection — 2026-11-29 PHT
+
+- The authenticated Player Profile now shows the same verified item details for gear in Personal Storage as for carried gear. The vault list shows level, effective damage, durability and recent attempts while keeping equip controls limited to the backpack.
+- All 92 focused Worker and presence tests passed. The local Workerd SQLite fixture moved an owned +15 Baseball Bat into the vault. The desktop and landscape-touch Profile showed 83.25 damage, durability and attempt history, then removed those details on sign-out. The fixture used a private trusted transfer. Production transfer authority remains pending.
+
 ## Registered weapon enhancement history and quotes — 2026-11-29 PHT
 
 - Protected enhancement settlement records the latest five committed attempts on the owned weapon stack, in the same transaction as its level and CP settlement. A rollback leaves the existing stack history intact. A replay returns the prior receipt and does not create a second entry.
