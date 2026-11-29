@@ -29,23 +29,31 @@ const shields = [
 
 // Delegated initial balance, not a playtested or active combat/ownership policy.
 // Defense is a rating, not a percentage of incoming damage.
+// Secondary resistance values are provisional abstract ratings, not percentages.
+// They do not scale with enhancement until a separate secondary cap is reviewed.
 const clothing = [
-  ['Baseball Cap', 'head', 100, 1], ['Beanie', 'head', 80, 1],
-  ['Tactical Helmet', 'head', 1400, 12], ['Climbing Helmet', 'head', 350, 5],
-  ['T-Shirt', 'upper-body', 180, 1], ['Longsleeve Shirt', 'upper-body', 250, 2],
-  ['Hoodie', 'upper-body', 650, 3], ['Expedition Jacket', 'upper-body', 1100, 6],
-  ['Tactical Vest', 'upper-body', 2500, 15],
-  ['Cargo Pants', 'lower-body', 550, 3], ['Tactical Pants', 'lower-body', 850, 7],
-  ['Shorts', 'lower-body', 250, 1], ['Joggers', 'lower-body', 400, 2],
-  ['Tactical Gloves', 'hands', 200, 4], ['Work Gloves', 'hands', 150, 2],
-  ['Trail Shoes', 'feet', 750, 3], ['Expedition Boots', 'feet', 1500, 6],
-].map(([name, slot, weightGrams, defenseRating]) => ({ name, kind: 'clothing', slot, weightGrams, defenseRating }));
+  ['Baseball Cap', 'head', 100, 1, 0, 1, 0], ['Beanie', 'head', 80, 1, 0, 1, 0],
+  ['Tactical Helmet', 'head', 1400, 12, 10, 8, 6], ['Climbing Helmet', 'head', 350, 5, 8, 3, 1],
+  ['T-Shirt', 'upper-body', 180, 1, 0, 1, 0], ['Longsleeve Shirt', 'upper-body', 250, 2, 1, 2, 0],
+  ['Hoodie', 'upper-body', 650, 3, 2, 3, 0], ['Expedition Jacket', 'upper-body', 1100, 6, 3, 5, 1],
+  ['Tactical Vest', 'upper-body', 2500, 15, 8, 10, 8],
+  ['Cargo Pants', 'lower-body', 550, 3, 2, 3, 1], ['Tactical Pants', 'lower-body', 850, 7, 4, 6, 2],
+  ['Shorts', 'lower-body', 250, 1, 0, 1, 0], ['Joggers', 'lower-body', 400, 2, 1, 2, 0],
+  ['Tactical Gloves', 'hands', 200, 4, 3, 5, 2], ['Work Gloves', 'hands', 150, 2, 1, 4, 1],
+  ['Trail Shoes', 'feet', 750, 3, 3, 3, 1], ['Expedition Boots', 'feet', 1500, 6, 5, 5, 3],
+].map(([name, slot, weightGrams, defenseRating, impactResistanceRating, cutResistanceRating, pierceResistanceRating]) =>
+  ({ name, kind: 'clothing', slot, weightGrams, defenseRating, impactResistanceRating, cutResistanceRating, pierceResistanceRating }));
 
+// Provisional initial balance. Luck+ is an abstract rating, NOT a percentage,
+// currency multiplier, combat bonus or authority to grant any reward.
+// Ordinary accessories without an authored effect retain zero Luck+.
 const accessories = [
-  ['Lucky Ring', 'ring'], ['Silver Necklace', 'necklace'], ['Gold Bracelet', 'bracelet'],
-  ['Tactical Watch', 'other'], ['Dog Tag', 'necklace'], ['Sports Wristband', 'bracelet'],
-  ['Lucky Pendant', 'necklace'], ['Survival Bracelet', 'bracelet'], ['Premium Sunglasses', 'other'], ['Utility Belt', 'other'],
-].map(([name, slot]) => ({ name, kind: 'accessory', slot }));
+  ['Lucky Ring', 'ring', 12, 2], ['Silver Necklace', 'necklace', 25, 0],
+  ['Gold Bracelet', 'bracelet', 35, 0], ['Tactical Watch', 'other', 90, 0],
+  ['Dog Tag', 'necklace', 30, 0], ['Sports Wristband', 'bracelet', 20, 0],
+  ['Lucky Pendant', 'necklace', 45, 3], ['Survival Bracelet', 'bracelet', 65, 0],
+  ['Premium Sunglasses', 'other', 40, 0], ['Utility Belt', 'other', 350, 0],
+].map(([name, slot, weightGrams, luckRating]) => ({ name, kind: 'accessory', slot, weightGrams, luckRating }));
 
 const materials = [
   'Scrap Metal', 'Iron Ore', 'Copper Ore', 'Steel Plate', 'Aluminum Alloy',
@@ -109,4 +117,41 @@ export function clothingEnhancementStats(itemId, level) {
   return Object.freeze({itemId:item.id, slot:item.slot, level,
     baseDefenseRating:item.defenseRating, bonusPercent,
     defenseRatingHundredths:item.defenseRating*(100+bonusPercent), weightGrams:item.weightGrams});
+}
+
+// Read-only loadout planning. Only the three explicitly named accessory slots
+// are currently supported. "other" awaits slot design and cannot stack effects.
+// No ownership, equip, drop, CP, crypto or combat authority.
+export function accessoryLuckPreview(loadout = []) {
+  if (!Array.isArray(loadout) || loadout.length > 3) return null;
+  const slots = new Set();
+  let luckRating = 0, weightGrams = 0;
+  for (const id of loadout) {
+    const item = modernItem(id);
+    if (item?.kind !== 'accessory' || !['ring','necklace','bracelet'].includes(item.slot) ||
+        slots.has(item.slot)) return null;
+    slots.add(item.slot);
+    luckRating += item.luckRating;
+    weightGrams += item.weightGrams;
+  }
+  return Object.freeze({luckRating, weightGrams, equippedSlots:slots.size});
+}
+
+
+// Initial shield balance proposal, NOT an active mitigation formula.
+// Preserve the authored base block and tier ordering. The shared progression
+// curve drives at most ten percentage points of additional preview block.
+// Actual block eligibility, stamina costs, timing and damage composition await
+// reviewed combat authority. This function must not authorize any hit.
+export const SHIELD_PREVIEW_CAP_BPS = 8500;
+export function shieldEnhancementPreview(itemId, level) {
+  const item = modernItem(itemId);
+  const bonus = enhancementBonus(level);
+  if (item?.kind !== 'shield' || bonus === null) return null;
+  const baseBlockBasisPoints = item.blockPercent * 100;
+  const bonusBlockBasisPoints = Math.floor(bonus * 1000 / 85);
+  const blockBasisPoints = Math.min(SHIELD_PREVIEW_CAP_BPS, baseBlockBasisPoints + bonusBlockBasisPoints);
+  return Object.freeze({itemId:item.id, level, baseBlockBasisPoints,
+    blockBasisPoints, addedBlockBasisPoints:blockBasisPoints-baseBlockBasisPoints,
+    weightGrams:item.weightGrams});
 }

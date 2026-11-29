@@ -122,3 +122,89 @@ test('clothing calculation rejects unsupported item families and invalid levels'
  for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
   assert.equal(clothingEnhancementStats('t-shirt',level),null);
 });
+
+
+import { accessoryLuckPreview } from './modern-gear.mjs';
+
+test('modern accessory catalog has ten bounded integer weights and explicit Luck+ ratings',()=>{
+ const entries=MODERN_ITEMS.filter(i=>i.kind==='accessory');
+ assert.equal(entries.length,10);
+ for(const item of entries){
+  assert.ok(Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&item.weightGrams<=1000);
+  assert.ok(Number.isSafeInteger(item.luckRating)&&item.luckRating>=0&&item.luckRating<=3);
+  assert.equal(item.damage,undefined);
+  assert.equal(item.defenseRating,undefined);
+  assert.equal(item.blockPercent,undefined);
+  assert.equal(item.rewardMultiplier,undefined);
+ }
+ assert.equal(modernItem('lucky-ring').luckRating,2);
+ assert.equal(modernItem('lucky-pendant').luckRating,3);
+ assert.equal(modernItem('silver-necklace').luckRating,0);
+});
+test('Luck+ preview is deterministic, slot-limited and never emits reward probabilities',()=>{
+ assert.deepEqual(accessoryLuckPreview(),{luckRating:0,weightGrams:0,equippedSlots:0});
+ const result=accessoryLuckPreview(['lucky-ring','lucky-pendant','gold-bracelet']);
+ assert.deepEqual(result,{luckRating:5,weightGrams:92,equippedSlots:3});
+ assert.ok(Object.isFrozen(result));
+ assert.deepEqual(accessoryLuckPreview(['gold-bracelet','lucky-pendant','lucky-ring']),result);
+ for(const bad of [
+  ['lucky-ring','lucky-ring'],['lucky-pendant','silver-necklace'],
+  ['gold-bracelet','sports-wristband'],['utility-belt'],['baseball-bat'],
+  ['scrap-metal'],['toString'],[null],['lucky-ring','lucky-pendant','gold-bracelet','dog-tag'],
+  null,{},'lucky-ring',
+ ])assert.equal(accessoryLuckPreview(bad),null);
+});
+
+
+import { shieldEnhancementPreview, SHIELD_PREVIEW_CAP_BPS } from './modern-gear.mjs';
+
+test('shield preview preserves base block, weight, tier separation and monotonic bounded progression',()=>{
+ const shields=MODERN_ITEMS.filter(item=>item.kind==='shield');
+ assert.equal(shields.length,3);
+ assert.equal(SHIELD_PREVIEW_CAP_BPS,8500);
+ for(const item of shields){
+  let prior=-1;
+  for(let level=0;level<=15;level++){
+   const stats=shieldEnhancementPreview(item.id,level);
+   assert.equal(stats.baseBlockBasisPoints,item.blockPercent*100);
+   assert.equal(stats.weightGrams,item.weightGrams);
+   assert.ok(Number.isSafeInteger(stats.blockBasisPoints));
+   assert.ok(stats.blockBasisPoints>=prior&&stats.blockBasisPoints<=8500);
+   assert.ok(stats.addedBlockBasisPoints>=0&&stats.addedBlockBasisPoints<=1000);
+   assert.equal(stats.blockBasisPoints-stats.baseBlockBasisPoints,stats.addedBlockBasisPoints);
+   assert.ok(Object.isFrozen(stats));
+   prior=stats.blockBasisPoints;
+  }
+ }
+ for(let level=0;level<=15;level++){
+  const blocks=shields.map(item=>shieldEnhancementPreview(item.id,level).blockBasisPoints);
+  assert.ok(blocks[0]<blocks[1]&&blocks[1]<blocks[2]);
+ }
+ assert.deepEqual(shields.map(item=>shieldEnhancementPreview(item.id,0).blockBasisPoints),[3500,5500,7500]);
+ assert.deepEqual(shields.map(item=>shieldEnhancementPreview(item.id,15).blockBasisPoints),[4500,6500,8500]);
+});
+test('shield preview cannot be used for weapons, clothing, accessories or invalid enhancement levels',()=>{
+ for(const id of ['baseball-bat','t-shirt','lucky-ring','scrap-metal','toString',null,{}])
+  assert.equal(shieldEnhancementPreview(id,0),null);
+ for(const level of [-1,16,1.5,'1',null,undefined,NaN,Infinity])
+  assert.equal(shieldEnhancementPreview('riot-shield',level),null);
+});
+
+
+test('clothing secondary resistance ratings stay independent of enhancement and combat percentages',()=>{
+ const clothing=MODERN_ITEMS.filter(item=>item.kind==='clothing');
+ const keys=['impactResistanceRating','cutResistanceRating','pierceResistanceRating'];
+ for(const item of clothing){
+  for(const key of keys) assert.ok(Number.isSafeInteger(item[key])&&item[key]>=0&&item[key]<=10);
+  for(let level=0;level<=15;level++){
+   const stats=clothingEnhancementStats(item.id,level);
+   for(const key of keys)assert.equal(stats[key],undefined);
+  }
+  assert.equal(item.damageReductionPercent,undefined);
+ }
+ assert.ok(modernItem('climbing-helmet').impactResistanceRating>modernItem('baseball-cap').impactResistanceRating);
+ assert.ok(modernItem('tactical-vest').pierceResistanceRating>modernItem('t-shirt').pierceResistanceRating);
+ for(const item of MODERN_ITEMS.filter(item=>item.kind!=='clothing')){
+  for(const key of keys)assert.equal(item[key],undefined);
+ }
+});
