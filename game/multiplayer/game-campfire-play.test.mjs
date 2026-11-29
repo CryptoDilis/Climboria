@@ -13,6 +13,8 @@ function campfireFixture() {
  const context = {
   expeditionShelter: { x: 10, y: 0, z: 0, tent: { visible: false }, packed: { visible: true }, remaining: 0 },
   expeditionFire: { flame: { visible: false }, light: { visible: false }, remaining: 2 },
+  expeditionWoodpile: { x: -12, z: 0, logs: { visible: false }, remaining: 2 },
+  inventory: [],
   P: { mode: 'walk', x: 0, z: 0, y: 1.75, swim: false, jumpState:'grounded' },
   POI: { camp: { x: 0, z: 0 } },
   document: { hidden: false },
@@ -111,4 +113,18 @@ test('a claimable chest requires a dry grounded player within horizontal and ver
  assert.equal(f.canReachTreasureChest(chest),false);
  chest.x=0;chest.g.position.y=-2.5;
  assert.equal(f.canReachTreasureChest(chest),false);
+});
+
+test('woodpile restocks only during visible walking and updates its interaction prompt', () => {
+ const f=campfireFixture();
+ f.P.x=-12;
+ f.document.hidden=true;
+ f.updateExpeditionCamp(4);
+ assert.equal(f.expeditionWoodpile.remaining,2);
+ assert.equal(f.campfirePrompt.textContent,'Woodpile · Restocking');
+ f.document.hidden=false;
+ f.updateExpeditionCamp(2);
+ assert.equal(f.expeditionWoodpile.remaining,0);
+ assert.equal(f.expeditionWoodpile.logs.visible,true);
+ assert.equal(f.campfirePrompt.textContent,'E · Gather Wood');
 });

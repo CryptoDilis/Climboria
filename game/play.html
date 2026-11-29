@@ -1149,9 +1149,23 @@ function camp(){
  const light=glow('#ff8a3a',3,70,0,3,0,g);
  flame.visible=light.visible=false;
  for(let i=0;i<12;i++){const s=soldier(),a=r()*6.283,d=7+r()*20;s.position.set(Math.sin(a)*d,0,Math.cos(a)*d);s.rotation.set(0,r()*6.28,0);g.add(s);soldiers.push({s,ph:r()*6,tilt:.04+r()*.08})}
- return {flame,light,remaining:120};
+ return {flame,light,remaining:CAMP_FUEL_SECONDS};
 }
+const CAMP_FUEL_SECONDS=120;
 const expeditionFire=camp();
+const expeditionWoodpile=(()=>{
+ const x=POI.camp.x+11,z=POI.camp.z;
+ const pile=new T3.Group();
+ pile.position.set(x,heightAt(x,z),z);
+ scene.add(pile);
+ const logs=new T3.Group();
+ pile.add(logs);
+ const wood=M('#725135');
+ for(const [offset,height] of [[-.21,.13],[.21,.13],[0,.34]])
+  sc(mk(CYL,wood,0,height,offset,logs),.14,1.15,.14).rotation.z=Math.PI/2;
+ sc(mk(BOX,M('#48382b'),0,.06,0,pile),1.35,.12,.8);
+ return {x,z,logs,remaining:0};
+})();
 const SHELTER_ROOF={angle:.87,rafter:2.75,centerX:.9,centerY:1.6,halfDepth:1.6};
 const SHELTER_ROOF_HALF_WIDTH=SHELTER_ROOF.centerX+Math.cos(SHELTER_ROOF.angle)*SHELTER_ROOF.rafter/2;
 const SHELTER_ROOF_SLOPE=Math.tan(SHELTER_ROOF.angle);
@@ -3500,15 +3514,57 @@ function updateExpeditionCamp(dt){
    shelter.remaining=Math.max(0,shelter.remaining-dt);
    if(shelter.remaining===0)setExpeditionShelter(false);
   }
+  expeditionWoodpile.remaining=Math.max(0,expeditionWoodpile.remaining-dt);
+  expeditionWoodpile.logs.visible=expeditionWoodpile.remaining===0;
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
- campfirePrompt.hidden=(!nearFire&&!nearShelter)||deathLootPrompt.style.display==='block'||
+ const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
+ campfirePrompt.hidden=(!nearFire&&!nearShelter&&!nearWoodpile)||deathLootPrompt.style.display==='block'||
   chests.some(canReachTreasureChest);
  if(campfirePrompt.hidden)return;
  const use=MOB?'USE':'E';
- const action=nearShelter?use+(shelter.tent.visible?' · Pack shelter':' · Pitch shelter'):
-  fire.remaining===0?'Campfire · Out of fuel':use+(fire.flame.visible?' · Extinguish campfire':' · Light campfire');
+ let action;
+ if(nearWoodpile)action=expeditionWoodpile.remaining===0?use+' · Gather Wood':'Woodpile · Restocking';
+ else if(nearShelter)action=use+(shelter.tent.visible?' · Pack shelter':' · Pitch shelter');
+ else if(fire.remaining===0)action=inventory.some(item=>item.name==='Wood')?use+' · Add Wood':'Campfire · Out of fuel';
+ else action=use+(fire.flame.visible?' · Extinguish campfire':' · Light campfire');
  if(campfirePrompt.textContent!==action)campfirePrompt.textContent=action;
+}
+function expeditionWoodAudit(){
+ const previousPlayer={...P},previousInventory=inventory.map(item=>({...item}));
+ const previousFuel=expeditionFire.remaining,previousFire=expeditionFire.flame.visible;
+ const pile=expeditionWoodpile,previousCooldown=pile.remaining;
+ const standAt=({x,z})=>Object.assign(P,{x,z,y:groundAt(x,z)+1.75,mode:'walk',swim:false,
+  jumpState:'grounded',vy:0,moveTarget:null});
+ try{
+  standAt(pile);
+  pile.remaining=0;
+  inventory.splice(0,inventory.length,...Array.from({length:STARTING_BAG_SLOTS},(_,i)=>({name:'Filled slot '+i,qty:1})));
+  interact();
+  const fullPreservesStock=pile.remaining===0&&inventory.length===STARTING_BAG_SLOTS;
+  inventory.splice(0,inventory.length);
+  P.jumpState='rise';P.y+=2;
+  interact();
+  const airborneDenied=pile.remaining===0&&inventory.length===0;
+  standAt(pile);
+  interact();interact();
+  const oneGather=inventory.length===1&&inventory[0].name==='Wood'&&inventory[0].qty===1&&pile.remaining===CAMP_FUEL_SECONDS;
+  standAt(POI.camp);
+  expeditionFire.remaining=0;
+  setExpeditionFire(false);
+  interact();
+  const refueled=expeditionFire.flame.visible&&expeditionFire.remaining===CAMP_FUEL_SECONDS&&inventory.length===0;
+  updateExpeditionCamp(CAMP_FUEL_SECONDS);
+  const expires=expeditionFire.remaining===0&&!expeditionFire.flame.visible;
+  const restocked=pile.remaining===0&&pile.logs.visible;
+  return {fullPreservesStock,airborneDenied,oneGather,refueled,expires,restocked};
+ }finally{
+  Object.assign(P,previousPlayer);
+  inventory.splice(0,inventory.length,...previousInventory);
+  saveInventory();renderInventory();
+  expeditionFire.remaining=previousFuel;setExpeditionFire(previousFire);
+  pile.remaining=previousCooldown;updateExpeditionCamp(0);
+ }
 }
 function underShelterRoof(x,y,z){
  const shelter=expeditionShelter,dx=Math.abs(x-shelter.x);
@@ -3531,11 +3587,28 @@ function interact(){if(P.mode!='walk')return;
  }
  if(canReachCampfire()){
   if(expeditionFire.remaining>0)setExpeditionFire(!expeditionFire.flame.visible);
+  else{
+   const index=inventory.findIndex(item=>item.name==='Wood');
+   if(index!==-1){
+    if(--inventory[index].qty===0)inventory.splice(index,1);
+    expeditionFire.remaining=CAMP_FUEL_SECONDS;
+    setExpeditionFire(true);
+    publishInventory();
+   }
+  }
   updateExpeditionCamp(0);
   return;
  }
  if(canReachCampSite(expeditionShelter)){
   setExpeditionShelter(!expeditionShelter.tent.visible);
+  updateExpeditionCamp(0);
+  return;
+ }
+ if(canReachCampSite(expeditionWoodpile)){
+  if(expeditionWoodpile.remaining===0&&addInventoryItem('Wood')){
+   expeditionWoodpile.remaining=CAMP_FUEL_SECONDS;
+   publishInventory();
+  }
   updateExpeditionCamp(0);
   return;
  }
@@ -4198,7 +4271,7 @@ async function npcLakeRouteAudit(){
   playerUnchanged:P.x===before.x&&P.y===before.y&&P.z===before.z&&P.vy===before.vy&&P.fish===before.fish&&JSON.stringify(inventory)===before.inventory,
   diagnosticsUnchanged:window.__climboriaLastCollision===before.diagnostic,closed:npc.snapshot().closed};
 }
-window.ENDLESS_WILDS={npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
+window.ENDLESS_WILDS={expeditionWoodAudit:new URLSearchParams(location.search).has('smoke')?expeditionWoodAudit:undefined,npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
 // Real peer visuals: only server-confirmed authenticated room members may be
 // added. The registered-only gateway is enabled. Every accepted remote peer
 // has a lightweight recognizable 3D body while its optional GLB loads;
