@@ -21,7 +21,7 @@ The following are design rules for any future regular expeditions, not current l
 
 Sanctuary is the current respawn point. It is the only approved combat-safe area for the future authoritative room. Public PvP damage remains disabled.
 
-The playable local loop puts eligible carried stacks into a local loot bag at the death location. Fresh bags expire after 90 seconds. Already issued legacy deadlines remain intact. The player can recover within four metres if the backpack can hold the recovered stacks. The bag is scoped to the local inventory account.
+The playable local loop selects one carried stack at random for the loot bag at the death location. The remaining stacks stay in the player’s backpack. Fresh bags expire after 90 seconds. Already issued legacy deadlines remain intact. The player can recover within four metres if the backpack can hold the recovered stacks. The bag is scoped to the local inventory account.
 
 Server-authoritative randomized loss, other-player claims, and persistent history are separate release gates. The private death-loot and storage protections need protected gameplay binding before they can enforce those rules for registered players.
 

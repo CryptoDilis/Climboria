@@ -147,6 +147,15 @@ try {
   await campfirePrompt.filter({hasText:'Light campfire'}).waitFor({state:'visible',timeout:30000});
   await guestProbe.keyboard.press('e');
   await campfirePrompt.filter({hasText:'Extinguish campfire'}).waitFor({state:'visible',timeout:30000});
+  await guestProbe.evaluate(()=>{
+   const {inventory}=window.__climboriaJarrellsPeak;
+   inventory.splice(0,inventory.length,{name:'Reed Carp',qty:1},{name:'Wood',qty:1});
+  });
+  await guestProbe.getByRole('button',{name:'Cook Fish · 1 fish + 1 Wood'}).press('Enter');
+  const cookedMeal=await guestProbe.evaluate(()=>window.__climboriaJarrellsPeak.inventory.map(item=>({...item})));
+  if(cookedMeal.length!==1||cookedMeal[0].name!=='Cooked Fish'||cookedMeal[0].qty!==1)
+   errors.push('Campfire did not exchange exactly one raw fish and Wood for Cooked Fish');
+  await guestProbe.evaluate(()=>document.activeElement?.blur());
   await guestProbe.keyboard.press('e');
   await campfirePrompt.filter({hasText:'Light campfire'}).waitFor({state:'visible',timeout:30000});
   await guestProbe.evaluate(()=>{
@@ -739,7 +748,7 @@ try {
     !deathLoot.legacyDeadlinePreserved||!deathLoot.overlongDeadlineRejected||!deathLoot.fullBackpackPreserved||
     !deathLoot.mapAfterDeath?.visible||!deathLoot.mapAfterDeath?.orange||
     !deathLoot.mapAfterReload?.visible||!deathLoot.mapAfterReload?.orange||
-    !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||
+    !deathLoot.farDirectionVisible||!deathLoot.nearDirectionVisible||!deathLoot.outsideRangeRejected||!deathLoot.highAboveRejected||
     deathLoot.mapAfterRecovery?.visible||deathLoot.mapAfterExpiry?.visible||
     deathLoot.droppedEvents!==2||deathLoot.recoveredEvents!==1)
     errors.push('Jarrell death carried-loot drop/E recover/90-second expiry lifecycle failed: '+JSON.stringify(deathLoot));
@@ -754,6 +763,8 @@ try {
   console.log('Jarrell dropped-loot direction audit:',JSON.stringify(lootDirection));
 
 
+  const wood=await page.evaluate(()=>window.__climboriaJarrellsPeak?.expeditionWoodAudit?.());
+  if(!wood||Object.values(wood).includes(false))errors.push('Expedition Wood gathering and refueling failed: '+JSON.stringify(wood));
   const caveSpikeTick=await page.evaluate(()=>window.__climboriaJarrellsPeak?.caveSpikeDamageTickAudit?.()??null);
   if(!caveSpikeTick||!caveSpikeTick.ok||caveSpikeTick.damageTaken!==25) errors.push('Live cave spike contact-to-gameTick damage path failed: '+JSON.stringify(caveSpikeTick));
   if(!caveLighting||caveLighting.torchCount!==6||caveLighting.localPointLights<8||caveLighting.blackSphereOccluders!==0||caveLighting.entranceArchRocks<8||caveLighting.ambientFillIntensity<1.15||caveLighting.texturedRockMaterials!==11||caveLighting.bumpedRockMaterials!==11||caveLighting.torchPositions.some(p=>![p.x,p.y,p.z].every(Number.isFinite))) errors.push('Cave readable-light coverage, textured rock materials, ambient fill, or six-fixture layout is invalid: '+JSON.stringify(caveLighting));
@@ -1166,8 +1177,8 @@ try {
   // CLOSE sets the inline display synchronously; a single browser task checks
   // actual closure without requestAnimationFrame starvation under software WebGL.
   if(!(await page.locator('#climboriaInventoryPanel').evaluate(panel =>
-    panel.style.display==='none' && getComputedStyle(panel).display==='none')))
-    errors.push('Inventory CLOSE did not hide its field panel');
+    panel.style.display==='none' && getComputedStyle(panel).display==='none' && panel.childElementCount===0)))
+    errors.push('Inventory CLOSE did not hide and clear its field panel');
   await page.keyboard.press('f');
   await page.keyboard.press('3');
   const controls = await page.evaluate(() => ({
