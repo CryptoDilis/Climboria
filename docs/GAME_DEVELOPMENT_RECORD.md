@@ -1,5 +1,12 @@
 # Climboria Game Development Record
 
+## Registered weapon enhancement history and quotes — 2026-11-29 PHT
+
+- Protected enhancement settlement records the latest five committed attempts on the owned weapon stack, in the same transaction as its level and CP settlement. A rollback leaves the existing stack history intact. A replay returns the prior receipt and does not create a second entry.
+- The authenticated Player Profile displays the next approved tier price and success chance when one exists, as well as the latest attempts and any persisted durability. A broken weapon or shield cannot be newly equipped. Stacks created before these fields existed remain readable.
+- 108 focused tests passed. The real local Workerd SQLite gateway returned the seeded registered Baseball Bat at +15 with 83.25 attack damage, durability 70 and its settled +14 to +15 attempt. The playable Profile showed those values and cleared them on sign-out in desktop and landscape-touch Chromium. The Worker test also verified +14 quotes +15 at 10,000 CP and 1%.
+- Protected release still requires approved recipes and material weights, an authoritative station proof, and registered-account acceptance. Durability wear and repairs require corresponding authoritative proofs and approved values. Public enhancement spending remains disabled.
+
 ## Modern weapon enhancement candidate — 2026-11-29 PHT
 
 - **IMPLEMENTED, NOT MERGED** — [PR #1231](https://github.com/CryptoDilis/Climboria/pull/1231) contains the shared +15 weapon policy, stable HMAC rolls, CP same-transaction boundary, stack/material planner, private SQLite settlement and recovery, optional pre-release combat damage resolver and actual read-only Gear Catalog guide. No live enhancement purchase, production ownership binding, real recipe, CP issuance, or live PvP enabled.

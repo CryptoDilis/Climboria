@@ -2382,11 +2382,34 @@ function renderRegisteredBackpack(){
   stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
    (Number.isSafeInteger(item.damageHundredths)?'Enhanced attack damage '+(item.damageHundredths/100).toFixed(2):'Base attack damage '+item.damage)+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
   details.append(name,stats);
+  if(Number.isInteger(item.durability)){
+   const condition=document.createElement('p');
+   condition.textContent=item.durability===0?'Durability 0 / 100 · Broken':'Durability '+item.durability+' / 100';
+   details.append(condition);
+  }
+  if(item.nextEnhancement){
+   const {level,costCp,chanceBasisPoints}=item.nextEnhancement;
+   const quote=document.createElement('p');
+   quote.textContent='Next tier +'+level+' · '+costCp.toLocaleString('en-US')+' CP · '+chanceBasisPoints/100+'% success';
+   details.append(quote);
+  }
+  if(Array.isArray(item.enhancementHistory)){
+   const history=document.createElement('ul');
+   history.setAttribute('aria-label','Recent enhancement attempts');
+   for(const attempt of item.enhancementHistory){
+    const result=document.createElement('li');
+    result.textContent=new Date(attempt.atMs).toLocaleString('en-US')+' · +'+attempt.previousLevel+' → +'+attempt.level+
+     ' · '+(attempt.success?'Succeeded':'Failed')+' · '+attempt.costCp.toLocaleString('en-US')+' CP';
+    history.append(result);
+   }
+   details.append(history);
+  }
   if(equipment){
    const main=item.kind==='weapon';
    const equipped=index===(main?equipment.mainHand:equipment.offHand);
    const button=document.createElement('button');
    button.type='button';button.textContent=equipped?'Unequip':'Equip';
+   button.disabled=!equipped&&item.durability===0;
    button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3;cursor:pointer';
    button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:equipment-change',{
     detail:{slot:main?'main-hand':'off-hand',index:equipped?null:index,revision:equipment.revision}
@@ -5505,6 +5528,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-enhanced-profile-8"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-enhancement-history-9"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Private enhancement transaction adapter. No public route or production recipe.
-import {quoteWeaponEnhancement} from './modern-weapon-enhancement-policy.mjs';
+import {quoteWeaponEnhancement,validWeaponEnhancementHistory,WEAPON_ENHANCEMENT_HISTORY_LIMIT} from './modern-weapon-enhancement-policy.mjs';
 import {createPrivateWeaponEnhancementRoll} from './private-weapon-enhancement-roll.mjs';
 import {planWeaponEnhancementInventory} from './private-weapon-enhancement-inventory.mjs';
 const ROOM='preview-weapon-enhancement-fixture';
@@ -42,6 +42,8 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     for(const s of all)if(await tx.get(indexKey(s.id))!==f.accountId)return null;
     const weapon=record.backpack.find(s=>s.id===f.stackId);
     const level=weapon&&Object.hasOwn(weapon,'enhancementLevel')?weapon.enhancementLevel:0;
+    if(weapon&&Object.hasOwn(weapon,'enhancementHistory')&&
+       !validWeaponEnhancementHistory(weapon.item,level,weapon.enhancementHistory))return null;
     const quote=weapon?.quantity===1?quoteWeaponEnhancement(weapon.item,level):null;
     return quote?{record,weapon,level,quote}:null;
   }
@@ -106,7 +108,12 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
     const proof=await rolls.derive(sessionId,orderId);
     if(!proof||!revalidate())return deny('enhancement-roll-denied');
     const change=plan(current,f,orderId,recipe,proof.roll);
-    if(!change.ok||validateRecord(change.next,accountId)!==true||!revalidate())
+    if(!change.ok)return deny('enhancement-inventory-denied');
+    const weapon=change.next.backpack.find(stack=>stack.id===f.stackId);
+    const {previousLevel,level,success}=change.service;
+    weapon.enhancementHistory=[{previousLevel,level,success,costCp:cost,atMs:Date.now()},
+      ...(weapon.enhancementHistory??[])].slice(0,WEAPON_ENHANCEMENT_HISTORY_LIMIT);
+    if(validateRecord(change.next,accountId)!==true||!revalidate())
       return deny('enhancement-inventory-denied');
     await tx.put(accountKey(accountId),change.next);
     for(const id of change.removedStackIds)await tx.delete(indexKey(id));
