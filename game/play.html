@@ -2132,6 +2132,28 @@ const readInventory = (key) => {
  } catch (_) { return []; }
 };
 let inventoryStorageKey = INVENTORY_KEY;
+function saveExpeditionWoodCooldown(){
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ const key=inventoryStorageKey+':expedition-wood';
+ try{
+  const remaining=Math.ceil(expeditionWoodpile.remaining);
+  if(remaining>0)localStorage.setItem(key,String(remaining));
+  else localStorage.removeItem(key);
+ }catch(_){ }
+}
+function loadExpeditionWoodCooldown(){
+ let remaining=0;
+ try{
+  if(!window.__climboriaGuestMode&&inventoryStorageKey.startsWith(INVENTORY_KEY+':user:')){
+   const saved=localStorage.getItem(inventoryStorageKey+':expedition-wood');
+   if(saved&&/^\d+$/.test(saved))remaining=Math.min(CAMP_FUEL_SECONDS,Number(saved));
+  }
+ }catch(_){ }
+ expeditionWoodpile.remaining=remaining;
+ expeditionWoodpile.logs.visible=remaining===0;
+}
+addEventListener('pagehide',saveExpeditionWoodCooldown);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveExpeditionWoodCooldown()});
 const inventory=readInventory(INVENTORY_KEY) || [];
 /* Single-player carried-loot recovery, saved per local guest/account scope.
    Not server inventory, cross-player drops, or cloud custody. */
@@ -2553,6 +2575,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
       : 0;
     if (targetKey === previousKey) return { unclaimedLocalItems: 0 };
     clearDeathLootBag(true); // Preserve prior identity's stored bag; only unload its mesh.
+    saveExpeditionWoodCooldown();
 
     const cached = readInventory(targetKey);
     let nextItems = cached || [];
@@ -2562,6 +2585,7 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
     }
 
     inventoryStorageKey = targetKey;
+    loadExpeditionWoodCooldown();
     loadDeathLootBag(); // Restore only the new identity's unexpired local bag.
     inventory.splice(0, inventory.length, ...nextItems);
     saveInventory();
@@ -3495,8 +3519,12 @@ function updateExpeditionCamp(dt){
    shelter.remaining=Math.max(0,shelter.remaining-dt);
    if(shelter.remaining===0)setExpeditionShelter(false);
   }
-  expeditionWoodpile.remaining=Math.max(0,expeditionWoodpile.remaining-dt);
-  expeditionWoodpile.logs.visible=expeditionWoodpile.remaining===0;
+  const woodpile=expeditionWoodpile;
+  if(woodpile.remaining>0){
+   woodpile.remaining=Math.max(0,woodpile.remaining-dt);
+   if(woodpile.remaining===0)saveExpeditionWoodCooldown();
+  }
+  woodpile.logs.visible=woodpile.remaining===0;
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
@@ -3544,7 +3572,7 @@ function expeditionWoodAudit(){
   inventory.splice(0,inventory.length,...previousInventory);
   saveInventory();renderInventory();
   expeditionFire.remaining=previousFuel;setExpeditionFire(previousFire);
-  pile.remaining=previousCooldown;updateExpeditionCamp(0);
+  pile.remaining=previousCooldown;updateExpeditionCamp(0);saveExpeditionWoodCooldown();
  }
 }
 function underShelterRoof(x,y,z){
@@ -3588,6 +3616,7 @@ function interact(){if(P.mode!='walk')return;
  if(canReachCampSite(expeditionWoodpile)){
   if(expeditionWoodpile.remaining===0&&addInventoryItem('Wood')){
    expeditionWoodpile.remaining=CAMP_FUEL_SECONDS;
+   saveExpeditionWoodCooldown();
    publishInventory();
   }
   updateExpeditionCamp(0);
