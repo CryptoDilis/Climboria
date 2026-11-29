@@ -651,6 +651,7 @@ function renderGearCatalog(){
   const facts=[];
   if(item.damage!==undefined)facts.push(item.damage+' base damage',item.speed);
   if(item.blockPercent!==undefined)facts.push(item.blockPercent+'% base block');
+  if(item.defenseRating!==undefined)facts.push(item.defenseRating+' base defense rating (initial balance)');
   if(item.weightGrams!==undefined)facts.push(item.weightGrams/1000+' kg');
   if(facts.length){const text=document.createElement('span');text.textContent=facts.join(' · ');card.append(text);}
   shopGrid.append(card);
