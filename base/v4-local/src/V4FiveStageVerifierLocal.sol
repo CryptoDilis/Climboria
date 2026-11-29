@@ -34,7 +34,8 @@ contract V4FiveStageVerifierLocal {
         return a[i];
     }
     function verifyReserve(address asset,address controller,uint256 i) external view returns(address a,bytes32 h){
-        if(block.chainid!=31337||i>=11||asset.code.length==0||controller.code.length==0)revert InvalidStage();
+        if(block.chainid!=31337||i>=11||asset.codehash!=keccak256(type(FiveVaultGenesisFixture).runtimeCode)||
+           controller.code.length==0)revert InvalidStage();
         FiveVaultGenesisFixture t=FiveVaultGenesisFixture(asset);
         a=t.reserves(i);h=a.codehash;
         if(a.code.length==0||t.balanceOf(a)!=allocation(i))revert InvalidStage();

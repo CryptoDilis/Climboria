@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
+import {V4LegacyGenesisCandidateLocal,V4LegacyDirectReserveLocal} from "../src/V4LegacyDirectReserveLocal.sol";
 import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
@@ -354,5 +355,57 @@ contract V4FiveSafeLocalTest {
         vm.prank(PAYEE);p.withdraw(0);require(p.totalLiability()==0);
         vm.etch(sibling,original);quorum(stakingAuth(1000));vm.prank(PAYEE);r.claim(0);
         require(r.paid()==1000);
+    }
+
+    function legacyCandidate() private returns(V4LegacyGenesisCandidateLocal candidate){
+        address[3] memory signers=[address(0x30002),address(0x30003),address(0x30004)];
+        candidate=new V4LegacyGenesisCandidateLocal(MARKETING,signers,bytes32(uint256(1)));
+    }
+    function rejectTarget(address target,bytes memory data) private {
+        bytes memory signatures=sigsTo(target,data,3);
+        vm.expectRevert();
+        wallet.execTransaction(target,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures);
+    }
+    function testLegacyCandidateCannotMasqueradeAsCanonicalReserve() public {
+        V4LegacyGenesisCandidateLocal candidate=legacyCandidate();
+        V4LegacyDirectReserveLocal r=V4LegacyDirectReserveLocal(candidate.reserves(10));
+        require(r.reserveId()==10&&address(r.token())==address(candidate));
+        require(candidate.balanceOf(address(r))==8888888880000);
+        V4FiveStageVerifierLocal v=guard.stageVerifier();
+        vm.expectRevert();v.verifyReserve(address(candidate),address(guard),10);
+        vm.expectRevert();v.verify(address(candidate),bytes32(uint256(1)),address(guard),MARKETING);
+        (address a,bytes32 h)=v.verifyReserve(address(token),address(guard),10);
+        require(a==guard.reserveAddress(10)&&h==guard.reserveHash(10));
+        reject(abi.encodeCall(guard.bindGenesis,(address(candidate),bytes32(uint256(1)),MARKETING,START,START+1 hours)),3);
+        require(address(guard.token())==address(token)&&guard.genesisStage()==address(stage));
+    }
+    function testLegacyPoolExcludedFromExistingSafeGovernance() public {
+        bytes32 action=bytes32(uint256(123));
+        reject(sched(10,action),3);
+        reject(abi.encodeCall(guard.cancel,(10,action,1,START,START+1 hours)),3);
+        reject(abi.encodeCall(guard.proposeDistribution,(10,PAYEE,1,action,0,bytes32(uint256(2)),0,1,START,START+1 hours)),3);
+        reject(abi.encodeCall(guard.cancelDistribution,(10,action,1,START,START+1 hours)),3);
+        (,,uint8 state)=guard.schedules(keccak256(abi.encode(uint256(10),action)));
+        require(state==0&&guard.vault(10)==address(0)&&token.balanceOf(token.reserves(10))==8888888880000);
+    }
+    function testSafeCannotDirectlyActivateOrMoveLegacyReserve() public {
+        address r=token.reserves(10);
+        V4LegacyDirectReserveLocal.Terms memory terms=V4LegacyDirectReserveLocal.Terms(
+            bytes32(uint256(1)),bytes32(uint256(2)),bytes32(uint256(3)),100,START+1 days,START+2 days,100);
+        rejectTarget(r,abi.encodeCall(V4LegacyDirectReserveLocal.approve,(terms)));
+        rejectTarget(r,abi.encodeCall(V4LegacyDirectReserveLocal.activate,(terms)));
+        rejectTarget(address(token),abi.encodeWithSignature("transfer(address,uint256)",PAYEE,1));
+        rejectTarget(address(token),abi.encodeWithSignature("approve(address,uint256)",PAYEE,1));
+        reject(abi.encodeCall(V4LegacyDirectReserveLocal.activate,(terms)),3);
+        require(token.balanceOf(r)==8888888880000&&token.balanceOf(PAYEE)==0&&token.allowance(r,PAYEE)==0);
+    }
+    function testLegacyReserveIsolationPreservesAuthorizedSiblingPayment() public {
+        V4MilestoneLocal.Request memory x=mreq(51);approve(x);quorum(sched(5,milestone.digest(x)));
+        reject(sched(10,bytes32(uint256(123))),3);
+        address r=token.reserves(10);uint256 balance=token.balanceOf(r);
+        vm.warp(START+3 days);
+        quorum(md(x));
+        require(token.balanceOf(PAYEE)==10&&token.balanceOf(r)==balance&&balance==8888888880000);
+        require(token.totalSupply()==888888888000000&&guard.registry().memberCount()==5);
     }
 }
