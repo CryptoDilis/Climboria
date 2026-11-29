@@ -12,6 +12,12 @@
 - **TESTED** — 28 focused local cases passed. Coverage includes rejected anonymous or full-room admission, disabled enrollment, client-supplied owner and inventory fields, first-use capacity, an existing owner’s gear, and private route visibility. The real local Worker issued a ticket, enrolled the account on SQLite, and retained both capacities after Workerd restart. Chromium desktop and landscape touch showed the actual Profile slots and cleared the data on sign-out. The identity provider used a test account.
 - **NEXT** — Verify the exact hosted checks and protected registered-account rollout. Use committed registered records and approved movement/combat proofs for subsequent transfer and equipment writes.
 
+## Registered death records in the Game Profile — 2026-11-29 PHT
+
+- **IMPLEMENTED** — `game/multiplayer/private-personal-storage.mjs` records the proof's death cause and dropped-stack count in the same transaction as the registered death. The record keeps the number of deaths tracked by this version and up to ten recent entries. The protected Profile read projects timestamps, causes and stack counts for the verified account. It exposes neither loot positions nor internal IDs. Older records without this history remain valid and the Profile shows unavailable until a committed record exists.
+- **TESTED** — 99 focused tests passed including death replay, separate account ownership and history after respawn. Actual local Worker/SQLite stored a deterministic test-approved fall and returned it through the played Profile on desktop and landscape touch. Sign-out cleared the record and the exact API payload contained no player or drop IDs or coordinates.
+- **NEXT** — Verify exact CI and the protected authoritative death producer. Older historical deaths and kill attribution require their own verified sources before display.
+
 ## Authenticated CP capacity upgrades — 2026-11-29 PHT
 
 - **IMPLEMENTED** — The playable Profile presents the next registered backpack and vault capacities and CP prices when the protected upgrade capability is active. `/storage/upgrade` uses verified identity, an owner-scoped request ID and the current storage revision. The transaction charges the server's tier price, upgrades the existing registered record and returns the spend to the reserve. Existing dead-state guards and the one-billion maximum apply.
