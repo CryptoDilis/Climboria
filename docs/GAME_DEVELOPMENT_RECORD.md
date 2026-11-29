@@ -320,6 +320,10 @@ The Geode chamber journal entry passed local desktop and touch-emulated guest ch
 
 `game/play.html` selects a single carried stack uniformly from the local backpack on death and persists the remaining inventory. The selected stack retains its original quantity. The 90-second lifetime, prior bag replacement and legacy deadline compatibility are preserved. The Game smoke test chooses a deterministic random value for a three-stack backpack, verifies that only the intended stack was dropped, and checks that both retained stacks remain in the saved backpack after expiration. Server-owned randomness and guarded registered death events remain necessary for shared gameplay. The full death-loot lifecycle passed locally in Chromium desktop and landscape touch.
 
+## Local death loot publishes inventory changes — 2026-11-29 PHT
+
+`game/play.html` uses the normal inventory publisher after successful death drops and recoveries. This keeps the local snapshot and Profile in sync and requests the existing debounced cloud-save path for a registered session. Denied claims and bag expiry leave the backpack untouched. Browser smoke checks one publication per successful mutation with the expected quantities. The full local lifecycle passed in desktop and landscape touch Chromium. The dropped bag remains browser-local, and guarded shared loot persistence is tracked separately.
+
 ## Phase 04 local dropped-backpack interaction range — 2026-11-28 PHT
 
 - The recovery cue and pickup now use the same exact four-meter range. At 4.25 meters the direction cue remains visible and pickup is rejected. At exactly four meters the recovery prompt appears and pickup succeeds.
