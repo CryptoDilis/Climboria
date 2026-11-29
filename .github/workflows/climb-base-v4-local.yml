@@ -44,6 +44,8 @@ jobs:
           test "$(git -C lib/safe-contracts rev-parse HEAD)" = bf943f80fec5ac647159d26161446ac5d716a294
       - name: Synthetic legacy manifest validation
         run: python3 -m unittest discover -s scripts -p 'test_legacy_*.py' -v
+      - name: Synthetic legacy source authorization
+        run: node --test scripts/legacy_source_auth.test.mjs
       - name: Local genesis regressions and fuzz
         run: |
           set -euo pipefail
