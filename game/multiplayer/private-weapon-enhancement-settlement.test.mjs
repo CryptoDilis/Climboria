@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHmac} from 'node:crypto';
 import {createPrivateCpEconomy,CP_MAX} from './private-cp-economy.mjs';
+import {createPrivateWeaponEnhancementStation} from './private-expedition-station.mjs';
 import {modernItem} from '../modern-gear.mjs';
 import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createPrivateWeaponEnhancementSettlement} from './private-weapon-enhancement-settlement.mjs';
@@ -49,9 +50,20 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
    const item=modernItem(id);
    return item?.kind==='weapon'?{id,weightGrams:item.weightGrams,stackLimit:1,slot:'main-hand'}:null;
   }});
+ let stationTime=1000,stationSequence=0;
+ const station=createPrivateWeaponEnhancementStation({roomId,clock:()=>stationTime,
+  resolveOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player'}:null});
+ assert.equal(station.join(sessionId).ok,true);
+ function walk(z,count){
+  for(let i=0;i<count;i++){
+   assert.equal(station.input(sessionId,{x:0,z,sequence:stationSequence++}).ok,true);
+   stationTime+=100;
+   assert.equal(station.tick().ok,true);
+  }
+ }
  const orders=new Map();
  function make(overrides={}){
-  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,personalStorage,
+  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,personalStorage,resolveStation:station.resolveStation,
    resolveRecoveryOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player',verified:true}:null,
    resolveIntent:(s,o)=>s===sessionId&&!revoked?{roomId,sessionId:s,orderId:o,accountId,stackId,revision:7,
      registered:true,actorType:'player',verified:true,atStation:true,alive:true}:null,
@@ -68,9 +80,9 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
   return {cp,settlement};
  }
  function order(id,cost){orders.set(id,{roomId:cpRoom,sessionId,accountId,orderId:id,verified:true,purpose:'enhancement',cost});}
- async function start(){await seed();const m=make();assert.equal((await m.cp.initialize('initialization_once')).ok,true);
+ async function start(){await seed();walk(1,7);const m=make();assert.equal((await m.cp.initialize('initialization_once')).ok,true);
   assert.equal((await m.cp.earn(sessionId,'completion_boss_01')).balance,50);return m;}
- return {make,order,start,read,storage,restart:()=>{db.close();open();},
+ return {make,order,start,read,storage,walk,restart:()=>{db.close();open();},
   fail:k=>{failKey=k;},ambiguous:v=>{ambiguous=v;},revoke:()=>{revoked=true;},disableRecipe:()=>{recipeEnabled=false;}};
 }
 test('durable reservation, actual CP spend and depleted material index persist across SQLite reopen',async t=>{
@@ -109,6 +121,18 @@ test('rejects a persisted weapon order when the registered storage schema is inv
  assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
  assert.equal(await f.read(indexKey),accountId);
  assert.equal((await f.read(attemptKey)).status,'reserved');
+});
+test('leaving the grounded forge denies a reserved order until the owner returns',async t=>{
+ const f=fixture(t),m=await f.start();
+ assert.equal((await m.settlement.reserve(sessionId,orderId)).ok,true);
+ f.order(orderId,10);
+ f.walk(-1,7);
+ assert.equal((await m.cp.spend(sessionId,orderId)).ok,false);
+ assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
+ assert.equal(await f.read(indexKey),accountId);
+ assert.equal((await f.read(attemptKey)).status,'reserved');
+ f.walk(1,7);
+ assert.equal((await f.make().cp.spend(sessionId,orderId)).balance,40);
 });
 test('receipt failure rolls back inventory, material index, attempt and CP together',async t=>{
  const f=fixture(t),m=await f.start();await m.settlement.reserve(sessionId,orderId);f.order(orderId,10);
