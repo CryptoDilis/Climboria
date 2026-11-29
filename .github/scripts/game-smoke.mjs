@@ -171,6 +171,21 @@ try {
   await campfirePrompt.filter({hasText:'Pack shelter'}).waitFor({state:'visible',timeout:30000});
   await guestProbe.keyboard.press('e');
   await campfirePrompt.filter({hasText:'Pitch shelter'}).waitFor({state:'visible',timeout:30000});
+  const fishingScope=await guestProbe.evaluate(()=>{
+    const {player}=window.__climboriaJarrellsPeak,save=window.__CLIMBORIA_GAME_SAVE_ADAPTER__;
+    const account='704cbb11-1721-4478-8178-a2a846883d01';
+    const cast=()=>Object.assign(player,{fish:2,fishSource:'open_sea',fishingSpot:{x:player.x,z:player.z}});
+    const cleared=()=>player.fish===0&&player.fishSource===null&&player.fishingSpot===null;
+    cast();
+    save.setUserScope(account);
+    const signInCleared=cleared();
+    cast();
+    save.setUserScope(account);
+    const sameScopePreserved=player.fish===2;
+    save.setUserScope(null);
+    return {signInCleared,sameScopePreserved,signOutCleared:cleared()};
+  });
+  if(!Object.values(fishingScope).every(Boolean))errors.push('Fishing survived an inventory scope change or reset within the same account: '+JSON.stringify(fishingScope));
   await guestProbe.close();
   // The rest of this test exercises 3D creator UX against an explicitly
   // mocked registered account, NOT a real Supabase auth acceptance.
