@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from factory_pin_evidence import factory_runtime_hash, FACTORIES
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACTS = {
@@ -86,6 +87,8 @@ def capture():
             runtime = bytecode(artifact["deployedBytecode"])
             if creation["bytes"] > 49152 or runtime["bytes"] > 24576:
                 raise ValueError("size exceeded: " + name)
+            if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
                 "metadataSha256": sha(canonical(meta)),
