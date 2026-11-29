@@ -4122,3 +4122,7 @@ Continue with the premium HUD/profile and current private authority queue above.
 ## Enhancement Guide dismissal regression
 
 Hosted Guide run `46233043358` found that the shared modal button removed the catalog's open state before the catalog handler could restore opener focus. The catalog now owns its close, backdrop and Escape paths. The unchanged browser regression passed with local Chromium desktop and landscape touch, including both dismissal paths and the no-write assertion.
+
+## Authenticated weapon enhancement projection — 2026-11-29 PHT
+
+The existing registered Player Profile reads per-stack weapon levels from storage and derives actual damage from the shared policy. Legacy weapons resolve to +0. The vault and death-recovery paths preserve enhancement metadata, including when a different authorized player claims the drop. A wrong account receives no gear. All 101 focused tests passed. Local Workerd SQLite and Chromium desktop and landscape touch displayed a seeded +15 Baseball Bat at 83.25 damage and cleared it on sign-out. The protected enhancement station still requires trusted station presence and approved material recipes and weights.

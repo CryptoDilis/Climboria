@@ -807,7 +807,9 @@
       typeof item?.name==='string'&&item.name.length>0&&item.name.length<=80&&
       Number.isSafeInteger(item.quantity)&&item.quantity>0&&
       Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
-      (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20:
+      (item.kind==='weapon'?validTotal(item.damage)&&typeof item.speed==='string'&&item.speed.length<=20&&
+       (item.enhancementLevel===undefined&&item.damageHundredths===undefined||validTotal(item.enhancementLevel)&&
+        item.enhancementLevel<=15&&validTotal(item.damageHundredths)&&item.damageHundredths>=item.damage*100):
        item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
      const equipped=inventory.equipment;
      const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
