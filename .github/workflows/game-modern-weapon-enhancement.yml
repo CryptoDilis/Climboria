@@ -8,6 +8,9 @@ on:
       - 'game/multiplayer/private-cp-economy*.mjs'
       - 'game/multiplayer/private-personal-storage.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-combat-projection.mjs'
+      - 'game/multiplayer/server-combat-state*.mjs'
+      - 'game/multiplayer/server-authority-rules.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
@@ -20,6 +23,9 @@ on:
       - 'game/multiplayer/private-cp-economy*.mjs'
       - 'game/multiplayer/private-personal-storage.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
+      - 'game/multiplayer/private-weapon-combat-projection.mjs'
+      - 'game/multiplayer/server-combat-state*.mjs'
+      - 'game/multiplayer/server-authority-rules.mjs'
       - 'game/multiplayer/private-weapon-enhancement-roll*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-inventory*.mjs'
       - 'game/multiplayer/private-weapon-enhancement-settlement*.mjs'
@@ -36,4 +42,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-cp-economy.test.mjs
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-cp-economy.test.mjs game/multiplayer/server-combat-state.test.mjs
