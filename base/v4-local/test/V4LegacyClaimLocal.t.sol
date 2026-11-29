@@ -92,7 +92,8 @@ contract V4LegacyClaimLocalTest {
         require(token.transfer(address(other),100));
         vm.warp(START+1 days);vm.expectRevert();other.claim(record(1,99,A,60),pa);
         vm.chainId(8453);vm.expectRevert();c.claim(record(1,99,A,60),pa);
-        vm.expectRevert();new V4LegacyClaimLocal(token,c.root(),MANIFEST,100,START+2 days,START+10 days,100);
+        bytes32 root=c.root();
+        vm.expectRevert();new V4LegacyClaimLocal(token,root,MANIFEST,100,START+2 days,START+10 days,100);
         vm.chainId(31337);c.claim(record(1,99,A,60),pa);
     }
     function testFuzz_LegacyFiniteReserveConservation(uint256 raw) public {
