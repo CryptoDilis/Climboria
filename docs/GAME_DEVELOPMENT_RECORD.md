@@ -183,6 +183,11 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 - A successful Camp Cook action now completes the Camp Cook milestone in the active local progress scope. The milestone survives reload for the original registered scope. Guest milestones are session-only. A rejected cook leaves the Journal unchanged.
 - Six focused Journal tests passed. The playable Chromium cook flow verified insufficient ingredients, successful cooking, reload persistence, and account-scope isolation on desktop and landscape touch. Hosted checks and physical-device acceptance remain pending.
 
+## First Fish Field Journal entry — 2026-11-29 PHT
+
+- The first landed fish is recorded in the existing Journal once it reaches the backpack. Junk, canceled casts and catches rejected by capacity do not complete the entry. It shares the same local scope and storage rules as Camp Cook.
+- Six focused Journal cases passed. The playable Chromium desktop and landscape-touch flow verified capacity denial, junk denial, a landed fish, registered-scope reload persistence and account isolation. Exact hosted verification remains pending.
+
 ## Native keyboard cooking smoke — 2026-11-29 PHT
 
 The full Game smoke preserves one-raw-fish and one-Wood consumption assertions and uses the cook button's native Enter activation. Hosted cooking pointer dispatch timed out after actionability checks on [grounded fishing](https://github.com/CryptoDilis/Climboria/actions/runs/46210612243) and [Hunger](https://github.com/CryptoDilis/Climboria/actions/runs/46211367468). Local Chromium verified the same keyboard activation and separate landscape-touch action against the actual cooking controls. Fresh hosted verification is required.
