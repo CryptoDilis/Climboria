@@ -3,12 +3,13 @@
 import {createPublicKey,createHash,sign} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {checkpointBytes,verifyFinalSeal,buildWitnessedProofs} from './legacy_witness.mjs';
+import {checkpointBytes,verifyFinalSeal,buildWitnessedProofs,snapshotCertificate,snapshotPinnedKeys} from './legacy_witness.mjs';
 const script=fileURLToPath(new URL('./legacy_witness_fence.py',import.meta.url));
 const fail=code=>{throw new Error(code);};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const hex=k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k)&&!/^0+$/.test(k);
 function trust(keys){
+ keys=snapshotPinnedKeys(keys);
  if(!Array.isArray(keys)||keys.length!==3||new Set(keys).size!==3||!keys.every(hex))fail('INVALID_TRUST_ROOT');
  return sha(Buffer.from('CLIMB_V4_SYNTHETIC_WITNESS_KEYS_V1\0'+JSON.stringify([...keys].sort()),'ascii'));
 }
@@ -23,11 +24,13 @@ function publicHex(key){
  return p.export({format:'der',type:'spki'}).subarray(-32).toString('hex');
 }
 export function initializeSignerFence(path,key,pinned){
+ pinned=snapshotPinnedKeys(pinned);
  const signer=publicHex(key),trustRoot=trust(pinned);
  if(!pinned.includes(signer))fail('UNTRUSTED_SIGNER');
  return invoke('init',path,{signer,trustRoot});
 }
 export function signFencedFinalSeal(path,cert,key,pinned,expectedDomain,expectedSealId){
+ cert=snapshotCertificate(cert);pinned=snapshotPinnedKeys(pinned);
  const message=checkpointBytes(cert),sealId=sha(message),signer=publicHex(key),trustRoot=trust(pinned);
  if(!pinned.includes(signer)||cert.sourceDomain!==expectedDomain||!hex(expectedSealId)||sealId!==expectedSealId)
  fail('UNAPPROVED_SEAL_CONTEXT');
