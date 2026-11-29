@@ -14,6 +14,8 @@ interface VmAtomicLp {
     function prank(address) external;
     function expectRevert() external;
     function etch(address,bytes calldata) external;
+    function mockCallRevert(address,bytes calldata,bytes calldata) external;
+    function clearMockedCalls() external;
 }
 contract AtomicAssetFixture is ERC20 {
     constructor(address who,uint256 amount) ERC20("Synthetic only","LOCAL"){
@@ -41,7 +43,10 @@ contract V4AtomicLiquidityLocalTest {
         wallet.setup(owners,3,address(bootstrap),abi.encodeCall(bootstrap.install,(address(guard))),address(0),address(0),0,payable(address(0)));
     }
     function sigs(bytes memory data,uint256 n) private returns(bytes memory out){
-        bytes32 h=wallet.getTransactionHash(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+        return sigsTo(address(guard),data,n);
+    }
+    function sigsTo(address to,bytes memory data,uint256 n) private returns(bytes memory out){
+        bytes32 h=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
         for(uint256 i;i<n;++i){(uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],h);out=abi.encodePacked(out,r,s,v);}
     }
     function exec(bytes memory data,bytes memory signatures) private returns(bool){
@@ -186,5 +191,55 @@ contract V4AtomicLiquidityLocalTest {
         assertMigrated(a,x.preserveUntil);
         require(climb.balanceOf(address(guard))+climb.balanceOf(address(guard.nextPair()))==ALLOCATION);
         require(quote.balanceOf(FUNDER)+quote.balanceOf(address(guard.nextPair()))==1000000);
+    }
+
+    function rotateNonSigningOwner() private {
+        address[] memory owners=wallet.getOwners();
+        address replacement=address(0x106);
+        quorum(abi.encodeCall(guard.scheduleRotation,(guard.epoch(),owners[3],owners[4],replacement,block.timestamp,block.timestamp+1 hours)));
+        vm.warp(block.timestamp+2 days);
+        bytes memory data=abi.encodePacked(abi.encodeWithSignature("swapOwner(address,address,address)",owners[3],owners[4],replacement),guard.rotationSerial());
+        bytes memory signatures=sigsTo(address(wallet),data,3);
+        require(wallet.execTransaction(address(wallet),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures));
+        require(guard.epoch()==2&&wallet.isOwner(replacement)&&!wallet.isOwner(owners[4]));
+    }
+    function testMigrationRotationInvalidatesNoticeAndRequiresFreshDelay() public {
+        fundedFixture(100);
+        V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        quorum(notice(x));bytes32 oldId=guard.migrationDigest(x);
+        rotateNonSigningOwner();
+        vm.warp(START+16 days);
+        reject(migration(x),3);
+        x.epoch=guard.epoch();x.deadline=block.timestamp+30 days;
+        reject(migration(x),3);quorum(notice(x));
+        reject(migration(x),3);
+        (,uint8 oldState)=guard.migrationNotices(oldId);
+        require(oldState==1&&!guard.migrated()&&locker.locked()==100);
+        vm.warp(START+30 days);quorum(migration(x));
+        assertMigrated(100,x.preserveUntil);
+    }
+    function assertUnmigrated(bytes32 id,uint256 nonce,uint256 oldEnd,uint256 oldRevision) private view {
+        (,uint8 state)=guard.migrationNotices(id);
+        require(state==1&&!guard.migrated()&&!guard.transactionActive()&&wallet.nonce()==nonce&&guard.funded()==100);
+        require(!pair.retired()&&!locker.retired()&&pair.paired()==100&&pair.totalSupply()==100);
+        require(pair.balanceOf(address(locker))==100&&locker.locked()==100&&locker.unlockAt()==oldEnd&&locker.revision()==oldRevision);
+        require(climb.balanceOf(address(pair))==100&&quote.balanceOf(address(pair))==100);
+        require(guard.nextPair().paired()==0&&guard.nextPair().totalSupply()==0&&guard.nextLocker().locked()==0);
+        require(climb.balanceOf(address(guard.nextPair()))==0&&quote.balanceOf(address(guard.nextPair()))==0);
+        require(guard.nextLocker().unlockAt()==0&&guard.nextLocker().revision()==0);
+    }
+    function testMigrationSecondTransferRevertRollsBackBurnAndFirstTransfer() public {
+        fundedFixture(100);
+        V4AtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        quorum(notice(x));vm.warp(START+16 days);
+        bytes32 id=guard.migrationDigest(x);
+        uint256 nonce=wallet.nonce();
+        uint256 oldEnd=locker.unlockAt();uint256 oldRevision=locker.revision();
+        // Only the exact second backing transfer reverts; all preflight balance and codehash checks remain real.
+        vm.mockCallRevert(address(quote),abi.encodeWithSignature("transfer(address,uint256)",address(guard.nextPair()),100),abi.encodeWithSignature("Error(string)","synthetic second transfer failure"));
+        reject(migration(x),3);
+        vm.clearMockedCalls();
+        assertUnmigrated(id,nonce,oldEnd,oldRevision);
+        quorum(migration(x));assertMigrated(100,oldEnd);
     }
 }
