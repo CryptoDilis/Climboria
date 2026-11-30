@@ -52,6 +52,11 @@
 - All 21 focused crafting, equipment and registered-storage tests passed. The combined test crafted a kit, denied repair away from the workbench or without approved authority, injected a write failure with both records rolling back, then consumed exactly one kit under concurrent retry and equipped the restored +15 weapon.
 - The current exercise uses the existing private crafting fixture and an injected repair result. The real workbench binding, repair policy and protected acceptance remain pending.
 
+## Expedition audio preferences — 2026-11-29 PHT
+
+- The Game saves soundtrack and sound-effect volumes separately on the current browser. Each slider restores its own value and zero remains muted through reload. Invalid saved values fall back to the authored defaults.
+- Playable Chromium desktop and landscape touch verified independent controls and labels, reload persistence, and that a muted effects setting does not open a Web Audio context. Re-enabling effects restored normal playback. Exact hosted CI and listening tests on physical devices remain open.
+
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
 - **IMPLEMENTED** — With explicit protected flags, the Game Worker includes verified weight/slot penalties in the account Profile and advertises the capability at ticket issuance. `game/multiplayer/client-presence.js` refreshes that snapshot on accepted spawn and clears it on identity change. `game/play.html` applies the verified rate to walking, running, terrain traversal, and swimming. Sprint and visual punches consume stamina at the verified rate, and punch cooldown uses the attack-rate modifier. A full pack blocks sprint and land jump while keeping swim-to-surface available. The Profile shows effective walk/sprint speeds and local punch cooldown.
@@ -216,6 +221,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 ## Native keyboard cooking smoke — 2026-11-29 PHT
 
 The full Game smoke preserves one-raw-fish and one-Wood consumption assertions and uses the cook button's native Enter activation. Hosted cooking pointer dispatch timed out after actionability checks on [grounded fishing](https://github.com/CryptoDilis/Climboria/actions/runs/46210612243) and [Hunger](https://github.com/CryptoDilis/Climboria/actions/runs/46211367468). Local Chromium verified the same keyboard activation and separate landscape-touch action against the actual cooking controls. Fresh hosted verification is required.
+
+## Local hydration and Expedition Camp water — 2026-11-29 PHT
+
+`game/play.html` tracks Hydration at one point per 20 visible gameplay seconds and shows the actual current value in the Player Profile. A water cask south of the hearth refills the meter from a grounded interaction using the existing desktop and mobile controls. The meter is browser-local and account-scoped, with no offline depletion. `game/multiplayer/game-campfire-play.test.mjs` covers the water cue and airborne denial. Chromium keyboard and landscape touch verified refilling, grounded denial and reload persistence. This initial balance affects the local meter only.
 
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
