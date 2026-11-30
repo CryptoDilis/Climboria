@@ -1962,13 +1962,27 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&climboria
 const settingsPanel=document.getElementById('expedition-settings-panel');
 document.getElementById('expedition-settings-toggle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();settingsPanel.style.display=settingsPanel.style.display==='block'?'none':'block';if(settingsPanel.style.display==='block')releaseGameplayInput()});settingsPanel.addEventListener('pointerdown',e=>e.stopPropagation());settingsPanel.addEventListener('click',e=>e.stopPropagation());
 document.getElementById('expedition-settings-close').addEventListener('click',()=>settingsPanel.style.display='none');
-const volumeControl=document.getElementById('climboria-music-volume'),volumeValue=document.getElementById('climboria-volume-value');
-volumeControl.addEventListener('input',()=>{climboriaMusic.volume=Number(volumeControl.value)/100;volumeValue.textContent=volumeControl.value+'%';});
 let gameEffectsVolume=.55,effectsAudioContext=null;
-document.getElementById('climboria-effects-volume').addEventListener('input',event=>{
- gameEffectsVolume=Number(event.target.value)/100;
- document.getElementById('climboria-effects-value').textContent=event.target.value+'%';
-});
+function bindExpeditionVolume(kind,labelId,apply){
+ const control=document.getElementById('climboria-'+kind+'-volume');
+ const label=document.getElementById(labelId);
+ const key='climboria:expedition-audio:v1:'+kind;
+ try{
+  const stored=localStorage.getItem(key);
+  if(stored!==null&&/^(0|[1-9][0-9]?|100)$/.test(stored))control.value=stored;
+ }catch{}
+ function update(){
+  apply(Number(control.value)/100);
+  label.textContent=control.value+'%';
+ }
+ update();
+ control.addEventListener('input',()=>{
+  update();
+  try{localStorage.setItem(key,control.value)}catch{}
+ });
+}
+bindExpeditionVolume('music','climboria-volume-value',value=>{climboriaMusic.volume=value});
+bindExpeditionVolume('effects','climboria-effects-value',value=>{gameEffectsVolume=value});
 function playGameEffect(kind){
  if(gameEffectsVolume<=0)return;
  try{
