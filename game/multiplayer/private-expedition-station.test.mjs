@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createPrivateExpeditionStation} from './private-expedition-station.mjs';
+import {createPrivateExpeditionStation,createPrivateRepairWorkbench} from './private-expedition-station.mjs';
 import {createPrivateCraftingLedger} from './private-crafting-ledger.mjs';
 const ROOM='preview-crafting-fixture',S='fixture_session_a',A='fixture_account_a',B='fixture_account_b';
 function fixture(){
@@ -55,4 +55,34 @@ test('actual private crafting ledger accepts only near lit station and preserves
  const r=await craft.craft(S,'cooked-fish',0);assert.equal(r.ok,true);assert.equal(r.stock.wood,1);assert.equal(r.stock['raw-fish'],1);
  f.walk(-1,4);assert.equal((await craft.craft(S,'cooked-fish',1)).reason,'crafting-station-unavailable');
  assert.equal((await craft.inspect(S)).stock['cooked-fish'],1);
+});
+
+test('registered workbench proof comes from authored ground and authorizes existing kit crafting',async()=>{
+ let now=1000,registered=true,sequence=0;
+ const owner=(sessionId,roomId)=>sessionId===S?{sessionId,roomId,accountId:A,registered,actorType:'player'}:null;
+ const bench=createPrivateRepairWorkbench({roomId:ROOM,clock:()=>now,resolveOwner:owner});
+ const rows=new Map();
+ const storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const craft=createPrivateCraftingLedger({roomId:ROOM,storage,resolveOwner:owner,resolveStation:bench.resolveStation});
+ assert.equal((await craft.provision(A,{fiber:2,wood:1,'raw-fish':0,'repair-kit':0,'cooked-fish':0})).ok,true);
+ assert.equal(bench.join(S).ok,true);
+ assert.equal(bench.input(S,{x:0,z:0,sequence:sequence++,position:{x:-28,z:-60}}).ok,true);
+ assert.equal((await craft.craft(S,'repair-kit',0)).reason,'crafting-station-unavailable');
+ function walk(z,count){
+  for(let i=0;i<count;i++){
+   assert.equal(bench.input(S,{x:0,z,sequence:sequence++}).ok,true);
+   now+=100;
+   assert.equal(bench.tick().ok,true);
+  }
+ }
+ walk(1,7);
+ assert.deepEqual(bench.resolveStation(S,ROOM),{sessionId:S,accountId:A,roomId:ROOM,station:'workbench',inRange:true});
+ assert.equal((await craft.craft(S,'repair-kit',0)).stock['repair-kit'],1);
+ walk(-1,7);
+ assert.equal(bench.resolveStation(S,ROOM),null);
+ walk(1,7);
+ registered=false;
+ assert.equal(bench.resolveStation(S,ROOM),null);
+ assert.equal((await craft.craft(S,'repair-kit',1)).reason,'crafting-station-unavailable');
+ assert.equal((await craft.inspect(S)).stock['repair-kit'],1);
 });

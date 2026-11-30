@@ -6,6 +6,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHmac} from 'node:crypto';
 import {createPrivateCpEconomy,CP_MAX} from './private-cp-economy.mjs';
+import {createPrivateWeaponEnhancementStation} from './private-expedition-station.mjs';
+import {modernItem} from '../modern-gear.mjs';
+import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createPrivateWeaponEnhancementSettlement} from './private-weapon-enhancement-settlement.mjs';
 const roomId='preview-weapon-enhancement-fixture', cpRoom='preview-cp-economy-fixture';
 const accountId='account_player_alpha',sessionId='session_player_alpha',orderId='enhancement_order_01';
@@ -40,16 +43,33 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
  const read=k=>storage.transaction(tx=>tx.get(k));
  const seed=()=>storage.transaction(tx=>{tx.put(accountKey,record);
   tx.put(store+'stack:'+stackId,accountId);tx.put(indexKey,accountId);});
+ const personalStorage=createPrivatePersonalStorage({roomId:'preview-personal-storage-fixture',storage,
+  resolveOwner:()=>null,resolveTransfer:()=>null,resolveSeed:()=>null,
+  resolveItem(id){
+   if(id==='scrap-metal')return {id,weightGrams:100,stackLimit:20};
+   const item=modernItem(id);
+   return item?.kind==='weapon'?{id,weightGrams:item.weightGrams,stackLimit:1,slot:'main-hand'}:null;
+  }});
+ let stationTime=1000,stationSequence=0;
+ const station=createPrivateWeaponEnhancementStation({roomId,clock:()=>stationTime,
+  resolveOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player'}:null});
+ assert.equal(station.join(sessionId).ok,true);
+ function walk(z,count){
+  for(let i=0;i<count;i++){
+   assert.equal(station.input(sessionId,{x:0,z,sequence:stationSequence++}).ok,true);
+   stationTime+=100;
+   assert.equal(station.tick().ok,true);
+  }
+ }
  const orders=new Map();
  function make(overrides={}){
-  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
+  const settlement=createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,personalStorage,resolveStation:station.resolveStation,
    resolveRecoveryOwner:s=>s===sessionId&&!revoked?{roomId,sessionId:s,accountId,registered:true,actorType:'player',verified:true}:null,
    resolveIntent:(s,o)=>s===sessionId&&!revoked?{roomId,sessionId:s,orderId:o,accountId,stackId,revision:7,
      registered:true,actorType:'player',verified:true,atStation:true,alive:true}:null,
-   // Synthetic recipe and schema test adapter only; not production policy.
+   // Synthetic recipe and material weight for this SQLite fixture.
    resolveRecipe:(id,targetLevel)=>recipeEnabled?{approved:true,itemId:id,targetLevel,version:'test_recipe_v0001',
      materials:[{itemId:'scrap-metal',quantity:2}]}:null,
-   validateRecord:(r,a)=>r.accountId===a&&Array.isArray(r.backpack)&&Array.isArray(r.vault),
    ...overrides});
   const cp=createPrivateCpEconomy({roomId:cpRoom,storage,
    resolveOwner:s=>s===sessionId&&!revoked?{roomId:cpRoom,sessionId:s,accountId,registered:true,actorType:'player'}:null,
@@ -60,9 +80,9 @@ function fixture(t,level=0,serverKey=new Uint8Array(32).fill(17)) {
   return {cp,settlement};
  }
  function order(id,cost){orders.set(id,{roomId:cpRoom,sessionId,accountId,orderId:id,verified:true,purpose:'enhancement',cost});}
- async function start(){await seed();const m=make();assert.equal((await m.cp.initialize('initialization_once')).ok,true);
+ async function start(){await seed();walk(1,7);const m=make();assert.equal((await m.cp.initialize('initialization_once')).ok,true);
   assert.equal((await m.cp.earn(sessionId,'completion_boss_01')).balance,50);return m;}
- return {make,order,start,read,storage,restart:()=>{db.close();open();},
+ return {make,order,start,read,storage,walk,restart:()=>{db.close();open();},
   fail:k=>{failKey=k;},ambiguous:v=>{ambiguous=v;},revoke:()=>{revoked=true;},disableRecipe:()=>{recipeEnabled=false;}};
 }
 test('durable reservation, actual CP spend and depleted material index persist across SQLite reopen',async t=>{
@@ -78,11 +98,41 @@ test('durable reservation, actual CP spend and depleted material index persist a
  f.restart();const p=f.make(),record=await f.read(accountKey);
  assert.equal(record.revision,8);assert.equal(record.backpack.length,1);
  assert.equal(record.backpack[0].enhancementLevel,1);assert.equal(record.backpack[0].durability,70);
+ const [history]=record.backpack[0].enhancementHistory;
+ assert.deepEqual(history,{previousLevel:0,level:1,success:true,costCp:10,atMs:history.atMs});
+ assert.ok(Number.isSafeInteger(history.atMs)&&history.atMs>0);
+ assert.equal(record.backpack[0].enhancementHistory.length,1);
  assert.equal(record.equipment['main-hand'],stackId);assert.equal(await f.read(indexKey),undefined);
  assert.equal((await f.read(attemptKey)).status,'settled');
  assert.equal((await p.cp.inspect(sessionId)).balance,40);
  assert.equal((await p.cp.supply()).unmined,CP_MAX-40);
  assert.equal((await p.cp.historyReceipt(sessionId,orderId)).receipt.service.level,1);
+});
+test('rejects a persisted weapon order when the registered storage schema is invalid',async t=>{
+ const f=fixture(t),m=await f.start();
+ assert.equal((await m.settlement.reserve(sessionId,orderId)).ok,true);
+ f.order(orderId,10);
+ await f.storage.transaction(async tx=>{
+  const record=await tx.get(accountKey);
+  record.backpack[0].durability=101;
+  await tx.put(accountKey,record);
+ });
+ assert.equal((await m.cp.spend(sessionId,orderId)).ok,false);
+ assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
+ assert.equal(await f.read(indexKey),accountId);
+ assert.equal((await f.read(attemptKey)).status,'reserved');
+});
+test('leaving the grounded forge denies a reserved order until the owner returns',async t=>{
+ const f=fixture(t),m=await f.start();
+ assert.equal((await m.settlement.reserve(sessionId,orderId)).ok,true);
+ f.order(orderId,10);
+ f.walk(-1,7);
+ assert.equal((await m.cp.spend(sessionId,orderId)).ok,false);
+ assert.equal((await f.make().cp.inspect(sessionId)).balance,50);
+ assert.equal(await f.read(indexKey),accountId);
+ assert.equal((await f.read(attemptKey)).status,'reserved');
+ f.walk(1,7);
+ assert.equal((await f.make().cp.spend(sessionId,orderId)).balance,40);
 });
 test('receipt failure rolls back inventory, material index, attempt and CP together',async t=>{
  const f=fixture(t),m=await f.start();await m.settlement.reserve(sessionId,orderId);f.order(orderId,10);
@@ -90,6 +140,7 @@ test('receipt failure rolls back inventory, material index, attempt and CP toget
  assert.equal((await m.cp.spend(sessionId,orderId)).reason,'cp-storage-unavailable');
  f.fail(null);f.restart();const p=f.make();
  assert.equal((await f.read(accountKey)).revision,7);
+ assert.equal((await f.read(accountKey)).backpack[0].enhancementHistory,undefined);
  assert.equal(await f.read(indexKey),accountId);
  assert.equal((await f.read(attemptKey)).status,'reserved');
  assert.equal((await p.cp.inspect(sessionId)).balance,50);
