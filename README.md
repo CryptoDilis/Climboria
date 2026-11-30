@@ -12,7 +12,7 @@
 
 ## P4 Game-only active owner direction — 2026-11-28 PHT
 
-The [November 29 Game checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#verified-game-integration-checkpoint--2026-11-29-pht) lists verified merges, authenticated Profile candidates, and the protected rollout steps.
+The [November 29 Game rollout checkpoint](docs/GAME_DEVELOPMENT_RECORD.md#playable-game-rollout-and-continuation--2026-11-29-pht) lists published Game changes, the fishing CI repair, registered inventory and equipment candidates, and the protected rollout steps.
 
 The deployed Game gear catalog uses the approved modern roster and known starting stats. Marketplace trading and equipment ownership remain unavailable until the approved services are connected.
 

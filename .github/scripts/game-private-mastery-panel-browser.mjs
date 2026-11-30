@@ -63,15 +63,23 @@ try {
         });
         window.fixture.panel.dispose();
         const root=document.querySelector('#mastery');
-        const panel=createPrivateMasteryPanel({container:root,getScope:()=>sessionId,readSnapshot:()=>ledger.inspect(sessionId)});
+        const panel=createPrivateMasteryPanel({container:root,getScope:()=>sessionId,readSnapshot:()=>ledger.inspectProfile(sessionId)});
         const earned=await ledger.record(sessionId,activityId);
+        const choice=await ledger.setProfession(sessionId,'mountaineer',true,0);
         const rendered=await panel.refresh();
-        return {earned:earned.rank,rendered,rows:root.querySelectorAll('.mastery-row').length,
-          climbing:root.querySelector('.mastery-row')?.innerText};
+        const professionRows=[...root.querySelectorAll('.profession-row')];
+        return {earned:earned.rank,chosen:choice.ok,rendered,rows:root.querySelectorAll('.mastery-row').length,
+          climbing:root.querySelector('.mastery-row')?.innerText,professions:professionRows.length,
+          mountaineer:professionRows.find(row=>row.querySelector('dt').textContent==='Mountaineer')?.innerText,
+          fits:document.documentElement.scrollWidth<=innerWidth&&professionRows.every(row=>row.scrollWidth<=row.clientWidth+1)};
       }, modulePath);
       assert.equal(integrated.earned,'Apprentice');
       assert.equal(integrated.rendered,true);
-      assert.equal(integrated.rows,10);
+      assert.equal(integrated.chosen,true);
+      assert.equal(integrated.rows,28);
+      assert.equal(integrated.professions,18);
+      assert.match(integrated.mountaineer,/Mountaineer.*Selected.*Climbing — Apprentice/s);
+      assert.equal(integrated.fits,true);
       assert.match(integrated.climbing,/Climbing.*Apprentice/s);
       console.log('Private mastery panel passed at '+viewport.width+'x'+viewport.height);
     } finally {

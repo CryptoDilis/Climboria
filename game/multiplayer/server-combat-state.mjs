@@ -5,6 +5,7 @@
  * is explicitly implemented server-side. A client claim is NEVER sufficient.
  */
 import {authorizeMelee,inSanctuarySafeZone,ROOM_RULES} from './server-authority-rules.mjs';
+import {projectVerifiedWeaponDamage} from './private-weapon-combat-projection.mjs';
 
 const REQUEST_TTL_MS=30_000;
 const REQUEST_COOLDOWN_MS=5_000;
@@ -12,12 +13,15 @@ const MAX_HEALTH=500;
 const MELEE_DAMAGE=5;
 
 export class ServerCombatState {
- constructor({room,now=()=>Date.now(),trustedPosition=()=>null}={}){
-  if(!room?.members||typeof room.members.get!=='function'||typeof now!=='function'||typeof trustedPosition!=='function')
+ constructor({room,now=()=>Date.now(),trustedPosition=()=>null,trustedEquipment=null}={}){
+  if(!room?.members||typeof room.members.get!=='function'||typeof now!=='function'||typeof trustedPosition!=='function'||
+   (trustedEquipment!==null&&typeof trustedEquipment!=='function'))
    throw Error('Trusted room, clock and position gate required');
   this.room=room;
   this.now=now;
   this.trustedPosition=trustedPosition;
+  // Optional private test/authority binding only. No production provider is wired.
+  this.trustedEquipment=trustedEquipment;
   this.pending=new Map();
   this.lastRequestAt=new Map();
   this.opponents=new Map();
@@ -98,7 +102,16 @@ export class ServerCombatState {
   const last=this.lastAttackAt.get(actorId)??Math.max(0,now-ROOM_RULES.attackCooldownMs);
   const allowed=authorizeMelee({attacker,target,nowMs:now,lastAttackAtMs:last,duelConsent:true});
   if(!allowed.ok)return allowed;
-  const hp=Math.max(0,target.health-MELEE_DAMAGE);
+  let damageHundredths=MELEE_DAMAGE*100;
+  if(this.trustedEquipment!==null){
+   let projected;
+   try{projected=projectVerifiedWeaponDamage(actorId,this.trustedEquipment(actorId))}
+   catch{return {ok:false,reason:'untrusted-equipment-state'}}
+   if(!projected)return {ok:false,reason:'untrusted-equipment-state'};
+   damageHundredths=projected.damageHundredths;
+  }
+  // Health stays in existing display units; subtract fixed-point damage exactly.
+  const hp=Math.max(0,Math.round(target.health*100)-damageHundredths)/100;
   this.health.set(targetId,hp);
   this.lastAttackAt.set(actorId,now);
   return {ok:true,reason:'server-melee-hit',targetId,health:hp,downed:hp===0};

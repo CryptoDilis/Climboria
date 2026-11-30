@@ -737,11 +737,28 @@ test('authenticated profile reads registered backpack and vault totals independe
  try{
   assert.deepEqual(await (await route()).json(),{ok:true,storage:{
    occupied:1,slots:20,grams:3000,capacityGrams:30000,movementPenalty:0,attackSpeedPenalty:0,
-   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,
+   staminaCostIncrease:0,vaultOccupied:0,vaultSlots:30,vaultItems:[],
    backpackItems:[{name:'Riot Shield',kind:'shield',quantity:1,weightGrams:3000,blockPercent:35}]
   }});
+  flags.GAME_STORAGE_MOVEMENT_ENABLED='true';
+  bindings.GAME_STORAGE_MOVEMENT_ENABLED='true';
+  assert.equal((await (await route()).json()).storage.affectsGameplay,true);
+  const write=(slot,index,revision,path='/storage/equipment')=>gateway.fetch(mkRequest(path,{
+   method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({slot,index,revision,accountId:uid})
+  }),bindings);
+  assert.equal((await write('off-hand',0,0)).status,404);
+  flags.GAME_STORAGE_EQUIPMENT_ENABLED=bindings.GAME_STORAGE_EQUIPMENT_ENABLED='true';
+  assert.equal((await write('main-hand',0,0)).status,409);
+  assert.equal((await write('off-hand',0,0)).status,200);
+  assert.deepEqual((await (await route()).json()).storage.equipment,{revision:1,mainHand:-1,offHand:0});
+  assert.equal((await write('off-hand',null,0)).status,409);
   account=uid2;
+  assert.equal((await write('off-hand',null,1)).status,409);
   assert.equal((await route()).status,503,'an account without a storage record cannot see another owner’s counts');
+  account=uid;
+  assert.equal((await write('off-hand',null,1,'/_storage-equipment')).status,404);
+  assert.equal((await write('off-hand',null,1)).status,200);
+  assert.deepEqual((await (await route()).json()).storage.equipment,{revision:2,mainHand:-1,offHand:-1});
  }finally{globalThis.fetch=oldFetch}
 
 });
@@ -837,12 +854,104 @@ test('verified registered admission enrolls empty storage and never replaces exi
   assert.equal(registered.vaultSlots,30);
   assert.deepEqual(registered.backpackItems,[]);
   account=uid2;
-  assert.equal((await ticket()).status,200);
+  const response=await ticket({...bindings,GAME_STORAGE_MOVEMENT_ENABLED:'true'});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).encumbranceEnabled,true);
   await Promise.all(visits.splice(0));
   assert.equal(enrollmentCalls,2);
   const existing=(await (await profile()).json()).storage;
   assert.equal(existing.occupied,1);
   assert.equal(existing.grams,3000);
   assert.equal((await gateway.fetch(mkRequest('/_storage-enroll',{method:'POST',headers,body:'{}'}),bindings)).status,404);
+ }finally{globalThis.fetch=oldFetch}
+});
+
+test('registered capacity upgrade charges canonical CP once and atomically expands ownership',async()=>{
+ const rows=new Map();
+ const storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const storageRoom='preview-personal-storage-fixture',seed='approved_storage_seed';
+ const vault=createPrivatePersonalStorage({roomId:storageRoom,storage,
+  resolveOwner:()=>null,resolveTransfer:()=>null,resolveItem:()=>null,
+  resolveSeed:()=>({roomId:storageRoom,intent:seed,verified:true,accountId:uid,backpack:[]})
+ });
+ const cpRoom='preview-cp-economy-fixture';
+ const cp=createPrivateCpEconomy({roomId:cpRoom,storage,resolveInitialization:()=>true,resolveSpend:()=>null,
+  resolveOwner:sessionId=>({roomId:cpRoom,sessionId,accountId:uid,registered:true,actorType:'player'}),
+  resolveEarn:(sessionId,completionId)=>({roomId:cpRoom,sessionId,completionId,accountId:uid,
+   verified:true,actorType:'player',activity:'legendaryEvent',chanceRoll:0,amountRoll:9999})
+ });
+ assert.equal((await vault.initialize(seed)).ok,true);
+ assert.equal((await cp.initialize('approved_cp_initialize')).ok,true);
+ for(let i=0;i<15;i++)assert.equal((await cp.earn(uid,'test_completion_'+i)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true',GAME_CP_PROFILE_ENABLED:'true'};
+ const room=new JarrellRoom({storage},flags),bindings={...env(room),...flags};
+ let account=uid;
+ const previousFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:account,is_anonymous:false});
+ const headers={Authorization:'Bearer '+token};
+ const read=async()=>(await gateway.fetch(mkRequest('/cp/profile',{headers}),bindings)).json();
+ const post=(purpose,revision,id,path='/storage/upgrade')=>gateway.fetch(mkRequest(path,{method:'POST',headers,
+  body:JSON.stringify({purpose,revision,id,cost:1,accountId:uid})}),bindings);
+ const bagId='26adbdf9-5224-4865-a801-e9e63e7f6160',vaultId='7d3f87ae-5587-4139-a676-51671b4d89fd';
+ try{
+  assert.equal((await post('bag-expansion',0,bagId)).status,404);
+  flags.GAME_STORAGE_UPGRADES_ENABLED=bindings.GAME_STORAGE_UPGRADES_ENABLED='true';
+  assert.deepEqual((await read()).storage.upgrades,{revision:0,bag:{cost:500,slots:30,capacityGrams:45000},vault:{cost:1000,slots:50}});
+  account=uid2;
+  assert.equal((await post('bag-expansion',0,bagId)).status,409);
+  account=uid;
+  assert.equal((await post('bag-expansion',0,bagId,'/_storage-upgrade')).status,404);
+  assert.equal((await post('bag-expansion',0,bagId)).status,200);
+  assert.equal((await post('bag-expansion',1,bagId)).status,409);
+  const bag=await read();
+  assert.equal(bag.balance,1000);
+  assert.equal(bag.storage.slots,30);
+  assert.equal(bag.storage.capacityGrams,45000);
+  assert.equal((await post('vault-expansion',0,vaultId)).status,409);
+  assert.equal((await post('vault-expansion',1,vaultId)).status,200);
+  const expanded=await read();
+  assert.equal(expanded.balance,0);
+  assert.equal(expanded.unmined,1_000_000_000);
+  assert.equal(expanded.circulating,0);
+  assert.equal(expanded.storage.vaultSlots,50);
+  assert.equal((await post('bag-expansion',2,'40073d8e-691a-4636-918d-22af6dc65bb0')).status,409);
+  assert.equal((await read()).storage.slots,30);
+ }finally{globalThis.fetch=previousFetch}
+});
+
+test('authenticated registered Profile returns persisted weapon enhancement and effective damage',async()=>{
+ const rows=new Map(),storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,value)})};
+ const roomId='preview-personal-storage-fixture',intent='approved_weapon_seed';
+ const storageActor='authenticated_storage_fixture';
+ const transfer={id:'move_enhanced_weapon',entry:'sanctuary',stackId:'enhanced_profile_stack',from:'backpack',revision:0};
+ const vault=createPrivatePersonalStorage({roomId,storage,
+  resolveOwner:sessionId=>({roomId,sessionId,accountId:uid,registered:true,actorType:'player'}),
+  resolveTransfer:(sessionId,transferId)=>({roomId,sessionId,transferId,accountId:uid,
+   entry:transfer.entry,stackId:transfer.stackId,from:transfer.from,revision:transfer.revision,
+   alive:true,outOfCombat:true,safeMovement:true,insideSanctuary:true}),
+  resolveSeed:()=>({roomId,intent,verified:true,accountId:uid,backpack:[
+   {id:'enhanced_profile_stack',item:'baseball-bat',quantity:1,enhancementLevel:15},
+   {id:'quoted_profile_stack_1',item:'baseball-bat',quantity:1,enhancementLevel:14,durability:70}
+  ]}),resolveItem:id=>({id,weightGrams:1100,stackLimit:1})});
+ assert.equal((await vault.initialize(intent)).ok,true);
+ const flags={GAME_STORAGE_PROFILE_ENABLED:'true'};
+ const bindings={...env(new JarrellRoom({storage},flags)),...flags};
+ const oldFetch=globalThis.fetch;
+ let identity=uid;
+ globalThis.fetch=async()=>Response.json({id:identity,is_anonymous:false});
+ const read=()=>gateway.fetch(mkRequest('/cp/profile',{headers:{Authorization:'Bearer '+token}}),bindings);
+ try{
+  assert.deepEqual((await (await read()).json()).storage.backpackItems,[{
+   name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:15,damageHundredths:8325
+  },{name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:14,damageHundredths:7650,
+   durability:70,nextEnhancement:{level:15,costCp:10000,chanceBasisPoints:100}}]);
+  assert.equal((await vault.transfer(storageActor,transfer)).ok,true);
+  const afterTransfer=(await (await read()).json()).storage;
+  assert.equal(afterTransfer.backpackItems.length,1);
+  assert.deepEqual(afterTransfer.vaultItems,[{
+   name:'Baseball Bat',kind:'weapon',quantity:1,weightGrams:1100,damage:45,speed:'medium',enhancementLevel:15,damageHundredths:8325
+  }]);
+  identity=uid2;
+  assert.equal((await read()).status,503);
  }finally{globalThis.fetch=oldFetch}
 });

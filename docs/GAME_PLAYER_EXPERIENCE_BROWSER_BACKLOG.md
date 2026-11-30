@@ -19,9 +19,11 @@ The HUD baseline and selected-hero Player Profile passed exact automated desktop
 
 - [ ] CP-PROFILE-01: provision and verify the authenticated CP Profile route in the protected Game Worker. Local browser and ledger integration verified. Then bind trusted activity completions to CP earning.
 
-- [ ] Verify the registered storage summary with provisioned accounts, then bind authoritative transfer and equipment actions. The shared Profile read uses verified ledger counts and weights and provides registered weapon and shield inspection with catalog base attributes. The protected issuance path can enroll registered accounts with an empty backpack and vault.
+- [ ] Verify the registered storage summary with provisioned accounts, then bind authoritative transfer and equipment actions. The shared Profile read uses verified ledger counts and weights and provides registered weapon and shield inspection with catalog base attributes. The protected issuance path can enroll registered accounts with an empty backpack and vault. Protected weapon and shield slot writes use the registered storage revision.
 
 - [ ] Verify one-time CP initialization through the protected operator queue and remove provisioning access after checking the ledger. The private local workerd Queue and SQLite path passed.
+
+- [ ] Verify registered encumbrance on the protected Game deployment. The browser uses the verified slot/weight rates for local walking, running, swimming, stamina and punch cooldown. Bind authoritative movement and combat checks before production enforcement.
 
 ## Reconciled baseline (2026-11-27)
 
@@ -99,6 +101,8 @@ Phase 03 shoreline follow-up adds sampled-bed clearance to diving and deep-to-sh
 ## R3 — Skill and character progression (critical)
 
 - [ ] R3.1 Skill mastery from validated activities: climbing, strength/combat, endurance, swimming, fishing, survival, crafting and treasure hunting. No final level requirement, balanced unlocks, anti-grind and anti-cheat.
+  - #1279 modern profession preferences merged after six green hosted workflows. Combined private mastery/profession profile candidate now uses one owner-verified read transaction, validated read-only panel and stale-scope denial; browser fixture uses private ledger. Exact CI pending; public profile and actual registered activity producers remain open.
+  - Modern profession preference candidate extends the existing private mastery ledger to 18 approved professions with three legacy aliases and preserved historical Treasure Hunter choice. Owner isolation, revision checks and no mastery grants from selection retained. Actual verified profession activities, rank thresholds and authenticated UI remain open; see modern economy specification. #1277 material catalog merged with five green hosted workflows.
 - [ ] R3.2 Equipment, armor, accessories and climbing gear, item stats, equipping and upgrades; no unapproved hero redesign.
 - [ ] R3.3 Crafting recipes/materials, unlockable outfits/hairstyles/accessories only if asset supports them, personal artifact/trophy collections.
 - [ ] R3.4 Durable authenticated progress/inventory with atomic updates, migrations, reconnect, replay protection, ownership and isolation; guest/local preview remains clearly separate.
@@ -112,6 +116,9 @@ Phase 03 shoreline follow-up adds sampled-bed clearance to diving and deep-to-sh
 - [ ] R3.8 Activity-based mastery for climbing/grip, endurance, swimming/diving, fishing, survival, crafting, treasure hunting and weapon handling. Only validated activities or legitimate training grant mastery; reject idle macro/air-punch spam, replay and farming exploits. Diminishing returns and sensible caps; beginner must retain a fair chance against veterans.
   - Phase 05 private per-skill ledger covers durable rank calculation and sequence replay rejection. Live activity validation and threshold playtesting are **BLOCKED — EXTERNAL VERIFICATION REQUIRED**.
 - [ ] R3.9 Connect the approved +0 through +15 enhancement progression to authenticated equipment and crafting. Use the [modern economy enhancement table](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) for bonuses, success chances and CP costs. A failed attempt consumes the required materials and CP. Durability loss, downgrade and destruction need approved probabilities before activation. Verify ownership, atomic costs, material requirements, replay protection and progression through +15.
+  - Modern equipment catalog #1275 merged after five hosted checks passed; material continuation adds provisional categories and per-unit weights for 15 materials, bounded quantity preview and catalog tests. Actual crafting recipes, authenticated storage/issuance, settlement and reviewed balance remain open. See modern economy decisions.
+  - Reconciled modern clothing, accessories, Luck+, shield and secondary resistance catalog candidates from #1265/#1268 onto current main. Clothing prior exact-head five workflows passed. Combined candidate still needs exact-head verification, authenticated ownership/equip and settlement, reviewed defense/resistance caps and actual combat integration. Initial ratings are not production combat or reward effects.
+  - [#1231](https://github.com/CryptoDilis/Climboria/pull/1231) reconciled registered capacity and death history, then passed its exact Enhancement and Guide Browser checks. [#1242](https://github.com/CryptoDilis/Climboria/pull/1242) adds authenticated owned levels and effective damage with storage/death/recovery preservation. [#1244](https://github.com/CryptoDilis/Climboria/pull/1244) adds committed item history, read-only quotes and persisted durability display. The physical forge now opens an authenticated, read-only station in local browser acceptance. Approved recipes, authoritative station proof, protected purchase/combat integration and real two-account acceptance remain open.
 - [ ] R3.10 Equipment durability, wear and repair using materials; broken equipment becomes unusable until repaired, with earned enhancement retained. Test atomic crafting/repair, duplicate/replay protection, valid item ownership, disconnect recovery and balance. No real assets or financial grants before existing release gates.
 
 ## R4 — Wildlife, enemies and bosses
