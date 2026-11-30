@@ -76,7 +76,7 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
   new Set(p.selected.map(canonicalProfession)).size===p.selected.length;
  // Normalize legacy aliases in memory without changing revision or mutating on read.
  const readPreference = (p,accountId) => p===undefined ? {version:1,accountId,revision:0,selected:[]} : validPreference(p,accountId)?{...p,selected:p.selected.map(canonicalProfession)}:null;
- async function professionProfile(sessionId,change=null) {
+ async function professionProfile(sessionId,change=null,includeSkills=false) {
   if(!idOk(sessionId))return deny('invalid-profession-intent');
   if(unavailable)return deny('mastery-storage-unavailable');
   try{return await storage.transaction(async tx=>{
@@ -102,7 +102,7 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
     }
    }
    // No class assignment, XP grant, unlock, economic effect or invented rank.
-   return {ok:true,revision:next.revision,professions:Object.entries(PROFESSIONS).map(([id,related])=>({
+   return {ok:true,revision:next.revision,...(includeSkills?{skills:[...skills.values()]}:{}),professions:Object.entries(PROFESSIONS).map(([id,related])=>({
     id,selected:next.selected.includes(id),relatedSkills:related.map(skill=>skills.get(skill)),
     professionActivityIntegrated:false,
     ...(id==='treasure-hunter'?{legacy:true}:{})
@@ -152,5 +152,5 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
   }
  }
 
- return Object.freeze({ record, inspect, inspectProfessions: sessionId=>professionProfile(sessionId), setProfession, reviewedForProduction: false });
+ return Object.freeze({ record, inspect, inspectProfessions: sessionId=>professionProfile(sessionId), inspectProfile: sessionId=>professionProfile(sessionId,null,true), setProfession, reviewedForProduction: false });
 }
