@@ -40,6 +40,7 @@ body.free #status-card{opacity:1}
 .stat-track{height:5px;background:#ffffff20;border-radius:9px;overflow:hidden;margin-bottom:4px}
 .stat-fill{height:100%;width:100%;border-radius:9px;background:#b94c48}
 #stamina-fill{background:#c9a34d}
+#breath-fill{background:#78b9d4}
 #climboria-punch-button{display:none;position:fixed;right:calc(180px + env(safe-area-inset-right));bottom:calc(52px + env(safe-area-inset-bottom));z-index:1200;box-sizing:border-box;width:68px;height:68px;padding:0;border-radius:50%;border:2px solid #d9b46b;background:#18212eea;color:#ffe3a3;font:800 12px/1 system-ui;text-align:center;white-space:nowrap;touch-action:manipulation;box-shadow:0 4px 18px #0009;cursor:pointer}
 body.free.mobile-device #climboria-punch-button{display:flex;align-items:center;justify-content:center}
 #climboria-punch-button .attack-control-label{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;line-height:1;white-space:nowrap}
@@ -291,7 +292,7 @@ body.mobile-device.climboria-portrait #game-utility,body.mobile-device.climboria
 <body>
 <div class="vig"></div><div class="bar" id="bt"></div><div class="bar" id="bb"></div><div id="rotate-phone-overlay" style="display:none;position:fixed;inset:0;z-index:3000;align-items:center;justify-content:center;text-align:center;padding:28px;box-sizing:border-box;background:rgba(5,9,14,.97);color:#ffe3a3;font:800 20px/1.5 system-ui;letter-spacing:.08em">↻<br>ROTATE YOUR PHONE<br><span class="rotate-detail">Climboria gameplay works best in landscape mode. Rotate your phone to continue.</span></div>
 <div id="hud"><div id="zone"></div><div id="sub"></div></div>
-<div id="player-card"><button id="player-profile-toggle" type="button" aria-label="Open character profile" aria-controls="climboriaInventoryPanel" aria-expanded="false"><img id="player-avatar" src="../climboria-favicon.png" alt=""><span id="player-name">CLIMBORIA EXPLORER</span></button><div id="status-card"><div class="stat-label"><span>Health</span><span id="health-value">500 / 500</span></div><div class="stat-track"><div class="stat-fill" id="health-fill"></div></div><div class="stat-label"><span>Stamina</span><span id="stamina-value">200 / 200</span></div><div class="stat-track"><div class="stat-fill" id="stamina-fill"></div></div><div class="stat-label"><span>Attack Damage</span><span id="damage-value">5</span></div><div id="damage-fill" hidden></div></div></div>
+<div id="player-card"><button id="player-profile-toggle" type="button" aria-label="Open character profile" aria-controls="climboriaInventoryPanel" aria-expanded="false"><img id="player-avatar" src="../climboria-favicon.png" alt=""><span id="player-name">CLIMBORIA EXPLORER</span></button><div id="status-card"><div class="stat-label"><span>Health</span><span id="health-value">500 / 500</span></div><div class="stat-track"><div class="stat-fill" id="health-fill"></div></div><div class="stat-label"><span>Stamina</span><span id="stamina-value">200 / 200</span></div><div class="stat-track"><div class="stat-fill" id="stamina-fill"></div></div><div class="stat-label"><span>Attack Damage</span><span id="damage-value">5</span></div><div id="damage-fill" hidden></div><div id="breath-hud" hidden><div class="stat-label"><span>Air</span><span id="breath-value">30 s</span></div><div class="stat-track"><div class="stat-fill" id="breath-fill"></div></div></div></div></div>
 <div id="summit-chest-status" role="status" aria-live="polite"><span>JARRELL’S PEAK · SUMMIT CHEST</span><strong id="summit-chest-countdown">READY</strong><small>HIGH-TIER LOOT · 15-MINUTE RESPAWN</small></div>
 <button id="world-map-toggle" type="button">WORLD MAP · M</button><button id="climboria-punch-button" data-mobile-action="punch" type="button" aria-label="Attack animation (PvP damage not enabled)" title="Attack · Q (walking)"><span class="attack-control-label">ATTACK</span></button>
 <section id="world-map-panel"><strong>JARRELL’S PEAK · FIELD MAP</strong><canvas id="world-map" width="720" height="480"></canvas><div id="world-map-legend">Terrain map · Green = you · Gold = landmarks</div><details id="field-journal" hidden><summary>Field journal</summary><div id="field-journal-entries"></div></details></section><aside id="game-utility" aria-label="Expedition utilities"><button id="game-utility-toggle" type="button" aria-expanded="false" aria-controls="game-utility-actions" aria-label="Open utility menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span><span id="game-utility-unread" hidden aria-label="Unread notification">•</span></button><div id="game-online-host" aria-live="polite"><span id="game-online-unavailable">Online unavailable</span></div><div id="game-utility-actions" hidden><button id="expedition-settings-toggle" type="button" aria-label="Expedition settings">⚙ Settings</button><button type="button" data-game-info="announcements">Announcements</button><button type="button" data-game-info="support">Support</button><button type="button" data-game-info="notifications" id="game-notifications-button">Notifications</button><button type="button" data-game-info="rewards">Reward Vault</button><div id="game-chat-toggle-host"><span id="game-chat-unavailable">Chat unavailable</span></div></div></aside><section id="game-info-panel" class="game-info-panel" hidden aria-labelledby="game-info-title"><div class="game-info-header"><h2 id="game-info-title"></h2><button type="button" id="game-info-close" aria-label="Close panel">Close</button></div><div id="game-info-content"></div></section><section id="expedition-settings-panel" aria-label="Expedition settings" style="display:none"><strong>EXPEDITION SETTINGS</strong><label for="climboria-music-volume">MUSIC <span id="climboria-volume-value">38%</span></label><input id="climboria-music-volume" type="range" min="0" max="100" value="38" step="1"><label for="climboria-effects-volume">SOUND EFFECTS <span id="climboria-effects-value">55%</span></label><input id="climboria-effects-volume" type="range" min="0" max="100" value="55" step="1"><div id="expedition-connected-account" role="status" style="font:700 11px/1.5 system-ui;color:#d1dbc6;padding:10px 0;border-top:1px solid #ffffff20">ACCOUNT · CHECKING…</div><button id="expedition-return-menu" type="button">RETURN TO MENU</button><button id="expedition-settings-close" type="button">CLOSE</button></section>
@@ -453,6 +454,7 @@ function waterBodyAt(x,z){
  if(river>.18)return WATER_BODIES.find(b=>b.id==='long_river');
  return null;
 }
+const DIVE_AIR_SECONDS=30,DIVE_SUBMERGED_DEPTH=.85,DROWNING_DAMAGE=100;
 function maxSwimDepth(body){return Math.max(0,(body?.depth||0)-.45)}
 function swimTargetY(body,depth=0){return (body?.surfaceY||0)+1.72-Math.max(0,Math.min(maxSwimDepth(body),depth))}
 function recordJumpPhase(player,phase){
@@ -460,7 +462,7 @@ function recordJumpPhase(player,phase){
  if(!trace||trace.jumpCount!==player.jumpCount)return;
  if(trace.phases.at(-1)!==phase)trace.phases.push(phase);
 }
-function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceInput=0,time=0){
+function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceInput=0,time=0,allowLandJump=true,swimRate=1){
  if((player.swim=!!body&&groundHeight<body.surfaceY-.2)){
   // Space is a swim-to-surface control in water, never a land-jump trigger.
   player.jumpHeld=!!surfaceInput;
@@ -471,7 +473,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
   // A water body has a nominal depth, but its shoreline and bed vary across terrain triangles.
   const bedFloor=groundHeight+1.75;
   const depthLimit=Math.min(maxSwimDepth(body),Math.max(0,swimTargetY(body)-bedFloor));
-  player.swimDepth=Math.max(0,Math.min(depthLimit,(player.swimDepth||0)+(diveInput-surfaceInput)*dt*2.4));
+  player.swimDepth=Math.max(0,Math.min(depthLimit,(player.swimDepth||0)+(diveInput-surfaceInput)*dt*2.4*swimRate));
   const swimY=swimTargetY(body,player.swimDepth)+.045*Math.sin(time*2.2);
   player.y=Math.max(bedFloor,player.y+(swimY-player.y)*Math.min(1,dt*7));
  }else{
@@ -484,7 +486,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
    player.jumpTrace=null;
   }
   const wasAirborne=['takeoff','airborne','descent'].includes(player.jumpState);
-  if(surfaceInput&&!player.jumpHeld&&grounded){
+  if(allowLandJump&&surfaceInput&&!player.jumpHeld&&grounded){
    // Keep a short, explicit takeoff phase before ascent so the renderer can
    // blend from the authored run/walk clip into the procedural jump pose.
    player.vy=11;player.jumpState='takeoff';player.jumpStateTimer=.12;
@@ -495,6 +497,7 @@ function updatePlayerWaterState(player,body,groundHeight,dt,diveInput=0,surfaceI
   player.vy-=30*dt;player.y+=player.vy*dt;
   if(player.y<floor){
    const landed=wasAirborne&&player.vy<0&&player.y<floor;
+   if(landed)player.landingSpeed=-player.vy;
    player.y=floor;player.vy=0;
    if(landed){player.jumpState='land';player.jumpStateTimer=.2;player.landCount=(player.landCount||0)+1;recordJumpPhase(player,'land');}
    else if(player.jumpState!=='land')player.jumpState='grounded';
@@ -1959,13 +1962,27 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&climboria
 const settingsPanel=document.getElementById('expedition-settings-panel');
 document.getElementById('expedition-settings-toggle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();settingsPanel.style.display=settingsPanel.style.display==='block'?'none':'block';if(settingsPanel.style.display==='block')releaseGameplayInput()});settingsPanel.addEventListener('pointerdown',e=>e.stopPropagation());settingsPanel.addEventListener('click',e=>e.stopPropagation());
 document.getElementById('expedition-settings-close').addEventListener('click',()=>settingsPanel.style.display='none');
-const volumeControl=document.getElementById('climboria-music-volume'),volumeValue=document.getElementById('climboria-volume-value');
-volumeControl.addEventListener('input',()=>{climboriaMusic.volume=Number(volumeControl.value)/100;volumeValue.textContent=volumeControl.value+'%';});
 let gameEffectsVolume=.55,effectsAudioContext=null;
-document.getElementById('climboria-effects-volume').addEventListener('input',event=>{
- gameEffectsVolume=Number(event.target.value)/100;
- document.getElementById('climboria-effects-value').textContent=event.target.value+'%';
-});
+function bindExpeditionVolume(kind,labelId,apply){
+ const control=document.getElementById('climboria-'+kind+'-volume');
+ const label=document.getElementById(labelId);
+ const key='climboria:expedition-audio:v1:'+kind;
+ try{
+  const stored=localStorage.getItem(key);
+  if(stored!==null&&/^(0|[1-9][0-9]?|100)$/.test(stored))control.value=stored;
+ }catch{}
+ function update(){
+  apply(Number(control.value)/100);
+  label.textContent=control.value+'%';
+ }
+ update();
+ control.addEventListener('input',()=>{
+  update();
+  try{localStorage.setItem(key,control.value)}catch{}
+ });
+}
+bindExpeditionVolume('music','climboria-volume-value',value=>{climboriaMusic.volume=value});
+bindExpeditionVolume('effects','climboria-effects-value',value=>{gameEffectsVolume=value});
 function playGameEffect(kind){
  if(gameEffectsVolume<=0)return;
  try{
@@ -2017,6 +2034,7 @@ function takeOver(){startClimboriaMusic();if(P.mode!='cine')return;
  if(assetHero){assetHero.visible=true;assetHero.position.set(P.x,P.y-1.75+assetHeroGroundOffset,P.z);assetHero.rotation.y=P.yaw+Math.PI;hero.visible=false;document.documentElement.dataset.climboriaHeroRenderer='glb';}else{hero.visible=false;document.documentElement.dataset.climboriaHeroRenderer='awaiting-saved-glb';}
  free(true)}
 function resetRepositionLocomotion(){
+ P.breathSeconds=DIVE_AIR_SECONDS;P.drowningSeconds=0;P.landingSpeed=0;
  Object.assign(P,{mode:'walk',moveTarget:null,vy:0,swim:false,swimDepth:0,
   waterBodyId:null,jumpState:'grounded',jumpStateTimer:0,jumpTrace:null});
  clearFishingCast();
@@ -2035,13 +2053,28 @@ const TP={1:()=>tp(0,-30,0),2:()=>tp(POI.summit.px+6,POI.summit.pz+6,Math.PI*.75
 // No forced Sanctuary return: saved locations are respected. Initial room
 // admission is validated against the registered user's trusted server anchor.
 let punchEndAt=0,punchLastAt=-100000;
+const normalLoad=Object.freeze({movementRate:1,attackRate:1,staminaMultiplier:1,full:false});
+let activeLoad=normalLoad;
+const speedLabel=()=>{
+ const walk=(GROUND_WALK_SPEED*activeLoad.movementRate).toFixed(2).replace(/\.?0+$/,'');
+ const sprint=(GROUND_SPRINT_SPEED*activeLoad.movementRate).toFixed(2).replace(/\.?0+$/,'');
+ return walk+' m/s walk · '+(activeLoad.full?'Sprint unavailable':sprint+' m/s sprint');
+};
+const punchCooldownLabel=()=> (PUNCH_COOLDOWN_MS/activeLoad.attackRate/1000).toFixed(2).replace(/\.?0+$/,'')+' s';
+document.addEventListener('climboria:encumbrance',event=>{
+ activeLoad=event.detail??normalLoad;
+ const move=document.getElementById('profile-ground-speed'),punch=document.getElementById('profile-punch-cooldown');
+ if(move)move.textContent=speedLabel();
+ if(punch)punch.textContent=punchCooldownLabel();
+});
 const PUNCH_COST=5,PUNCH_COOLDOWN_MS=900,PUNCH_DURATION_MS=650;
 // Local punch animation only. Trusted backend required for PvP hit/damage and loot.
 function requestVisualPunch(){
  const now=performance.now();
- if(P.mode!=='walk'||P.swim||!window.__climboriaGameReady||document.hidden||P.stamina<PUNCH_COST||now-punchLastAt<PUNCH_COOLDOWN_MS)return false;
+ const staminaCost=PUNCH_COST*activeLoad.staminaMultiplier,cooldown=PUNCH_COOLDOWN_MS/activeLoad.attackRate;
+ if(P.mode!=='walk'||P.swim||!window.__climboriaGameReady||document.hidden||P.stamina<staminaCost||now-punchLastAt<cooldown)return false;
  punchLastAt=now;punchEndAt=now+PUNCH_DURATION_MS;
- P.stamina=Math.max(0,P.stamina-PUNCH_COST);
+ P.stamina=Math.max(0,P.stamina-staminaCost);
  // Start the authored animation at input time, not at the next WebGL tick.
  // A busy software renderer must not silently drop a 650ms ATTACK input.
  if(assetHero&&assetMixer&&assetActions.length)chooseAssetAnimation('punch');
@@ -2146,6 +2179,28 @@ const readInventory = (key) => {
  } catch (_) { return []; }
 };
 let inventoryStorageKey = INVENTORY_KEY;
+function saveExpeditionWoodCooldown(){
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ const key=inventoryStorageKey+':expedition-wood';
+ try{
+  const remaining=Math.ceil(expeditionWoodpile.remaining);
+  if(remaining>0)localStorage.setItem(key,String(remaining));
+  else localStorage.removeItem(key);
+ }catch(_){ }
+}
+function loadExpeditionWoodCooldown(){
+ let remaining=0;
+ try{
+  if(!window.__climboriaGuestMode&&inventoryStorageKey.startsWith(INVENTORY_KEY+':user:')){
+   const saved=localStorage.getItem(inventoryStorageKey+':expedition-wood');
+   if(saved&&/^\d+$/.test(saved))remaining=Math.min(CAMP_FUEL_SECONDS,Number(saved));
+  }
+ }catch(_){ }
+ expeditionWoodpile.remaining=remaining;
+ expeditionWoodpile.logs.visible=remaining===0;
+}
+addEventListener('pagehide',saveExpeditionWoodCooldown);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveExpeditionWoodCooldown()});
 const SURVIVAL_MAX=100,HUNGER_RECOVERY=20,HUNGER_SECONDS_PER_POINT=30,HYDRATION_SECONDS_PER_POINT=20;
 const BODY_NORMAL_C=37,BODY_MIN_C=34;
 let hunger=SURVIVAL_MAX,hydration=SURVIVAL_MAX,bodyTemperature=BODY_NORMAL_C,fatigue=0;
@@ -2236,6 +2291,34 @@ const inventory=readInventory(INVENTORY_KEY) || [];
    Not server inventory, cross-player drops, or cloud custody. */
 const DEATH_LOOT_RECOVERY_SECONDS=90;
 const LEGACY_DEATH_LOOT_RECOVERY_SECONDS=180;
+const LOCAL_DEATH_HISTORY_LIMIT=10;
+let localDeathHistory={count:0,entries:[]};
+function deathHistoryStorageKey(){return inventoryStorageKey+':death-history-v1';}
+function saveLocalDeathHistory(){
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ try{localStorage.setItem(deathHistoryStorageKey(),JSON.stringify(localDeathHistory));}catch(_){ }
+}
+function loadLocalDeathHistory(){
+ localDeathHistory={count:0,entries:[]};
+ if(window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:'))return;
+ try{
+  const saved=JSON.parse(localStorage.getItem(deathHistoryStorageKey())||'null');
+  if(!Number.isSafeInteger(saved?.count)||saved.count<0||!Array.isArray(saved.entries)||
+     saved.entries.length>Math.min(saved.count,LOCAL_DEATH_HISTORY_LIMIT))return;
+  if(!saved.entries.every(entry=>Number.isSafeInteger(entry?.at)&&entry.at>0&&entry.at<=8.64e15&&
+     typeof entry.cause==='string'&&entry.cause.length>0&&entry.cause.length<=80&&
+     Number.isSafeInteger(entry.dropped)&&entry.dropped>=0&&entry.dropped<=50))return;
+  localDeathHistory=saved;
+ }catch(_){ }
+}
+function recordLocalDeath(cause,dropped){
+ const {count,entries}=localDeathHistory;
+ localDeathHistory={count:Math.min(Number.MAX_SAFE_INTEGER,count+1),
+  entries:[{at:Date.now(),cause,dropped},...entries].slice(0,LOCAL_DEATH_HISTORY_LIMIT)};
+ saveLocalDeathHistory();
+ renderInventory();
+}
+
 const DEATH_LOOT_RECOVERY_RANGE=4;
 let deathLootBag=null;
 const deathLootPrompt=document.createElement('div');
@@ -2313,7 +2396,21 @@ function dropDeathLoot(random=Math.random){
 }
 function canReachDeathLoot(bag){
  return P.mode==='walk'&&Math.hypot(P.x-bag.x,P.z-bag.z)<=DEATH_LOOT_RECOVERY_RANGE&&
-  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction());
+  Math.abs(P.y-1.75-bag.group.position.y)<2.5&&(P.swim||isGroundedForInteraction())&&
+  !caveWallBlocks(bag.x,bag.z,P.x,P.z,P.y-1.75,()=>{});
+}
+function caveDeathLootReachAudit(){
+ const previous={...P};
+ const stand=([x,z])=>Object.assign(P,{x,z,y:groundAt(x,z)+1.75,mode:'walk',swim:false,jumpState:'grounded'});
+ const target=([x,z])=>({x,z,group:{position:{y:groundAt(x,z)}}});
+ try{
+  const nearSide=l2w(caveG,15,20),farSide=l2w(caveG,15,22);
+  stand(nearSide);
+  const floorGap=Math.abs(groundAt(...nearSide)-groundAt(...farSide));
+  const obstacleDenied=!canReachDeathLoot(target(farSide));
+  const clearAllowed=canReachDeathLoot(target(l2w(caveG,17,20)));
+  return {floorGap,obstacleDenied,clearAllowed};
+ }finally{Object.assign(P,previous);}
 }
 function recoverDeathLoot(){
  const bag=deathLootBag;
@@ -2399,25 +2496,118 @@ const inventoryFields=[
 const vaultFields=[['Registered vault','vault',value=>value.vaultOccupied+' / '+value.vaultSlots+' slots']];
 const storageValue=format=>cpProfile?.storage?format(cpProfile.storage):'Unavailable';
 const profileStorageRows=fields=>fields.map(([label,key,format])=>[label,storageValue(format),'profile-storage-'+key]);
+function renderCapacityUpgrades(){
+ const quotes=cpProfile?.storage?.upgrades;
+ for(const key of ['bag','vault']){
+  const row=document.getElementById('profile-upgrade-'+key);
+  if(!row)continue;
+  const quote=quotes?.[key];
+  if(!quote){row.textContent=quotes?'Maximum capacity':'Unavailable';continue;}
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='Expand to '+quote.slots+' slots'+(key==='bag'?' · '+formatWeight(quote.capacityGrams):'')+
+   ' · '+quote.cost.toLocaleString('en-US')+' CP';
+  button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3';
+  button.disabled=cpProfile.balance<quote.cost;
+  button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:capacity-upgrade',{
+   detail:{purpose:key==='bag'?'bag-expansion':'vault-expansion',revision:quotes.revision,id:crypto.randomUUID()}
+  })));
+  row.replaceChildren(button);
+  if(button.disabled)row.append(' · Insufficient CP');
+ }
+}
+let forgeInspection=false;
 function renderRegisteredBackpack(){
- const list=document.getElementById('profile-registered-backpack-items');
+ renderCapacityUpgrades();
+ const equipment=forgeInspection?null:cpProfile?.storage?.equipment;
+ const backpack=cpProfile?.storage?.backpackItems;
+ const items=forgeInspection?backpack?.filter(item=>item.kind==='weapon'):backpack;
+ for(const [id,index] of [['main-hand',equipment?.mainHand],['off-hand',equipment?.offHand]]){
+  const cell=document.getElementById('profile-equipped-'+id);
+  if(cell)cell.textContent=equipment?(items?.[index]?.name??'Empty'):'Unavailable';
+ }
+ renderRegisteredGearList('profile-registered-backpack-items',items,equipment,
+  forgeInspection?'No registered weapons in your backpack.':'No items in the registered backpack.',
+  forgeInspection?'Registered weapon information is unavailable.':'Unavailable');
+}
+function renderRegisteredVault(){
+ renderRegisteredGearList('profile-registered-vault-items',cpProfile?.storage?.vaultItems,null,
+  'No items in the registered vault.','Unavailable');
+}
+function renderRegisteredGearList(id,items,equipment,empty,unavailable){
+ const list=document.getElementById(id);
  if(!list)return;
- const items=cpProfile?.storage?.backpackItems;
  if(!items?.length){
-  list.textContent=items?'No items in the registered backpack.':'Unavailable';
+  list.textContent=items?empty:unavailable;
   return;
  }
- list.replaceChildren(...items.map(item=>{
+ list.replaceChildren(...items.map((item,index)=>{
   const details=document.createElement('details');
   const name=document.createElement('summary');
-  name.textContent=item.name+' ×'+item.quantity;
+  name.textContent=item.name+(Number.isInteger(item.enhancementLevel)?' +'+item.enhancementLevel:'')+' ×'+item.quantity;
   const stats=document.createElement('p');
   stats.textContent='Weight per item '+formatWeight(item.weightGrams)+' · '+(item.kind==='weapon'?
-   'Base attack damage '+item.damage+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
+   (Number.isSafeInteger(item.damageHundredths)?'Enhanced attack damage '+(item.damageHundredths/100).toFixed(2):'Base attack damage '+item.damage)+' · Attack speed '+item.speed:'Base block '+item.blockPercent+'%');
   details.append(name,stats);
+  if(Number.isInteger(item.durability)){
+   const condition=document.createElement('p');
+   condition.textContent=item.durability===0?'Durability 0 / 100 · Broken':'Durability '+item.durability+' / 100';
+   details.append(condition);
+  }
+  if(item.nextEnhancement){
+   const {level,costCp,chanceBasisPoints}=item.nextEnhancement;
+   const quote=document.createElement('p');
+   quote.textContent='Next tier +'+level+' · '+costCp.toLocaleString('en-US')+' CP · '+chanceBasisPoints/100+'% success';
+   details.append(quote);
+  }
+  if(Array.isArray(item.enhancementHistory)){
+   const history=document.createElement('ul');
+   history.setAttribute('aria-label','Recent enhancement attempts');
+   for(const attempt of item.enhancementHistory){
+    const result=document.createElement('li');
+    result.textContent=new Date(attempt.atMs).toLocaleString('en-US')+' · +'+attempt.previousLevel+' → +'+attempt.level+
+     ' · '+(attempt.success?'Succeeded':'Failed')+' · '+attempt.costCp.toLocaleString('en-US')+' CP';
+    history.append(result);
+   }
+   details.append(history);
+  }
+  if(equipment){
+   const main=item.kind==='weapon';
+   const equipped=index===(main?equipment.mainHand:equipment.offHand);
+   const button=document.createElement('button');
+   button.type='button';button.textContent=equipped?'Unequip':'Equip';
+   button.disabled=!equipped&&item.durability===0;
+   button.style.cssText='padding:6px 10px;border:1px solid #a4824a;border-radius:6px;background:#15202a;color:#ffe3a3;cursor:pointer';
+   button.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('climboria:equipment-change',{
+    detail:{slot:main?'main-hand':'off-hand',index:equipped?null:index,revision:equipment.revision}
+   })));
+   details.append(button);
+  }
   return details;
  }));
 }
+const registeredDeathLabels={pvp:'Player combat',wildlife:'Wildlife',fall:'Fall impact',drowning:'Drowning',
+ starvation:'Starvation',environment:'Environment',trap:'Trap',intentional:'Intentional'};
+function renderRegisteredDeathHistory(){
+ const count=document.getElementById('profile-registered-deaths');
+ const list=document.getElementById('profile-registered-death-history');
+ if(!count||!list)return;
+ const record=cpProfile?.storage?.deaths;
+ count.textContent=record?record.count.toLocaleString('en-US'):'Unavailable';
+ list.replaceChildren();
+ if(!record){list.textContent='Unavailable';return;}
+ for(const event of record.entries){
+  const row=document.createElement('p');
+  const name=Object.hasOwn(registeredDeathLabels,event.cause)?registeredDeathLabels[event.cause]:'Unknown cause';
+  row.textContent=new Date(event.atMs).toLocaleString('en-US')+' · '+name+' · '+
+   event.droppedStacks+' '+(event.droppedStacks===1?'stack dropped':'stacks dropped');
+  list.append(row);
+ }
+}
+document.addEventListener('climboria:equipment-status',event=>{
+ const status=document.getElementById('profile-equipment-status');
+ if(status)status.textContent=event.detail;
+});
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
@@ -2430,8 +2620,11 @@ document.addEventListener('climboria:cp-profile',event=>{
   if(row)row.textContent=storageValue(format);
  }
  renderRegisteredBackpack();
+ renderRegisteredVault();
+ renderRegisteredDeathHistory();
 });
 function closePlayerProfile(restoreFocus=false){
+ forgeInspection=false;
  inspectedProfileItem=null;
  cpProfile=null;
  document.dispatchEvent(new Event('climboria:cp-profile-close'));
@@ -2514,26 +2707,41 @@ function captureProfileHero(){
  }
  updateProfileHeroPreview();
 }
+function appendRegisteredBackpack(){
+ const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
+ const registeredHeading=document.createElement('h3');registeredHeading.textContent=forgeInspection?'Registered weapons':'Registered backpack items';
+ const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
+ registeredItems.setAttribute('aria-live','polite');
+ const equipmentStatus=document.createElement('p');equipmentStatus.id='profile-equipment-status';equipmentStatus.setAttribute('role','status');
+ registeredBackpack.append(registeredHeading,registeredItems,equipmentStatus);
+ invPanel.append(registeredBackpack);renderRegisteredBackpack();
+}
 function renderInventory(){
  if(invPanel.style.display==='none')return;
  const activeElement=document.activeElement;
  const priorItemFocus=activeElement?.dataset?.inventoryItem;
  const restoreCloseFocus=invPanel.contains(activeElement);
  invPanel.replaceChildren();
- const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';const heading=document.createElement('span');heading.id='player-profile-heading';heading.textContent='PLAYER PROFILE';head.append(heading);
+ const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';const heading=document.createElement('span');heading.id='player-profile-heading';heading.textContent=forgeInspection?'ENHANCEMENT STATION':'PLAYER PROFILE';head.append(heading);
  const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>closePlayerProfile(true));head.append(close);invPanel.append(head);
  if(restoreCloseFocus)close.focus({preventScroll:true});
+ if(forgeInspection){
+  const note=document.createElement('p');note.textContent='Inspect your registered weapons and next-tier quotes. Enhancement attempts are currently unavailable.';
+  invPanel.append(note);
+  appendRegisteredBackpack();
+  return;
+ }
  const overview=document.createElement('section');overview.className='profile-overview';
  const portrait=document.createElement('div');portrait.className='profile-hero-preview';
  const name=document.createElement('h2');name.textContent=savedHeroName;
  overview.append(portrait,name);invPanel.append(overview);
  updateProfileHeroPreview();
- function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section)}
+ function profileRows(title,rows){const section=document.createElement('section');section.className='profile-section';const h=document.createElement('h3');h.textContent=title;const dl=document.createElement('dl');for(const [label,value,id] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(id)dd.id=id;dl.append(dt,dd)}section.append(h,dl);invPanel.append(section);return section}
  profileRows('Overview',[...cpFields.map(([label,key])=>[label,formatCp(key),'profile-cp-'+key]),['Health / Max Health',document.getElementById('health-value').textContent,'profile-health'],['Stamina / Max Stamina',document.getElementById('stamina-value').textContent,'profile-stamina'],['Attack Damage',document.getElementById('damage-value').textContent,'profile-damage'],['Gameplay data','Local gameplay values; server combat not active']]);
 
   const eqTitle=document.createElement('div');eqTitle.textContent='EQUIPMENT SLOTS';eqTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(eqTitle);
   const equip=document.createElement('div');equip.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:16px';
-  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
+  [['MAIN HAND','Weapon'],['OFF HAND','Shield'],['HEAD','Headgear'],['UPPER BODY','Clothing'],['LOWER BODY','Clothing'],['HANDS','Gloves'],['FEET','Boots'],['RING','Accessory'],['NECKLACE','Accessory'],['BRACELET','Accessory'],['OTHER','Accessory']].forEach(([slot,type])=>{const box=document.createElement('div');box.style.cssText='min-height:76px;border:1px solid #9b7b4c88;border-radius:9px;background:linear-gradient(145deg,#1b2428,#0b1015);padding:9px;text-align:center';const title=document.createElement('b');title.textContent=slot;title.style.cssText='display:block;color:#e8c77f;font-size:10px;letter-spacing:.1em';const value=document.createElement('span');value.textContent='Unavailable · '+type;if(slot==='MAIN HAND'||slot==='OFF HAND')value.id='profile-equipped-'+slot.toLowerCase().replace(' ','-');value.style.cssText='display:block;margin-top:10px;color:#aeb4b4;font-size:10px';box.append(title,value);equip.append(box)});invPanel.append(equip);
   const bagTitle=document.createElement('div');bagTitle.textContent='BACKPACK · '+visibleBagSlots()+' SLOTS';bagTitle.style.cssText='font-weight:800;color:#e8c77f;letter-spacing:.14em;margin:10px 0';invPanel.append(bagTitle);
   const bag=document.createElement('div');bag.className='inventory-backpack-grid';
   const details=document.createElement('section');details.id='profile-item-details';details.className='profile-item-details';
@@ -2583,18 +2791,26 @@ function renderInventory(){
    matching?.focus({preventScroll:true});
   }
   const note=document.createElement('p');note.textContent=inventory.length+' / '+visibleBagSlots()+' backpack slots used · local inventory'+(inventory.length>STARTING_BAG_SLOTS?' · legacy overflow preserved; new distinct pickups blocked until below 20':'');note.style.cssText='color:#aeb4b4;font-size:11px;margin:8px 0';invPanel.append(note);
- profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable — upgrade service not enabled']]);
- const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
- const registeredHeading=document.createElement('h3');registeredHeading.textContent='Registered backpack items';
- const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
- registeredItems.setAttribute('aria-live','polite');registeredBackpack.append(registeredHeading,registeredItems);
- invPanel.append(registeredBackpack);renderRegisteredBackpack();
- profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal / expansion','Unavailable — storage actions not enabled']]);
- profileRows('Combat records',[['Total kills','Unavailable'],['Total deaths','Unavailable'],['Kill / death history','Unavailable'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ profileRows('Inventory capacity',[['Starting slots','20'],...profileStorageRows(inventoryFields),['Bag upgrade','Unavailable','profile-upgrade-bag']]);
+ appendRegisteredBackpack();
+ const vaultSection=profileRows('Personal Storage Vault',[['Planned starting capacity','30 slots'],...profileStorageRows(vaultFields),['Deposit / withdrawal','Unavailable'],['Vault expansion','Unavailable','profile-upgrade-vault']]);
+ const vaultItems=document.createElement('div');vaultItems.id='profile-registered-vault-items';
+ vaultItems.setAttribute('role','group');
+ vaultItems.setAttribute('aria-label','Registered vault items');
+ vaultItems.setAttribute('aria-live','polite');vaultSection.append(vaultItems);
+ renderRegisteredVault();
+ renderCapacityUpgrades();
+ profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
+ renderRegisteredDeathHistory();
+ profileRows('Local Death History',[
+  ['Recorded deaths',localDeathHistory.count.toLocaleString('en-US'),'profile-local-deaths'],
+  ...localDeathHistory.entries.map(entry=>[new Date(entry.at).toLocaleString('en-US'),
+   entry.cause+' · '+entry.dropped+' '+(entry.dropped===1?'stack dropped':'stacks dropped')])
+ ]);
  profileRows('Attributes',[
-  ['Ground Movement Speed',GROUND_WALK_SPEED+' m/s walk · '+GROUND_SPRINT_SPEED+' m/s sprint'],
+  ['Ground Movement Speed',speedLabel(),'profile-ground-speed'],
   ['Stamina Recovery',recoveryLabel(),'profile-stamina-recovery'],
-  ['Local Punch Cooldown',PUNCH_COOLDOWN_MS/1000+' s'],
+  ['Local Punch Cooldown',punchCooldownLabel(),'profile-punch-cooldown'],
   ['Hunger (local)',hungerLabel(),'profile-hunger'],
   ['Hydration (local)',Math.ceil(hydration)+' / '+SURVIVAL_MAX,'profile-hydration'],
   ['Body Temperature (local)',temperatureLabel(),'profile-temperature'],
@@ -2623,6 +2839,13 @@ function restoreExplorerPosition(position){
  P.x=x;P.z=z;P.y=Number.isFinite(savedY)&&savedY>=-200&&savedY<=2000?
   savedY:groundAt(x,z)+1.75;P.yaw=yaw;
  resetRepositionLocomotion();
+ const water=waterBodyAt(x,z);
+ if(water&&position?.waterBodyId===water.id&&Number.isFinite(position.swimDepth)&&
+    Number.isFinite(position.breathSeconds)&&groundAt(x,z)<water.surfaceY-.2){
+  P.swim=true;P.waterBodyId=water.id;
+  P.swimDepth=Math.max(0,Math.min(maxSwimDepth(water),position.swimDepth));
+  P.breathSeconds=Math.max(0,Math.min(DIVE_AIR_SECONDS,position.breathSeconds));
+ }
  cameraYaw=yaw;cameraPitch=-.08;camY=null;free(true);
  cam.position.set(P.x+Math.sin(cameraYaw)*targetCameraDistance,P.y+2.8,P.z+Math.cos(cameraYaw)*targetCameraDistance);
  cam.lookAt(P.x,P.y+.9,P.z);updateChunks(P.x,P.z,120);
@@ -2635,6 +2858,11 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
  saveLocalPosition(){
   if(!localPositionReady||!localPositionUserId||window.__climboriaGuestMode||P.mode!=='walk')return false;
   const position={x:P.x,y:P.y,z:P.z,yaw:P.yaw};
+  if(P.swim){
+   position.waterBodyId=P.waterBodyId;
+   position.swimDepth=P.swimDepth;
+   position.breathSeconds=P.breathSeconds;
+  }
   if(![position.x,position.z,position.yaw].every(Number.isFinite)||Math.abs(P.x)>100000||Math.abs(P.z)>100000)return false;
   try{
    localStorage.setItem(GAME_LOCAL_POSITION_PREFIX+localPositionUserId,
@@ -2669,7 +2897,9 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
       ? previousItems.length
       : 0;
     if (targetKey === previousKey) return { unclaimedLocalItems: 0 };
+    clearFishingCast();
     clearDeathLootBag(true); // Preserve prior identity's stored bag; only unload its mesh.
+    saveExpeditionWoodCooldown();
     saveSurvivalMeters();
 
     const cached = readInventory(targetKey);
@@ -2680,8 +2910,10 @@ window.__CLIMBORIA_GAME_SAVE_ADAPTER__ = {
     }
 
     inventoryStorageKey = targetKey;
+    loadExpeditionWoodCooldown();
     loadSurvivalMeters();
     loadDeathLootBag(); // Restore only the new identity's unexpired local bag.
+    loadLocalDeathHistory();
     inventory.splice(0, inventory.length, ...nextItems);
     saveInventory();
     renderInventory();
@@ -2721,6 +2953,10 @@ setInterval(()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.(),50
 window.addEventListener('pagehide',()=>window.__CLIMBORIA_GAME_SAVE_ADAPTER__?.saveLocalPosition?.());
 function toggleInventory(){
  if(invPanel.style.display!=='none'){closePlayerProfile(true);return}
+ openPlayerProfile();
+}
+function openPlayerProfile(fromForge=false){
+ forgeInspection=fromForge;
  invPanel.style.display='block';
  renderInventory();
  profileToggle.setAttribute('aria-expanded','true');
@@ -2790,25 +3026,37 @@ journalPanel.addEventListener('toggle',()=>{if(journalPanel.open)releaseGameplay
 addEventListener('storage',event=>{
  if(journalPanel.open&&event.newValue==='visited'&&fieldJournal?.syncVisitedKey(event.key))renderFieldJournal();
 });
-void import('./field-journal.mjs').then(({createFieldJournal})=>{
+const journalScope=()=>window.__climboriaGuestMode?'guest':localPositionUserId?'user:'+localPositionUserId:null;
+function recordFieldMilestone(id){
+ const scope=journalScope();
+ const complete=()=>{
+  if(scope===journalScope()&&fieldJournal?.completeMilestone(id))renderFieldJournal();
+ };
+ if(fieldJournal)complete();
+ else void fieldJournalReady.then(complete);
+}
+const fieldJournalReady=import('./field-journal.mjs').then(({createFieldJournal})=>{
  const [caveApproachX,caveApproachZ]=l2w(caveG,caveApproach.x,caveApproach.z);
  const [caveChamberX,caveChamberZ]=l2w(caveG,caveChamber.x,caveChamber.z);
  const [geodeX,geodeZ]=l2w(caveG,caveGeodeChamber.x,caveGeodeChamber.z);
  const landmarks=[
   {id:'sanctuary',name:'Sanctuary',note:'The stone pillars mark a sheltered starting point. Follow the mapped trail to the park.',...POI.sanct,radius:24},
   {id:'park',name:'Park',note:'The trail opens into a clearing. The map marks an expedition camp to the north.',...POI.park,radius:30},
-  {id:'camp',name:'Expedition camp',note:'Use the hearth in the clearing or pitch the packed shelter just west of it. Head northwest to find the cave’s stone arch.',...POI.camp,radius:24},
+  {id:'camp',name:'Expedition camp',note:'Cook a caught fish with one Wood at the lit hearth. Pitch the shelter west of the hearth or follow the trail northwest toward the cave.',...POI.camp,radius:24},
   {id:'cave-approach',name:'Cave entrance',note:'The stone arch gives way to a torchlit passage. Follow the lights into the first broad chamber and watch your footing.',x:caveApproachX,z:caveApproachZ,radius:12},
   {id:'cave-chamber',name:'Torchlit chamber',note:'Earlier expeditions regrouped by these torches. Look for pale mineral seams in a side passage, or follow the lights back toward daylight.',x:caveChamberX,z:caveChamberZ,radius:7,elevation:groundAt(caveChamberX,caveChamberZ)+1.75},
   {id:'cave-geode-chamber',name:'Geode chamber',note:'Pale mineral veins lead into a quiet chamber. The smooth stone between the seams shows where the water once ran.',x:geodeX,z:geodeZ,radius:5,elevation:groundAt(geodeX,geodeZ)+1.75}
  ];
- const getScope=()=>window.__climboriaGuestMode?'guest':localPositionUserId?'user:'+localPositionUserId:null;
+ const milestones=[
+  {id:'first-fish',name:'First Fish',note:'You landed your first fish and stored it in your backpack.'},
+  {id:'camp-cook',name:'Camp Cook',note:'You cooked a fish at the Expedition Camp hearth.'}
+ ];
  // Use lazy storage access so browsers that block it can keep a session-only journal.
  const storage={
   getItem:key=>window.__climboriaGuestMode?null:localStorage.getItem(key),
   setItem(key,value){if(!window.__climboriaGuestMode)localStorage.setItem(key,value)}
  };
- fieldJournal=createFieldJournal({landmarks,storage,getScope});
+ fieldJournal=createFieldJournal({landmarks,milestones,storage,getScope:journalScope});
  journalPanel.hidden=false;
 }).catch(error=>console.warn('[Climboria field journal]',error));
 function drawWorldMap(){
@@ -3217,11 +3465,11 @@ P.hp=500;P.maxHp=500;P.stamina=200;P.maxStamina=200;P.sprintExhausted=false;P.da
 // ~16.7 seconds sustained sprint and ~25 seconds full rest recovery.
 const GROUND_WALK_SPEED=9,GROUND_SPRINT_SPEED=22;
 const STAMINA_SPRINT_DRAIN=12,STAMINA_RECOVERY=8,STAMINA_RESTART=40;
-function sprintStaminaStep(current,exhausted,wantsSprint,dt){
+function sprintStaminaStep(current,exhausted,wantsSprint,dt,staminaMultiplier=1){
  const clamped=Math.max(0,Math.min(200,Number(current)||0)),delta=Math.max(0,Math.min(.1,dt));
  const recovering=!!exhausted&&clamped<STAMINA_RESTART;
  const sprinting=!!wantsSprint&&!recovering&&clamped>0;
- const stamina=Math.max(0,Math.min(200,clamped+(sprinting?-STAMINA_SPRINT_DRAIN:staminaRecoveryRate())*delta));
+ const stamina=Math.max(0,Math.min(200,clamped+(sprinting?-STAMINA_SPRINT_DRAIN*staminaMultiplier:staminaRecoveryRate())*delta));
  return {stamina,exhausted:stamina<=0||(recovering&&stamina<STAMINA_RESTART),sprinting};
 }
 function sprintStaminaAudit(){
@@ -3234,13 +3482,14 @@ function sprintStaminaAudit(){
 const CAVE_SPIKE_DAMAGE=25;
 function caveSpikeContact(lx,lz,feetLocal,spike){return feetLocal<spike.s.position.y+1.4&&spike.s.position.y>0&&Math.abs(lx-spike.s.position.x)<.9&&Math.abs(lz-spike.s.position.z)<.9}
 function hurt(n,why){if(P.mode!='walk'||P.inv>0)return;P.hp=Math.max(0,P.hp-n);P.inv=.6;toast(why);
- if(P.hp<=0){const dropped=dropDeathLoot();P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
+ if(P.hp<=0){const dropped=dropDeathLoot();recordLocalDeath(why,dropped);P.hp=P.maxHp;P.stamina=P.maxStamina;P.sprintExhausted=false;toast(dropped?'You died · loot recoverable for '+DEATH_LOOT_RECOVERY_SECONDS+' seconds · Sanctuary respawn':'You died — respawned at the Sanctuary');emit('death',{droppedStacks:dropped});tp(0,-30,0)}}
 /* Game smoke only: exercise real death, dropped-backpack recovery and expiry.
    Restore all player/backpack state so other cave and movement checks stay valid. */
 function deathLootLifecycleAudit(){
  const savedPlayer={...P},savedCameraYaw=cameraYaw,savedCameraPitch=cameraPitch;
  const savedItems=inventory.map(item=>({...item})),savedScope=inventoryStorageKey;
  const priorDeathLootRaw=localStorage.getItem(deathLootStorageKey());
+ const previousHistory=localDeathHistory;
  const hadPriorDeathLoot=!!deathLootBag;
  let droppedEvents=0,recoveredEvents=0;
  const publishedInventories=[];
@@ -3261,6 +3510,10 @@ function deathLootLifecycleAudit(){
    fish:.2,fishSource:'open_sea',fishingSpot:{x:P.x,z:P.z}});
   const deathStartedAt=Date.now();
   hurt(1,'Smoke death with carried loot');
+  const persistedHistory=window.__climboriaGuestMode||!inventoryStorageKey.startsWith(INVENTORY_KEY+':user:')||
+   JSON.parse(localStorage.getItem(deathHistoryStorageKey())||'null')?.count===localDeathHistory.count;
+  const historyRecorded=localDeathHistory.count===previousHistory.count+1&&
+   localDeathHistory.entries[0].dropped===1&&persistedHistory;
   const dropped=deathLootBag?{
    x:deathLootBag.x,z:deathLootBag.z,stacks:deathLootBag.items.length,
    qty:deathLootBag.items[0]?.qty,ttl:deathLootBag.expiresAt-Date.now(),
@@ -3346,13 +3599,14 @@ function deathLootLifecycleAudit(){
     mapAfterDeath.visible&&mapAfterDeath.orange&&mapAfterDeath.x===125&&mapAfterDeath.z===125&&
     mapAfterDeath.legend.includes('Orange')&&
     mapAfterReload.visible&&mapAfterReload.orange&&
-    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected,
+    !mapAfterRecovery.visible&&!mapAfterExpiry.visible&&farDirectionVisible&&nearDirectionVisible&&outsideRangeRejected&&highAboveRejected&&historyRecorded,
    dropped,inventoryCleared,respawned,locomotionReset,castCleared,persisted,survivesUnload,isolated,rehydrated,
    fullBackpackPreserved,recovered,recoveredStored,clearedOnRecovery,singleStackSelected,expired,legacyDeadlinePreserved,overlongDeadlineRejected,inventoryChangesPublished,droppedEvents,recoveredEvents,hadPriorDeathLoot,
    mapAfterDeath,mapAfterReload,mapAfterRecovery,mapAfterExpiry,
-   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected};
+   farDirectionPrompt,farDirectionVisible,nearDirectionPrompt,nearDirectionVisible,outsideRangePrompt,outsideRangeRejected,highAboveRejected,historyRecorded};
  }finally{
   inventoryStorageKey=savedScope;
+  localDeathHistory=previousHistory;saveLocalDeathHistory();
   clearDeathLootBag();
   if(priorDeathLootRaw!==null){
    try{localStorage.setItem(deathLootStorageKey(),priorDeathLootRaw);loadDeathLootBag()}catch(_){}
@@ -3375,7 +3629,7 @@ const FAC=[],at=(x,z,ry)=>{const g=new T3.Group();g.position.set(x,heightAt(x,z)
  const m=new T3.Group();m.position.set(0,0,-1.4);g.add(m);sc(mk(BOX,M('#4b2f5e'),0,1.1,0,m),.8,1.3,.5);sc(mk(SPH,M('#c9a98a'),0,2,0,m),.28,.3,.28);sc(mk(CON,M('#2b1a38'),0,2.45,0,m),.4,.6,.4);
  FAC.push({x:36,z:-52,type:'black_market',label:'Black Market merchant (PLACEHOLDER inventory)'});}
 {const g=at(-34,-52,.4);solid(g.position.x,g.position.z,1.8);sc(mk(BOX,M('#3b3b40'),0,.5,0,g),2.4,1,1.6);sc(mk(BOX,M('#6b5b4a'),2.6,.5,0,g),1.6,1,1.6);const f=sc(mk(CON,M('#ff8a22',1),0,1.3,0,g),.5,1,.5);flames.push(f);
- FAC.push({x:-34,z:-52,type:'forge',label:'Forge & anvil'});FAC.push({x:-28,z:-60,type:'craft',label:'Crafting bench'});sc(mk(BOX,M('#7a5a38'),4,.6,-8,g),2.2,1.2,1,1);}
+ FAC.push({x:g.position.x,y:g.position.y,z:g.position.z,type:'forge',label:'Forge & anvil'});FAC.push({x:-28,z:-60,type:'craft',label:'Crafting bench'});sc(mk(BOX,M('#7a5a38'),4,.6,-8,g),2.2,1.2,1,1);}
 /* shoreline, eight accessible coastal fishing docks, port and broken ship */
 const coastalDockSpots=[];
 function coastAt(z){
@@ -3646,6 +3900,7 @@ function cookExpeditionFish(){
  else inventory.push({name:'Cooked Fish',qty:1});
  publishInventory();
  toast('Cooked Fish added to your backpack');
+ recordFieldMilestone('camp-cook');
 }
 function setExpeditionShelter(deployed){
  expeditionShelter.tent.visible=deployed;
@@ -3666,8 +3921,12 @@ function updateExpeditionCamp(dt){
    shelter.remaining=Math.max(0,shelter.remaining-dt);
    if(shelter.remaining===0)setExpeditionShelter(false);
   }
-  expeditionWoodpile.remaining=Math.max(0,expeditionWoodpile.remaining-dt);
-  expeditionWoodpile.logs.visible=expeditionWoodpile.remaining===0;
+  const woodpile=expeditionWoodpile;
+  if(woodpile.remaining>0){
+   woodpile.remaining=Math.max(0,woodpile.remaining-dt);
+   if(woodpile.remaining===0)saveExpeditionWoodCooldown();
+  }
+  woodpile.logs.visible=woodpile.remaining===0;
  }
  const nearFire=canReachCampfire(),nearShelter=!nearFire&&canReachCampSite(shelter);
  const nearWoodpile=!nearFire&&!nearShelter&&canReachCampSite(expeditionWoodpile);
@@ -3718,7 +3977,7 @@ function expeditionWoodAudit(){
   inventory.splice(0,inventory.length,...previousInventory);
   saveInventory();renderInventory();
   expeditionFire.remaining=previousFuel;setExpeditionFire(previousFire);
-  pile.remaining=previousCooldown;updateExpeditionCamp(0);
+  pile.remaining=previousCooldown;updateExpeditionCamp(0);saveExpeditionWoodCooldown();
  }
 }
 function underShelterRoof(x,y,z){
@@ -3762,6 +4021,7 @@ function interact(){if(P.mode!='walk')return;
  if(canReachCampSite(expeditionWoodpile)){
   if(expeditionWoodpile.remaining===0&&addInventoryItem('Wood')){
    expeditionWoodpile.remaining=CAMP_FUEL_SECONDS;
+   saveExpeditionWoodCooldown();
    publishInventory();
   }
   updateExpeditionCamp(0);
@@ -3777,8 +4037,18 @@ function interact(){if(P.mode!='walk')return;
   return;
  }
  for(const f of FAC)if(Math.hypot(f.x-P.x,f.z-P.z)<FACILITY_USE_RANGE){
-  if(f.type==='fish'){
+  if(f.type==='forge'){
+   if(!isGroundedForInteraction()||Math.abs(P.y-1.75-f.y)>=FACILITY_USE_RANGE){
+    toast('Stand on the ground next to the forge');
+    return;
+   }
+   openPlayerProfile(true);
+  }else if(f.type==='fish'){
    if(P.fish>0)return;
+   if(!isGroundedForInteraction()){
+    toast('Stand on solid ground at the fishing spot to cast');
+    return;
+   }
    P.fish=2+Math.random()*4;
    P.fishSource=f.waterBodyId||'open_sea';
    P.fishingSpot=f;
@@ -3807,7 +4077,33 @@ function updateSummitChestStatus(){
  if(chest.open){const seconds=Math.max(0,Math.ceil(chest.t));countdown.textContent='RESPAWN IN '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')}
  else countdown.textContent='READY TO CLAIM';
 }
+const breathHud=document.getElementById('breath-hud'),breathValue=document.getElementById('breath-value'),breathFill=document.getElementById('breath-fill');
+function updateDiveBreath(dt){
+ if(P.mode!=='walk'||document.hidden){if(!breathHud.hidden)breathHud.hidden=true;return;}
+ const submerged=P.swim&&P.swimDepth>DIVE_SUBMERGED_DEPTH;
+ const current=P.breathSeconds??DIVE_AIR_SECONDS;
+ P.breathSeconds=Math.max(0,Math.min(DIVE_AIR_SECONDS,current+dt*(submerged?-1:4)));
+ if(submerged&&P.breathSeconds===0){
+  P.drowningSeconds=(P.drowningSeconds??0)+dt;
+  if(P.drowningSeconds>=1){
+   P.drowningSeconds-=1;
+   hurt(DROWNING_DAMAGE,'Drowning');
+  }
+ }else P.drowningSeconds=0;
+ const hidden=P.breathSeconds===DIVE_AIR_SECONDS;
+ if(breathHud.hidden!==hidden)breathHud.hidden=hidden;
+ if(!breathHud.hidden){
+  const seconds=Math.ceil(P.breathSeconds)+' s';
+  if(breathValue.textContent!==seconds)breathValue.textContent=seconds;
+  breathFill.style.width=P.breathSeconds/DIVE_AIR_SECONDS*100+'%';
+ }
+}
 function gameTick(dt,cp,activity='idle'){
+ const impact=P.landingSpeed??0;
+ P.landingSpeed=0;
+ const fallDamage=Math.min(P.maxHp,Math.round(2.5*Math.max(0,impact-18)**2));
+ if(fallDamage>0)hurt(fallDamage,'Fall impact');
+ updateDiveBreath(dt);
  updateSurvivalMeters(dt,activity);
  updateDeathLootBag();
  updateExpeditionCamp(dt);
@@ -3817,10 +4113,10 @@ function gameTick(dt,cp,activity='idle'){
  /* Snake AI disabled with wildlife. */
  for(const c of chests)if(c.open&&(c.t-=dt)<0)place(c);
  updateSummitChestStatus();
- if(P.fish>0&&(!live||P.swim||!P.fishingSpot||
+ if(P.fish>0&&(!isGroundedForInteraction()||!P.fishingSpot||
      Math.hypot(P.x-P.fishingSpot.x,P.z-P.fishingSpot.z)>=FACILITY_USE_RANGE)){
   clearFishingCast();
-  toast('Fishing stopped · return to the fishing spot to cast again');
+  toast('Fishing stopped · stand at the fishing spot to cast again');
  }
  if(P.fish>0&&(P.fish-=dt)<=0){
   const waterBodyId=P.fishSource||'open_sea';
@@ -3830,6 +4126,7 @@ function gameTick(dt,cp,activity='idle'){
   if(addInventoryItem(fish,1)){
    publishInventory();
    toast('Caught: '+fish);
+   if(COOKABLE_FISH.has(fish))recordFieldMilestone('first-fish');
    emit('fish',{item:fish,waterBodyId});
   }
  }
@@ -3907,7 +4204,7 @@ function caveTrapLifecycleAudit(){
  // Existing chest smoke tests can award carried inventory before this audit.
  // Isolate its fatal spike: a smoke-only death must not create a real recovery
  // bag or destroy chest rewards that later gameplay smoke assertions rely on.
- const savedItems=inventory.map(item=>({...item}));
+ const savedItems=inventory.map(item=>({...item})),previousHistory=localDeathHistory;
  let deathEvents=0;
  const onDeath=()=>deathEvents++;
  addEventListener('climboria:death',onDeath);
@@ -3922,6 +4219,7 @@ function caveTrapLifecycleAudit(){
   const afterDeath={hp:P.hp,x:P.x,z:P.z,y:P.y,mode:P.mode,expectedY:groundAt(0,-30)+1.75};
   return {damageTaken:before-afterHit,damageCorrect:before-afterHit===CAVE_SPIKE_DAMAGE,deathEvents,respawn:afterDeath,respawnCorrect:deathEvents===1&&afterDeath.hp===P.maxHp&&afterDeath.mode==='walk'&&afterDeath.x===0&&afterDeath.z===-30&&Number.isFinite(afterDeath.y)&&Math.abs(afterDeath.y-afterDeath.expectedY)<.02};
  }finally{
+  localDeathHistory=previousHistory;saveLocalDeathHistory();
   inventory.splice(0,inventory.length,...savedItems);saveInventory();renderInventory();
   removeEventListener('climboria:death',onDeath);
   Object.assign(P,savedPlayer);
@@ -4436,7 +4734,7 @@ async function npcLakeRouteAudit(){
   playerUnchanged:P.x===before.x&&P.y===before.y&&P.z===before.z&&P.vy===before.vy&&P.fish===before.fish&&JSON.stringify(inventory)===before.inventory,
   diagnosticsUnchanged:window.__climboriaLastCollision===before.diagnostic,closed:npc.snapshot().closed};
 }
-window.ENDLESS_WILDS={temperatureExposureAudit:new URLSearchParams(location.search).has('smoke')?temperatureExposureAudit:undefined,expeditionWoodAudit:new URLSearchParams(location.search).has('smoke')?expeditionWoodAudit:undefined,npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
+window.ENDLESS_WILDS={temperatureExposureAudit:new URLSearchParams(location.search).has('smoke')?temperatureExposureAudit:undefined,caveDeathLootReachAudit:new URLSearchParams(location.search).has('smoke')?caveDeathLootReachAudit:undefined,expeditionWoodAudit:new URLSearchParams(location.search).has('smoke')?expeditionWoodAudit:undefined,npcLakeRouteAudit:new URLSearchParams(location.search).has('smoke')?npcLakeRouteAudit:undefined,heightAt,groundAt,colorAt,waterBodyAt,chestVisualAudit,caveApproachGroundAudit:new URLSearchParams(location.search).has('smoke')?caveApproachGroundAudit:undefined,caveInteriorSkyOcclusionAudit:new URLSearchParams(location.search).has('smoke')?caveInteriorSkyOcclusionAudit:undefined,caveNorthAnnexPaletteAudit:new URLSearchParams(location.search).has('smoke')?caveNorthAnnexPaletteAudit:undefined,automaticWeatherAudit:new URLSearchParams(location.search).has('smoke')?automaticWeatherAudit:undefined,caveEntranceTraversalAudit,caveCoastalTraversalAudit,caveCoastalFloorMaterialAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalFloorMaterialAudit:undefined,caveCoastalRockSilhouetteAudit:new URLSearchParams(location.search).has('smoke')?caveCoastalRockSilhouetteAudit:undefined,sanctuaryPillarCollisionAudit,sanctuaryGroundPigmentAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryGroundPigmentAudit:undefined,sanctuarySoilTextureAudit:new URLSearchParams(location.search).has('smoke')?sanctuarySoilTextureAudit:undefined,sanctuaryEdgeUndergrowthAudit:new URLSearchParams(location.search).has('smoke')?sanctuaryEdgeUndergrowthAudit:undefined,mountainCliffStrataAudit:new URLSearchParams(location.search).has('smoke')?mountainCliffStrataAudit:undefined,positionAtMountainCliffForSmoke:new URLSearchParams(location.search).has('smoke')?positionAtMountainCliffForSmoke:undefined,positionAtCaveCoastalExitForSmoke,positionAtCaveEntranceForSmoke,positionAtCaveInteriorForSmoke,updatePlayerWaterState,chooseAssetAnimation,heroAnimationAudit,jumpControllerAudit,cavePassageAudit:()=>({wallCount:caveWallSegments.length,passageWidth:8,annexPassageWidth:6,eastBranchWidth:6,room:{minX:22,maxX:40,minZ:16,maxZ:34},annex:{minX:25,maxX:35,minZ:40,maxZ:45},eastRoom:{minX:48,maxX:54,minZ:20,maxZ:30},geodeChamber:{minX:48,maxX:60,minZ:36,maxZ:48},grotto:{minX:15,maxX:25,minZ:37,maxZ:47},geodeFloorY:groundAt(...l2w(caveG,54,42)),caveFloorY:caveG.position.y+.08,walls:caveWallSegments.map(w=>w.label),clearRoute:!caveWallBlocks(...l2w(caveG,15,25),...l2w(caveG,20,25)),annexRoute:!caveWallBlocks(...l2w(caveG,30,36),...l2w(caveG,30,42)),eastBranchRoute:!caveWallBlocks(...l2w(caveG,42,25),...l2w(caveG,50,25)),geodeRoute:!caveWallBlocks(...l2w(caveG,51,28),...l2w(caveG,51,42)),geodeBlockedAcrossWall:caveWallBlocks(...l2w(caveG,61,42),...l2w(caveG,59,42)),blockedAcrossWall:caveWallBlocks(...l2w(caveG,15,20),...l2w(caveG,15,22)),annexBlockedAcrossWall:caveWallBlocks(...l2w(caveG,24,38),...l2w(caveG,26,38)),eastBlockedAcrossWall:caveWallBlocks(...l2w(caveG,54,24),...l2w(caveG,54,26)),westRoute:!caveWallBlocks(...l2w(caveG,-36,-8),...l2w(caveG,-46,-8)),northMazeRoute:!caveWallBlocks(...l2w(caveG,-55,-25),...l2w(caveG,-55,-36)),westBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-63,-8),...l2w(caveG,-61,-8)),northBlockedAcrossWall:caveWallBlocks(...l2w(caveG,-48,-29),...l2w(caveG,-48,-31))}),caveWaterAudit:()=>{const c=l2w(caveG,20,42),o=l2w(caveG,13,42),b=waterBodyAt(c[0],c[1]);return {inside:b?.id==='cave_grotto',outside:waterBodyAt(o[0],o[1])?.id!=='cave_grotto',surfaceY:b?.surfaceY,depth:b?.depth,ground:groundAt(c[0],c[1]),baseY:caveG.position.y,room:{minX:15,maxX:25,minZ:37,maxZ:47}}},caveGrottoTraversalAudit:new URLSearchParams(location.search).has('smoke')?caveGrottoTraversalAudit:undefined,geodeChestLifecycleAudit:new URLSearchParams(location.search).has('smoke')?geodeChestLifecycleAudit:undefined,chestDistributionAudit,caveLightingAudit:()=>({torchCount:caveTorches.length,localPointLights:lights.filter(l=>l.parent===caveG).length,blackSphereOccluders:caveG.children.filter(o=>o.isMesh&&o.geometry===SPH&&o.material?.color?.getHex?.()===0x000000).length,entranceArchRocks:caveG.children.filter(o=>o.isMesh&&o.userData?.caveEntranceArchRock===true).length,ambientFillIntensity:caveAmbientFill.intensity,fixtureMeshes:caveG.children.filter(o=>o.isMesh&&o.geometry?.type==='CylinderGeometry').length,texturedRockMaterials:caveRockMaterials.filter(m=>m.userData?.caveRockTexture&&m.map&&m.bumpMap).length,bumpedRockMaterials:caveRockMaterials.filter(m=>!!m.bumpMap).length,torchPositions:caveTorches.map(t=>({x:+t.position.x.toFixed(1),y:+t.position.y.toFixed(1),z:+t.position.z.toFixed(1)}))}),caveTrapAudit:()=>({caveBaseY:caveG.position.y,spikeCount:spikes.length,rows:5,columns:7,trapRoom:{minX:-64,maxX:-46,minZ:-47,maxZ:-35},damage:CAVE_SPIKE_DAMAGE,activeProbe:caveSpikeContact(0,0,0,{s:{position:{x:0,y:1,z:0}}}),inactiveProbe:!caveSpikeContact(0,0,0,{s:{position:{x:0,y:-2,z:0}}}),outsideProbe:!caveSpikeContact(3,0,0,{s:{position:{x:0,y:1,z:0}}})}),caveTrapLifecycleAudit:new URLSearchParams(location.search).has('smoke')?caveTrapLifecycleAudit:undefined,caveSpikeDamageTickAudit:new URLSearchParams(location.search).has('smoke')?caveSpikeDamageTickAudit:undefined,waterBodies:WATER_BODIES,maxSwimDepth,swimTargetY,deathLootSnapshot:()=>deathLootBag?{x:deathLootBag.x,z:deathLootBag.z,items:deathLootBag.items.map(i=>({...i})),expiresAt:deathLootBag.expiresAt}:null,deathLootLifecycleAudit:new URLSearchParams(location.search).has('smoke')?deathLootLifecycleAudit:undefined,deathLootMapMarkerAudit:new URLSearchParams(location.search).has('smoke')?deathLootMapMarkerAudit:undefined,lootRecoveryDirectionAudit:new URLSearchParams(location.search).has('smoke')?lootRecoveryDirectionAudit:undefined,sprintStaminaAudit:new URLSearchParams(location.search).has('smoke')?sprintStaminaAudit:undefined,moveWalk,blocked,collisionSolids:solids,auditCollisionSolids,sanctuaryDressingAudit:()=>({pathSlabs:sanctuaryPathSlabs.length,lanterns:sanctuaryPathLanterns.length,planters:sanctuaryPlanters.length,span:{minZ:Math.min(...sanctuaryPathSlabs.map(o=>o.position.z)),maxZ:Math.max(...sanctuaryPathSlabs.map(o=>o.position.z))},attached:sanctuaryPathSlabs.every(o=>o.parent===sanctuaryGroup)&&sanctuaryPathLanterns.every(o=>o.base.parent===sanctuaryGroup&&o.post.parent===sanctuaryGroup&&o.cap.parent===sanctuaryGroup&&o.lamp.parent===sanctuaryGroup)&&sanctuaryPlanters.every(o=>o.bed.parent===sanctuaryGroup&&o.shrub.parent===sanctuaryGroup&&o.bloom.parent===sanctuaryGroup)}),collisionLimits:{slope:SLOPE,playerRadius:PLAYER_RADIUS,maxStepUp:MAX_STEP_UP},parkFixtures:parkFixtureSolids,sanctuaryFlags:sanctuaryFlagMeshes,caveGems,fishingSpots:FAC.filter(f=>f.type==='fish'),coastalDockSpots,forestAssets:{spots:{buttress:cc0TreeSpots,canopy:cc0CanopySpots,undergrowth:cc0GroundSpots,fallenLog:cc0LogSpots}},POI,chests,FAC,snakes,chunks,player:P,animals,water,inventory,interact,toggleInventory,updateSummitChestStatus,shoreClear};
 // Real peer visuals: only server-confirmed authenticated room members may be
 // added. The registered-only gateway is enabled. Every accepted remote peer
 // has a lightweight recognizable 3D body while its optional GLB loads;
@@ -5379,19 +5677,20 @@ function update(dt){
    if(P.moveTarget&&Math.hypot(fw,rt)<.08){const dx=P.moveTarget.x-P.x,dz=P.moveTarget.z-P.z,dist=Math.hypot(dx,dz);if(dist<2.5)P.moveTarget=null;else{fw=Math.max(-1,Math.min(1,(-Math.cos(cameraYaw)*dz-Math.sin(cameraYaw)*dx)/dist));rt=Math.max(-1,Math.min(1,(Math.cos(cameraYaw)*dx-Math.sin(cameraYaw)*dz)/dist));}}else if(Math.hypot(fw,rt)>.08){P.moveTarget=null;}
   const moving=Math.hypot(fw,rt)>.08;
   const wasExhausted=P.sprintExhausted;
-  const staminaStep=sprintStaminaStep(P.stamina,P.sprintExhausted,P.mode==='walk'&&moving&&gameplayActionHeld('ShiftLeft'),dt);
+  const load=P.mode==='walk'?activeLoad:normalLoad;
+  const staminaStep=sprintStaminaStep(P.stamina,P.sprintExhausted,P.mode==='walk'&&moving&&!load.full&&gameplayActionHeld('ShiftLeft'),dt,load.staminaMultiplier);
   P.stamina=staminaStep.stamina;P.sprintExhausted=staminaStep.exhausted;
   if(!wasExhausted&&P.sprintExhausted)toast('Out of stamina · rest to recover');
   const sprinting=staminaStep.sprinting;
   document.documentElement.dataset.climboriaSprint=sprinting?'running':P.sprintExhausted?'exhausted':'ready';
-  const sp=(sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED;
+  const sp=((sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED)*load.movementRate;
   let gh=groundAt(P.x,P.z),activeWater=waterBodyAt(P.x,P.z),sw=activeWater&&gh<activeWater.surfaceY-.2?.5:1,l=Math.max(1,Math.hypot(fw,rt));
   if(Math.hypot(fw,rt)>.08){const moveX=(-sy*fw+cy*rt)/l,moveZ=(-cy*fw-sy*rt)/l,targetYaw=Math.atan2(-moveX,-moveZ),yawDelta=Math.atan2(Math.sin(targetYaw-P.yaw),Math.cos(targetYaw-P.yaw));P.yaw+=yawDelta*Math.min(1,dt*24);}
   {const mx=(-sy*fw+cy*rt)/l*sp*sw*dt,mz=(-cy*fw-sy*rt)/l*sp*sw*dt;moveWalk(mx,mz);}
   gh=groundAt(P.x,P.z);
   activeWater=waterBodyAt(P.x,P.z);
   const diveInput=(gameplayActionHeld('ControlLeft')||keys.ControlRight)?1:0,surfaceInput=gameplayActionHeld('Space')?1:0;
-  updatePlayerWaterState(P,activeWater,gh,dt,diveInput,surfaceInput,Tm);
+  updatePlayerWaterState(P,activeWater,gh,dt,diveInput,surfaceInput,Tm,!load.full,load.movementRate);
   // Third-person follow camera keeps the explorer visible in the world.
   cameraDistance+=(targetCameraDistance-cameraDistance)*Math.min(1,dt*9);
   const back=cameraDistance;
@@ -5521,6 +5820,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-registered-gear-3"></script>
+<script src="./multiplayer/client-presence.js?v=20261129-vault-gear-10"></script>
 </body>
 </html>

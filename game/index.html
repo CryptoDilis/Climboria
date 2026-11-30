@@ -5,10 +5,10 @@
 :root{color-scheme:dark;--bg:#0F141F;--gold:#D4AF37;--border:#1F2937;--gray:#6B7280}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f8fafc;font-family:Inter,system-ui,sans-serif}
 header{height:72px;padding:0 clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);white-space:nowrap}
-.menu-create{display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border:1px solid #d4af37;border-radius:999px;background:linear-gradient(135deg,#3a2b0d,#171b26);color:#ffe8a1;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:1px;box-shadow:0 0 18px #d4af3730}.menu-create:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.menu-create{display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border:1px solid #d4af37;border-radius:999px;background:linear-gradient(135deg,#3a2b0d,#171b26);color:#f5bf36;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:1px;box-shadow:0 0 18px #d4af3730}.menu-create:hover{filter:brightness(1.2);transform:translateY(-1px)}
 @media(max-width:760px){header{flex-wrap:wrap;height:auto;min-height:72px;padding:10px 14px}.menu-status{order:3;width:100%;text-align:center}.menu-create{margin-left:auto;padding:9px 11px;font-size:9px}}
-.brand{font:900 20px Cinzel,serif;letter-spacing:2px;color:var(--gold);text-decoration:none}.back{color:#d1d5db;border:1px solid var(--border);border-radius:24px;padding:10px 14px;text-decoration:none;font-size:12px}
-main{max-width:1200px;margin:auto;padding:clamp(24px,4vw,48px) 16px 60px}.kicker{text-align:center;color:var(--gold);font-size:11px;letter-spacing:3px;font-weight:800}
+.brand{font:900 20px Cinzel,serif;letter-spacing:2px;color:#f5bf36;text-decoration:none}.back{color:#d1d5db;border:1px solid var(--border);border-radius:24px;padding:10px 14px;text-decoration:none;font-size:12px}
+main{max-width:1200px;margin:auto;padding:clamp(24px,4vw,48px) 16px 60px}.kicker{text-align:center;color:#f5bf36;font-size:11px;letter-spacing:3px;font-weight:800}
 h1{text-align:center;font:900 clamp(28px,4vw,48px)/1.1 Cinzel,serif;margin:14px 0}.intro{text-align:center;color:#aab3c2;font-size:14px;line-height:1.6;max-width:620px;margin:0 auto 30px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 @media(min-width:1025px){main{max-width:1320px;padding-inline:32px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.card{height:232px;padding:22px}h2{font-size:19px}.desc{font-size:14px}.status{font-size:10px}}
@@ -25,7 +25,7 @@ h1{text-align:center;font:900 clamp(28px,4vw,48px)/1.1 Cinzel,serif;margin:14px 
 .card.jarrell .status{font-size:11px;padding:9px 13px;border-width:1.5px}.card.jarrell .crest{filter:drop-shadow(0 0 7px #c32645cc) drop-shadow(0 2px 3px #0009)}.card.jarrell .status{border-color:#79313a;color:#d28a90;background:#2b111833}.card.jarrell .difficulty{color:#b98b91}
 .card.jarrell::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse at 90% 8%,#8b1e2b20,transparent 52%)}
 .card.jarrell.active{border-color:#b34350;box-shadow:0 0 34px #8b1e2b88,0 0 8px #d65b69cc,inset 0 0 38px #8b1e2b45}.card.jarrell.active:hover{box-shadow:0 0 24px #a3263655,0 12px 28px #0008,inset 0 0 26px #8b1e2b25}
-.expedition{font-size:11px;font-weight:800;letter-spacing:1.4px;color:var(--gold)}
+.expedition{font-size:11px;font-weight:800;letter-spacing:1.4px;color:#f5bf36}
 .crest{position:absolute;right:16px;top:17px;width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008);transition:filter .2s,transform .2s;opacity:.78}
 .card.active .crest{opacity:.95;filter:drop-shadow(0 0 4px #d4af3744)}
 .locked:not(.jarrell) .crest{filter:grayscale(1) brightness(.78);opacity:.48}
@@ -33,29 +33,29 @@ h1{text-align:center;font:900 clamp(28px,4vw,48px)/1.1 Cinzel,serif;margin:14px 
 h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .desc{font-size:14px;line-height:1.35;color:rgba(248,250,252,.6);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .difficulty{font-size:10px;letter-spacing:.8px;color:#9CA3AF;margin-top:8px;white-space:nowrap}
-.status{align-self:flex-start;margin-top:auto;max-width:100%;border:1px solid var(--gold);border-radius:999px;padding:7px 11px;color:var(--gold);font-size:10px;font-weight:800;letter-spacing:.8px;background:transparent;white-space:nowrap}
+.status{align-self:flex-start;margin-top:auto;max-width:100%;border:1px solid var(--gold);border-radius:999px;padding:7px 11px;color:#f5bf36;font-size:10px;font-weight:800;letter-spacing:.8px;background:transparent;white-space:nowrap}
 .locked .status{border-color:#4B5563;color:#9CA3AF}
 @media(max-width:767px){.status{white-space:normal;line-height:1.15;text-align:center;letter-spacing:.35px;max-width:100%;min-width:0}.card:not(.jarrell) .status{font-size:clamp(8px,2.35vw,10px);padding:6px 7px}.card:not(.jarrell) .status{overflow-wrap:anywhere}.card.jarrell .status{white-space:normal;max-width:100%;line-height:1.2}}
 @media(min-width:768px) and (max-width:1024px){main{padding-inline:24px}.grid{gap:20px}.card{height:220px}}
 @media(max-width:767px){.card.jarrell{grid-column:span 2;height:220px;padding:20px}.card.jarrell .expedition{font-size:12px}.card.jarrell h2{font-size:25px;margin-top:16px}.card.jarrell .desc{font-size:16px}.card.jarrell .status{font-size:11px;padding:9px 13px}header{height:64px;padding:0 14px}.brand{font-size:16px;letter-spacing:1.5px}.back{font-size:10px;padding:9px 10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{height:180px;padding:16px;border-radius:18px}.crest{right:12px;top:14px;width:36px;height:36px}.crest-jarrell{width:46px;height:46px;right:13px;top:12px}.card.jarrell h2{margin-right:68px}h2{font-size:clamp(15px,3.8vw,18px);margin:18px 34px 7px 0}.expedition{font-size:9px;letter-spacing:.8px}.status{font-size:9px;padding:6px 8px}.difficulty{font-size:9px;letter-spacing:0}}
 @media(min-width:1441px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.card{height:264px}h2{font-size:21px}.desc{font-size:16px}.expedition{font-size:13px}.status{font-size:11px}}
 
-.topbar{height:84px;padding:0 clamp(16px,4vw,48px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;border-bottom:1px solid var(--border);white-space:nowrap}.topbar .brand{justify-self:start}.topbar .back{justify-self:end}.top-actions{display:flex;justify-content:center;align-items:center;gap:12px}.menu-action{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;font-size:12px;padding:10px 20px;border-radius:14px;font-weight:800}.action-emblem{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;font-size:17px;line-height:1;border:1px solid currentColor;background:#ffffff0b;box-shadow:inset 0 0 10px #ffffff12}.market-emblem{color:#ffd66b;text-shadow:0 0 9px #d4af37}.inventory-emblem{color:#b8e0ff;text-shadow:0 0 9px #3699e9}.menu-action:hover .action-emblem{transform:scale(1.08)}
-.menu-action{font-size:13px;padding:15px 28px;border:1px solid #f2d47a;background:linear-gradient(120deg,#3a2b0d,#171b26 65%);color:#ffe8a1;box-shadow:0 0 0 1px #d4af3733,0 8px 26px #d4af3740,inset 0 1px #fff2;text-shadow:0 1px #000;letter-spacing:1.3px}
+.topbar{height:84px;padding:0 clamp(16px,4vw,48px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;border-bottom:1px solid var(--border);white-space:nowrap}.topbar .brand{justify-self:start}.topbar .back{justify-self:end}.top-actions{display:flex;justify-content:center;align-items:center;gap:12px}.menu-action{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;font-size:12px;padding:10px 20px;border-radius:14px;font-weight:800}.action-emblem{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;font-size:17px;line-height:1;border:1px solid currentColor;background:#ffffff0b;box-shadow:inset 0 0 10px #ffffff12}.market-emblem{color:#f5bf36;text-shadow:0 0 9px #d4af37}.inventory-emblem{color:#b8e0ff;text-shadow:0 0 9px #3699e9}.menu-action:hover .action-emblem{transform:scale(1.08)}
+.menu-action{font-size:13px;padding:15px 28px;border:1px solid #f2d47a;background:linear-gradient(120deg,#3a2b0d,#171b26 65%);color:#f5bf36;box-shadow:0 0 0 1px #d4af3733,0 8px 26px #d4af3740,inset 0 1px #fff2;text-shadow:0 1px #000;letter-spacing:1.3px}
 .menu-action.inventory{border:1px solid #a8d8ff;background:linear-gradient(120deg,#153d5a,#171b26 65%);color:#e2f3ff;box-shadow:0 0 0 1px #72baff33,0 8px 26px #3699e944,inset 0 1px #fff2}
 .menu-action:hover{transform:translateY(-3px);filter:brightness(1.16);box-shadow:0 0 28px #d4af3766,0 12px 30px #0008}.menu-action.inventory:hover{box-shadow:0 0 28px #3699e966,0 12px 30px #0008}
-.menu-action{border:1px solid #b99a4f88;border-radius:999px;padding:11px 19px;background:linear-gradient(135deg,#211d14,#111a28);color:#f2d58b;font-weight:800;font-size:11px;letter-spacing:1px;cursor:pointer;box-shadow:0 8px 22px #0003;transition:transform .18s,border-color .18s,box-shadow .18s}
+.menu-action{border:1px solid #b99a4f88;border-radius:999px;padding:11px 19px;background:linear-gradient(135deg,#211d14,#111a28);color:#f5bf36;font-weight:800;font-size:11px;letter-spacing:1px;cursor:pointer;box-shadow:0 8px 22px #0003;transition:transform .18s,border-color .18s,box-shadow .18s}
 .menu-action:hover{transform:translateY(-2px);border-color:#f4d98d;box-shadow:0 0 22px #d4af3730}.menu-action.inventory{border-color:#7697b588;color:#d8e8f7;background:linear-gradient(135deg,#142538,#101724)}
 .menu-modal{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:14px;background:#020711d9;backdrop-filter:blur(12px)}.menu-modal.open{display:flex}
 .menu-modal-shell{width:min(880px,100%);max-height:88dvh;overflow:auto;border:1px solid #b99a4f66;border-radius:20px;background:linear-gradient(145deg,#111d2d,#070d17);box-shadow:0 30px 90px #000c}
 .menu-modal-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:18px 22px;background:#0c1624ed;border-bottom:1px solid #ffffff16}
-.menu-modal-head small{color:#c7a75a;font-size:10px;font-weight:800;letter-spacing:2px}.menu-modal-head h2{margin:6px 0 0;color:#f3e6bf;font:800 25px Cinzel,Georgia,serif}.menu-modal-close{width:36px;height:36px;border-radius:50%;border:1px solid #ffffff28;background:#ffffff08;color:#fff;font-size:20px;cursor:pointer}
-.shop-tabs{display:flex;flex-wrap:wrap;gap:7px;padding:15px 20px 0}.shop-tab{border:1px solid #ffffff20;background:#ffffff05;color:#aebbd0;border-radius:999px;padding:8px 12px;font-size:10px;font-weight:800;cursor:pointer}.shop-tab.active{border-color:#b99a4f;color:#f4d98d;background:#b99a4f14}
-.shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;padding:15px 20px 20px}.shop-item{border:1px solid #ffffff17;border-radius:13px;padding:13px;background:linear-gradient(160deg,#182437,#0d1522);display:flex;flex-direction:column;min-height:155px}.shop-item .emoji{font-size:24px}.shop-item h3{margin:8px 0 5px;color:#f3e7c6;font:700 14px Cinzel,Georgia,serif}.shop-item p{margin:0 0 10px;color:#9eacc0;font-size:10px;line-height:1.45}.shop-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto}.shop-price{color:#e7c875;font-size:11px;font-weight:800}.shop-buy{border:1px solid #b99a4f;background:#b99a4f1a;color:#f7df9a;border-radius:999px;padding:7px 9px;font-size:9px;font-weight:900;cursor:pointer}.shop-buy:disabled{opacity:.4}
-.profile-columns{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:18px 20px}.profile-pane{border:1px solid #ffffff16;border-radius:13px;padding:14px;background:#ffffff04}.profile-pane h3{margin:0 0 10px;color:#d9c28b;font:700 12px Cinzel,Georgia,serif;letter-spacing:1px}.statline{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:15px}.statbox{background:#ffffff06;border-radius:9px;padding:9px}.statbox small{display:block;color:#91a3b9;font-size:9px;letter-spacing:.7px}.statbox b{display:block;color:#f1f5fa;font-size:17px;margin-top:4px}.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.slot{aspect-ratio:1;border:1px solid #ffffff17;border-radius:7px;background:linear-gradient(145deg,#1b2a3d,#0e1725);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#8294aa;font-size:8px;min-width:0}.slot span{font-size:17px}.slot.filled{border-color:#9a804c66;color:#e7d39e}.gear{display:grid;gap:6px}.gear div{padding:8px;border-radius:7px;background:#ffffff05;color:#c5d1df;font-size:10px;display:flex;justify-content:space-between;gap:6px}.gear b{color:#d7c18c}.modal-note{padding:0 20px 18px;color:#71839b;font-size:10px;line-height:1.5}
+.menu-modal-head small{color:#dcae39;font-size:10px;font-weight:800;letter-spacing:2px}.menu-modal-head h2{margin:6px 0 0;color:#f3e6bf;font:800 25px Cinzel,Georgia,serif}.menu-modal-close{width:36px;height:36px;border-radius:50%;border:1px solid #ffffff28;background:#ffffff08;color:#fff;font-size:20px;cursor:pointer}
+.shop-tabs{display:flex;flex-wrap:wrap;gap:7px;padding:15px 20px 0}.shop-tab{border:1px solid #ffffff20;background:#ffffff05;color:#aebbd0;border-radius:999px;padding:8px 12px;font-size:10px;font-weight:800;cursor:pointer}.shop-tab.active{border-color:#b99a4f;color:#f5bf36;background:#b99a4f14}
+.shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;padding:15px 20px 20px}.shop-item{border:1px solid #ffffff17;border-radius:13px;padding:13px;background:linear-gradient(160deg,#182437,#0d1522);display:flex;flex-direction:column;min-height:155px}.shop-item .emoji{font-size:24px}.shop-item h3{margin:8px 0 5px;color:#f3e7c6;font:700 14px Cinzel,Georgia,serif}.shop-item p{margin:0 0 10px;color:#9eacc0;font-size:10px;line-height:1.45}.shop-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto}.shop-price{color:#efb72e;font-size:11px;font-weight:800}.shop-buy{border:1px solid #b99a4f;background:#b99a4f1a;color:#f5bf36;border-radius:999px;padding:7px 9px;font-size:9px;font-weight:900;cursor:pointer}.shop-buy:disabled{opacity:.4}
+.profile-columns{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:18px 20px}.profile-pane{border:1px solid #ffffff16;border-radius:13px;padding:14px;background:#ffffff04}.profile-pane h3{margin:0 0 10px;color:#dcae39;font:700 12px Cinzel,Georgia,serif;letter-spacing:1px}.statline{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:15px}.statbox{background:#ffffff06;border-radius:9px;padding:9px}.statbox small{display:block;color:#91a3b9;font-size:9px;letter-spacing:.7px}.statbox b{display:block;color:#f1f5fa;font-size:17px;margin-top:4px}.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.slot{aspect-ratio:1;border:1px solid #ffffff17;border-radius:7px;background:linear-gradient(145deg,#1b2a3d,#0e1725);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#8294aa;font-size:8px;min-width:0}.slot span{font-size:17px}.slot.filled{border-color:#9a804c66;color:#efb72e}.gear{display:grid;gap:6px}.gear div{padding:8px;border-radius:7px;background:#ffffff05;color:#c5d1df;font-size:10px;display:flex;justify-content:space-between;gap:6px}.gear b{color:#dcae39}.modal-note{padding:0 20px 18px;color:#71839b;font-size:10px;line-height:1.5}
 @media(max-width:600px){.menu-actions{gap:8px;margin-bottom:22px}.menu-action{padding:10px 13px;font-size:10px}.shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 14px 16px}.menu-modal-head{padding:15px}.menu-modal-head h2{font-size:21px}.shop-tabs{padding:12px 14px 0}.profile-columns{grid-template-columns:1fr;padding:12px 14px}.modal-note{padding:0 14px 15px}}
 
-.header-icon{width:34px;height:34px;border-radius:50%;border:1px solid #8c744b;background:#17263a;color:#f3d28d;font-size:17px;cursor:pointer}.expedition-ad-slot{max-width:1180px;min-height:92px;margin:22px auto;padding:15px 20px;border:1px dashed #9c7b43;border-radius:13px;background:linear-gradient(110deg,#17283e,#0b1421);display:flex;flex-direction:column;justify-content:center;gap:5px}.expedition-ad-slot span{font-size:8px;letter-spacing:2px;color:#e2bd72;font-weight:900}.expedition-ad-slot b{font:700 17px Georgia,serif;color:#f3e3c4}.expedition-ad-slot small{font-size:9px;color:#91a2b8}.climboria-panel-backdrop{position:fixed;inset:0;z-index:1000;background:#02060bc9;display:flex;justify-content:flex-end}.climboria-panel-backdrop[hidden]{display:none}.climboria-panel{position:relative;width:min(410px,100%);height:100%;padding:30px;background:linear-gradient(160deg,#17283e,#080f1a);border-left:1px solid #b18c4e}.climboria-panel h2{font:700 25px Georgia,serif;color:#f1d69e;margin:8px 0 20px}.climboria-panel p{color:#b0bdce;font-size:12px;line-height:1.6}.panel-close{position:absolute;right:18px;top:18px;border:1px solid #52657e;border-radius:50%;width:34px;height:34px;background:#101c2c;color:#fff;font-size:20px;cursor:pointer}
+.header-icon{width:34px;height:34px;border-radius:50%;border:1px solid #8c744b;background:#17263a;color:#f5bf36;font-size:17px;cursor:pointer}.expedition-ad-slot{max-width:1180px;min-height:92px;margin:22px auto;padding:15px 20px;border:1px dashed #9c7b43;border-radius:13px;background:linear-gradient(110deg,#17283e,#0b1421);display:flex;flex-direction:column;justify-content:center;gap:5px}.expedition-ad-slot span{font-size:8px;letter-spacing:2px;color:#efb72e;font-weight:900}.expedition-ad-slot b{font:700 17px Georgia,serif;color:#f3e3c4}.expedition-ad-slot small{font-size:9px;color:#91a2b8}.climboria-panel-backdrop{position:fixed;inset:0;z-index:1000;background:#02060bc9;display:flex;justify-content:flex-end}.climboria-panel-backdrop[hidden]{display:none}.climboria-panel{position:relative;width:min(410px,100%);height:100%;padding:30px;background:linear-gradient(160deg,#17283e,#080f1a);border-left:1px solid #b18c4e}.climboria-panel h2{font:700 25px Georgia,serif;color:#f5bf36;margin:8px 0 20px}.climboria-panel p{color:#b0bdce;font-size:12px;line-height:1.6}.panel-close{position:absolute;right:18px;top:18px;border:1px solid #52657e;border-radius:50%;width:34px;height:34px;background:#101c2c;color:#fff;font-size:20px;cursor:pointer}
 
 /* Header alignment repair: keep every action on the same premium navigation row */
 .topbar{height:72px!important;min-height:72px;padding:0 clamp(18px,3vw,44px)!important;display:grid!important;grid-template-columns:auto minmax(120px,1fr) auto auto auto auto!important;align-items:center!important;gap:clamp(10px,1.35vw,22px)!important;white-space:nowrap!important;flex-wrap:nowrap!important}
@@ -85,7 +85,7 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 /* Climboria bespoke heraldic alert insignias — custom SVG, no emoji or stock glyphs */
 .climboria-icon{display:block;width:25px;height:25px;overflow:visible;filter:drop-shadow(0 2px 5px #0008);transition:transform .22s,filter .22s}
 .header-icon,.hub-link,.mobile-hub-link{position:relative}
-.header-icon{width:42px!important;height:42px!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:1px solid #b89454!important;border-radius:13px!important;background:linear-gradient(145deg,#26364b,#0b1421 72%)!important;box-shadow:inset 0 1px #fff2,0 4px 15px #0005,0 0 0 1px #d9b56a12!important;color:#f4d99b!important}
+.header-icon{width:42px!important;height:42px!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:1px solid #b89454!important;border-radius:13px!important;background:linear-gradient(145deg,#26364b,#0b1421 72%)!important;box-shadow:inset 0 1px #fff2,0 4px 15px #0005,0 0 0 1px #d9b56a12!important;color:#f5bf36!important}
 .header-icon:before,.hub-link:before{content:"";position:absolute;inset:3px;border:1px solid #d8b66d35;border-radius:9px;pointer-events:none}
 .header-icon:hover,.hub-link:hover,.mobile-hub-link:hover{border-color:#f1d18c!important;box-shadow:0 0 0 1px #d9b56a35,0 0 22px #d9b56a20,inset 0 1px #fff3!important}
 .header-icon:hover .climboria-icon,.hub-link:hover .climboria-icon,.mobile-hub-link:hover .climboria-icon{transform:translateY(-1px) scale(1.06);filter:drop-shadow(0 0 7px #e8c47788)}
@@ -95,8 +95,8 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 </style><style>
 /* Hero preview and mobile-friendly menu spacing */
 .hero-preview{display:flex;align-items:center;gap:16px;max-width:760px;margin:0 auto 30px;padding:16px 18px;border:1px solid #b99a4f66;border-radius:18px;background:linear-gradient(110deg,#1b2432,#111722);box-shadow:0 10px 30px #0003}
-.hero-preview-mark{flex:0 0 58px;width:58px;height:58px;display:grid;place-items:center;border:1px solid #d4af3780;border-radius:15px;background:radial-gradient(circle,#d4af3720,#111722);font-size:32px;color:#f1d58c;text-shadow:0 0 14px #d4af3766}
-.hero-preview-copy{min-width:0;flex:1}.hero-preview-kicker{display:block;color:#d4af37;font-size:9px;font-weight:900;letter-spacing:2px;margin-bottom:5px}.hero-preview-copy strong{display:block;color:#f7e8bd;font:700 17px Cinzel,serif;overflow-wrap:anywhere}.hero-preview-copy p{margin:5px 0 0;color:#9eabbc;font-size:11px;line-height:1.45}.hero-preview-link{flex:0 0 auto;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 14px;border:1px solid #d4af37;border-radius:999px;color:#f5d98d;font-size:10px;font-weight:900;letter-spacing:.7px;background:#d4af3712}
+.hero-preview-mark{flex:0 0 58px;width:58px;height:58px;display:grid;place-items:center;border:1px solid #d4af3780;border-radius:15px;background:radial-gradient(circle,#d4af3720,#111722);font-size:32px;color:#f5bf36;text-shadow:0 0 14px #d4af3766}
+.hero-preview-copy{min-width:0;flex:1}.hero-preview-kicker{display:block;color:#dcae39;font-size:9px;font-weight:900;letter-spacing:2px;margin-bottom:5px}.hero-preview-copy strong{display:block;color:#f5bf36;font:700 17px Cinzel,serif;overflow-wrap:anywhere}.hero-preview-copy p{margin:5px 0 0;color:#9eabbc;font-size:11px;line-height:1.45}.hero-preview-link{flex:0 0 auto;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 14px;border:1px solid #d4af37;border-radius:999px;color:#f5bf36;font-size:10px;font-weight:900;letter-spacing:.7px;background:#d4af3712}
 @media(max-width:767px){.topbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:14px}.topbar .brand{flex:1 1 auto}.topbar .back{flex:0 0 auto}.top-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;justify-content:stretch}.top-actions .menu-action{min-width:0;width:100%;padding:10px 7px;gap:5px;white-space:normal;font-size:9px;letter-spacing:.4px;line-height:1.2;border-radius:12px}.top-actions .action-emblem{flex:0 0 22px;width:22px;height:22px;font-size:14px}.hero-preview{align-items:flex-start;flex-wrap:wrap;gap:12px;margin:0 0 24px;padding:13px}.hero-preview-mark{width:48px;height:48px;flex-basis:48px;font-size:27px}.hero-preview-copy{flex:1 1 calc(100% - 65px)}.hero-preview-copy strong{font-size:15px}.hero-preview-link{width:100%;min-height:40px}}
 </style><style>
 /* Four-destination launch menu: keep future systems visible without implying they are live. */
@@ -107,22 +107,22 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 .card.jarrell .desc{font-size:13px;line-height:1.4}
 .card.service-card{height:300px;cursor:pointer;background:linear-gradient(145deg,#172131,#101722);border-color:#344256}
 .card.service-card:hover{transform:translateY(-4px);border-color:#8d9db3;box-shadow:0 0 26px #7186a322,0 12px 28px #0007}
-.service-icon{display:grid;place-items:center;width:58px;height:58px;margin-bottom:12px;border:1px solid #ffffff20;border-radius:16px;background:#ffffff08;font-size:31px;color:#f0d48a;text-shadow:0 0 15px #d4af3744}
+.service-icon{display:grid;place-items:center;width:58px;height:58px;margin-bottom:12px;border:1px solid #ffffff20;border-radius:16px;background:#ffffff08;font-size:31px;color:#efb72e;text-shadow:0 0 15px #d4af3744}
 .arena-card .service-icon{color:#f2b6bf;background:#7f1d2b22;border-color:#8b3545}
-.market-card .service-icon{color:#f4d98d}.inventory-card .service-icon{color:#b8e0ff}
+.market-card .service-icon{color:#f5bf36}.inventory-card .service-icon{color:#b8e0ff}
 .card.service-card h2{margin-top:4px;margin-bottom:12px;font-size:clamp(18px,1.6vw,22px)}
 .card.service-card .desc{display:block;-webkit-line-clamp:4;min-height:76px;line-height:1.5}
 .card.service-card .status{white-space:normal;line-height:1.3}
 .future-status{border-color:#7b8ba0;color:#c4cedb}
 .inventory-status{border-color:#7697b5;color:#d8e8f7}
 .arena-status-content{padding:22px 24px 8px;color:#c3cfdf;font-size:14px;line-height:1.7}
-.arena-status-lead{margin:0 0 12px;color:#f4dfaa;font-weight:800;font-size:16px}
+.arena-status-lead{margin:0 0 12px;color:#f5bf36;font-weight:800;font-size:16px}
 .arena-status-content ul{padding-left:22px;margin:12px 0 20px}
 .arena-status-content li{margin:8px 0}
 .arena-status-content .modal-note{padding:14px 0 18px}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card.jarrell{height:280px}.card.service-card{height:280px}}
 @media(max-width:600px){.topbar{height:auto;min-height:70px;display:flex;flex-wrap:wrap;padding:12px 14px;gap:8px}.menu-status{order:3;width:100%;text-align:center;letter-spacing:1.3px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card.jarrell,.card.service-card{height:270px;padding:14px}.card.jarrell h2{font-size:18px;margin-right:40px}.card.jarrell .crest{width:38px;height:38px;right:10px;top:12px}.card.jarrell .jarrell-vow{font-size:9px;letter-spacing:.4px}.card.jarrell .desc,.card.service-card .desc{font-size:12px;min-height:0}.card.service-card h2{font-size:17px}.service-icon{width:44px;height:44px;font-size:24px;margin-bottom:8px}.card.service-card .status,.card.jarrell .status{font-size:9px;padding:6px 7px}.arena-status-content{padding:16px 18px 5px}}
-#menuCreateHero{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative;z-index:20;justify-self:end;border:1px solid #d8b46b;color:#ffe3a3;background:linear-gradient(135deg,#3a2b0d,#171b26);white-space:nowrap}
+#menuCreateHero{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative;z-index:20;justify-self:end;border:1px solid #d8b46b;color:#f5bf36;background:linear-gradient(135deg,#3a2b0d,#171b26);white-space:nowrap}
 .topbar{grid-template-columns:minmax(0,1fr) auto auto auto!important}
 .topbar .menu-status{justify-self:center}
 .topbar #menuCreateHero{justify-self:end}
@@ -131,38 +131,38 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 <style>
 /* Jarrell's Peak hero creation: this is a player editor, not a GLB uploader. */
 .hero-create-card{margin:0 auto 22px;max-width:1000px;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 22px;background:linear-gradient(115deg,#202a3b,#121923);border:1px solid #b89a5d;border-radius:18px}
-.hero-create-card strong{display:block;color:#f5dba0;font:700 20px Cinzel,serif}
+.hero-create-card strong{display:block;color:#f5bf36;font:700 20px Cinzel,serif}
 .hero-create-card p{margin:6px 0 0;color:#b9c6d7;font-size:13px;line-height:1.5}
-.hero-create-card button,.hero-editor-actions button{border:1px solid #d6b765;background:#533e1c;color:#ffe8ad;font:800 12px system-ui,sans-serif;border-radius:10px;padding:13px 18px;cursor:pointer}
+.hero-create-card button,.hero-editor-actions button{border:1px solid #d6b765;background:#533e1c;color:#f5bf36;font:800 12px system-ui,sans-serif;border-radius:10px;padding:13px 18px;cursor:pointer}
 .hero-create-card button:focus-visible,.hero-editor button:focus-visible,.hero-editor input:focus-visible{outline:3px solid #f7d27b;outline-offset:2px}
 .hero-editor{position:fixed;inset:0;z-index:2100;display:none;align-items:center;justify-content:center;padding:14px;background:#03070be8}
 .hero-editor.open{display:flex}
 .hero-editor-panel{position:relative;width:min(1000px,100%);max-height:95dvh;overflow-y:auto;border:1px solid #b89a5d;border-radius:20px;padding:20px;background:#101a28;color:#e7eef8;box-shadow:0 22px 80px #000c}
-.hero-editor-panel h2{margin:3px 0 6px;font:900 clamp(23px,4vw,34px) Cinzel,serif;color:#f3d38c}
+.hero-editor-panel h2{margin:3px 0 6px;font:900 clamp(23px,4vw,34px) Cinzel,serif;color:#f5bf36}
 .hero-editor-intro{color:#aebed0;font-size:13px;line-height:1.5}
 .hero-editor-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:18px;margin-top:16px}
 .hero-editor-stage{position:relative;height:clamp(340px,55vh,540px);border:1px solid #b89a5d80;border-radius:14px;background:radial-gradient(ellipse at 50% 60%,#2c3d4d,#101827 60%,#080d15);overflow:hidden}
 #heroPreviewCanvas{display:block;width:100%;height:100%;touch-action:none}
-#heroPreviewStatus{position:absolute;bottom:12px;left:12px;right:12px;padding:8px;background:#09101bdc;border-radius:8px;color:#e3cf95;font:12px system-ui,sans-serif;text-align:center}
+#heroPreviewStatus{position:absolute;bottom:12px;left:12px;right:12px;padding:8px;background:#09101bdc;border-radius:8px;color:#efb72e;font:12px system-ui,sans-serif;text-align:center}
 #heroPreviewStatus.ready{bottom:auto;top:10px;left:10px;right:auto;max-width:43%;padding:6px 8px;font-size:10px;line-height:1.35;text-align:left;pointer-events:none}
 .hero-editor-fields{display:flex;flex-direction:column;gap:12px;justify-content:center}
-.hero-editor-fields label{color:#f3d38c;font:800 12px system-ui,sans-serif}
+.hero-editor-fields label{color:#f5bf36;font:800 12px system-ui,sans-serif}
 .hero-editor-fields input,.hero-editor-fields select{width:100%;padding:13px 14px;background:#0b1320;color:white;border:1px solid #a08a5d;border-radius:9px;font:16px system-ui,sans-serif}\n.hero-editor-fields select{cursor:pointer;min-height:46px}\n.hero-editor-fields input:focus-visible,.hero-editor-fields select:focus-visible{outline:2px solid #d4af37;outline-offset:2px}
 .hero-editor-fields small{font:12px/1.55 system-ui,sans-serif;color:#afbed0}
 .hero-editor-actions{display:flex;flex-wrap:wrap;gap:10px}
 .hero-editor-actions button:disabled{opacity:.45;cursor:not-allowed}
-#heroCreateFeedback{min-height:2em;font:12px/1.5 system-ui,sans-serif;color:#f4cfa0}
+#heroCreateFeedback{min-height:2em;font:12px/1.5 system-ui,sans-serif;color:#f5bf36}
 .hero-editor-close{position:absolute;top:10px;right:12px;border:0;background:#27354a;border-radius:8px;color:#fff;font-size:23px;padding:7px 13px;cursor:pointer}
 @media(max-width:720px){.hero-create-card{flex-direction:column;align-items:stretch}.hero-editor-grid{grid-template-columns:1fr}.hero-editor-stage{height:39dvh;min-height:280px}.hero-editor-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hero-editor-actions button{min-height:44px;padding:10px 7px;font-size:11px}.hero-editor-panel{padding:14px}.hero-editor-fields{gap:9px}.hero-create-card button{width:100%}}
 </style></head><body>
-<header class="topbar"><a class="brand" href="../">CLIMBORIA</a><a href="/support/" aria-label="Climboria customer support" style="color:#edca80;font:700 11px system-ui,sans-serif;text-decoration:none;white-space:nowrap">SUPPORT</a><span class="menu-status">ONE PLAYABLE WORLD · THREE FEATURE PREVIEWS</span><button class="header-icon" data-panel="announcements" aria-label="Announcements" title="Announcements"><svg class="climboria-icon announce-crest" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 34 9v10.2c0 8.1-5.7 13.4-14 17.3C11.7 32.6 6 27.3 6 19.2V9L20 3.5Z" fill="url(#goldShield)" stroke="#e8c477" stroke-width="1.15"/><path d="M12 22.5V14l15-4.2v15.1l-15-4.2Z" fill="none" stroke="#fff0c5" stroke-width="1.35" stroke-linejoin="round"/><path d="m12 22.5 2.4 7h4.1l-2.2-7M29.2 15.1a5.7 5.7 0 0 1 0 8.2" fill="none" stroke="#fff0c5" stroke-width="1.25" stroke-linecap="round"/><path d="m20 5.8 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3L20 5.8Z" fill="#fff0c5"/></svg></button><button class="header-icon" data-panel="notifications" aria-label="Notifications" title="Notifications"><svg class="climboria-icon notification-crest" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 34 9v10.2c0 8.1-5.7 13.4-14 17.3C11.7 32.6 6 27.3 6 19.2V9L20 3.5Z" fill="url(#goldShield)" stroke="#e8c477" stroke-width="1.15"/><path d="M20 10.2c-4.1 0-6.8 3-6.8 7.1 0 6-2.4 7.2-3.2 9.1h20c-.8-1.9-3.2-3.1-3.2-9.1 0-4.1-2.7-7.1-6.8-7.1Z" fill="none" stroke="#fff0c5" stroke-width="1.45" stroke-linejoin="round"/><path d="M17 29.1c.5 2 1.5 3 3 3s2.5-1 3-3M20 7.3v-1.8" fill="none" stroke="#fff0c5" stroke-width="1.35" stroke-linecap="round"/><path d="m20 12.1 1.2 2.4 2.6.4-1.9 1.8.4 2.6-2.3-1.2-2.3 1.2.4-2.6-1.9-1.8 2.6-.4 1.2-2.4Z" fill="#e8c477"/></svg></button><button id="menuCreateHero" class="menu-create" type="button">CREATE HERO</button><a class="back" href="../">← BACK TO HOME</a></header>
+<header class="topbar"><a class="brand" href="../">CLIMBORIA</a><a href="/support/" aria-label="Climboria customer support" style="color:#efb72e;font:700 11px system-ui,sans-serif;text-decoration:none;white-space:nowrap">SUPPORT</a><span class="menu-status">ONE PLAYABLE WORLD · THREE FEATURE PREVIEWS</span><button class="header-icon" data-panel="announcements" aria-label="Announcements" title="Announcements"><svg class="climboria-icon announce-crest" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 34 9v10.2c0 8.1-5.7 13.4-14 17.3C11.7 32.6 6 27.3 6 19.2V9L20 3.5Z" fill="url(#goldShield)" stroke="#e8c477" stroke-width="1.15"/><path d="M12 22.5V14l15-4.2v15.1l-15-4.2Z" fill="none" stroke="#fff0c5" stroke-width="1.35" stroke-linejoin="round"/><path d="m12 22.5 2.4 7h4.1l-2.2-7M29.2 15.1a5.7 5.7 0 0 1 0 8.2" fill="none" stroke="#fff0c5" stroke-width="1.25" stroke-linecap="round"/><path d="m20 5.8 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3L20 5.8Z" fill="#fff0c5"/></svg></button><button class="header-icon" data-panel="notifications" aria-label="Notifications" title="Notifications"><svg class="climboria-icon notification-crest" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3.5 34 9v10.2c0 8.1-5.7 13.4-14 17.3C11.7 32.6 6 27.3 6 19.2V9L20 3.5Z" fill="url(#goldShield)" stroke="#e8c477" stroke-width="1.15"/><path d="M20 10.2c-4.1 0-6.8 3-6.8 7.1 0 6-2.4 7.2-3.2 9.1h20c-.8-1.9-3.2-3.1-3.2-9.1 0-4.1-2.7-7.1-6.8-7.1Z" fill="none" stroke="#fff0c5" stroke-width="1.45" stroke-linejoin="round"/><path d="M17 29.1c.5 2 1.5 3 3 3s2.5-1 3-3M20 7.3v-1.8" fill="none" stroke="#fff0c5" stroke-width="1.35" stroke-linecap="round"/><path d="m20 12.1 1.2 2.4 2.6.4-1.9 1.8.4 2.6-2.3-1.2-2.3 1.2.4-2.6-1.9-1.8 2.6-.4 1.2-2.4Z" fill="#e8c477"/></svg></button><button id="menuCreateHero" class="menu-create" type="button">CREATE HERO</button><a class="back" href="../">← BACK TO HOME</a></header>
 <div class="climboria-panel-backdrop" id="climboriaPanelBackdrop" hidden><section class="climboria-panel" role="dialog" aria-modal="true" aria-labelledby="climboriaPanelTitle"><button class="panel-close" id="climboriaPanelClose" aria-label="Close">×</button><span class="expedition">CLIMBORIA HUB</span><h2 id="climboriaPanelTitle">Announcements</h2><div id="climboriaPanelContent"></div></section></div><main>
 <div class="kicker">GAME FIRST · SPECULATION LATER</div>
 <h1>CHOOSE YOUR DESTINATION</h1>
 <p class="intro">One launch world. Three feature previews. Enter Jarrell’s Peak and explore.</p>
 <p class="intro"><a href="/game/wallet/" style="color:#b8d7ff;text-decoration:underline">Optional Base wallet</a> · No wallet or gas required to play.</p>
 
-<section class="hero-create-card" aria-label="Create your Jarrell's Peak hero"><div><strong id="heroCardTitle">SIGN IN TO CREATE A HERO</strong><p id="heroCardDescription">A registered Climboria account is required to create a permanent hero. You can explore as a guest without creating one.</p><p id="heroGateNotice" role="status" aria-live="polite" style="color:#eacb8e;font-size:11px;margin-top:8px">Checking your Climboria login…</p></div><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="openHeroCreator" type="button">CREATE HERO</button><button id="playGuestButton" type="button" style="background:#172b3b;border-color:#7898b1;color:#e4f1ff">PLAY AS GUEST</button><a id="heroSignInLink" href="../" style="padding:12px 15px;border-radius:10px;border:1px solid #d5b36c;color:#ffe6a7;font:800 12px system-ui;text-decoration:none">SIGN IN AT HOME</a></div></section><section class="expedition-ad-slot"><span>CLIMBORIA PARTNERS</span><b>Advertising space</b><small>Premium placement reserved for verified sponsors</small></section><section class="grid" aria-label="Jarrell’s Peak, Arena, Marketplace, and Inventory">
+<section class="hero-create-card" aria-label="Create your Jarrell's Peak hero"><div><strong id="heroCardTitle">SIGN IN TO CREATE A HERO</strong><p id="heroCardDescription">A registered Climboria account is required to create a permanent hero. You can explore as a guest without creating one.</p><p id="heroGateNotice" role="status" aria-live="polite" style="color:#efb72e;font-size:11px;margin-top:8px">Checking your Climboria login…</p></div><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="openHeroCreator" type="button">CREATE HERO</button><button id="playGuestButton" type="button" style="background:#172b3b;border-color:#7898b1;color:#e4f1ff">PLAY AS GUEST</button><a id="heroSignInLink" href="../" style="padding:12px 15px;border-radius:10px;border:1px solid #d5b36c;color:#f5bf36;font:800 12px system-ui;text-decoration:none">SIGN IN AT HOME</a></div></section><section class="expedition-ad-slot"><span>CLIMBORIA PARTNERS</span><b>Advertising space</b><small>Premium placement reserved for verified sponsors</small></section><section class="grid" aria-label="Jarrell’s Peak, Arena, Marketplace, and Inventory">
 <button class="card active jarrell" data-level="11" aria-disabled="false">
 <img class="crest crest-jarrell" src="../11_jarrells-peak-extreme-risk.png" alt="Jarrell’s Peak emblem" loading="lazy">
 <span class="expedition">LAUNCH WORLD</span><h2>JARRELL'S PEAK</h2>
@@ -208,13 +208,22 @@ h2{font:700 18px/1.18 Cinzel,serif;margin:20px 40px 8px 0;min-height:2.36em;disp
 <label id="gear-category-control" hidden>Category
 <select id="gear-category"><option value="weapon">Weapons</option><option value="shield">Shields</option><option value="clothing">Clothing</option><option value="accessory">Accessories</option><option value="material">Materials</option></select>
 </label>
+<details id="gear-enhancement-guide" hidden>
+<summary>Weapon Enhancement Guide</summary>
+<p>Read-only planning guide · not owned equipment. Upgrade transactions and material recipes are not available.</p>
+<div class="gear-enhancement-fields"><label for="gear-enhancement-weapon">Weapon</label><select id="gear-enhancement-weapon"></select>
+<label for="gear-enhancement-level">Enhancement level</label><select id="gear-enhancement-level"></select></div>
+<dl id="gear-enhancement-stats" aria-live="polite"><div><dt>Attack Damage</dt><dd id="gear-enhancement-damage">—</dd></div><div><dt>Damage Bonus</dt><dd id="gear-enhancement-bonus">—</dd></div><div><dt>Next Attempt Cost</dt><dd id="gear-enhancement-cost">—</dd></div><div><dt>Success Chance</dt><dd id="gear-enhancement-chance">—</dd></div></dl>
+<p class="gear-enhancement-note">Initial balancing values, subject to gameplay verification. CP cost is per attempt, not a guaranteed upgrade.</p>
+</details>
 <p id="gear-catalog-status" role="status"></p><div id="menuShopGrid" class="menu-shop-grid"></div></div></section>
 <section class="menu-modal" id="arenaStatusModal" aria-modal="true" role="dialog" aria-label="Arena status"><div class="menu-modal-shell"><header class="menu-modal-head"><div><small>FUTURE MAP · NOT PLAYABLE YET</small><h2>ARENA</h2></div><button class="menu-modal-close" data-close="arenaStatusModal" aria-label="Close">×</button></header><div class="arena-status-content"><p class="arena-status-lead">A separate public forest battlefield is part of Climboria’s future plan.</p><ul><li>Public free-for-all when no funded event is active.</li><li>Guild Battles and Weekly Guild Wars after the systems are built and tested.</li><li>Sponsored events only after admin approval and full prize-pool verification.</li><li>No Arena rewards or multiplayer capacity are promised before implementation and testing.</li></ul><p class="modal-note">STATUS: PLANNED · THIS PANEL IS INFORMATION ONLY. Jarrell’s Peak remains the playable launch world.</p></div></div></section><section class="menu-modal" id="levelInventoryModal" aria-modal="true" role="dialog" aria-label="Inventory"><div class="menu-modal-shell"><header><div><small>PLAYER LOADOUT</small><h2>INVENTORY</h2></div><button class="menu-modal-close" data-close="levelInventoryModal" aria-label="Close">×</button></header><div class="menu-inventory-layout"><div><h3>EQUIPMENT SLOTS</h3><div class="menu-equipment"><div>🛡 ARMOR <b>Unavailable</b></div><div>🎭 SKIN <b>Unavailable</b></div><div>📿 ACCESSORY <b>Unavailable</b></div><div>⚔ WEAPON <b>Unavailable</b></div><div>＋ OTHER GEAR <b>Unavailable</b></div></div></div><div><h3>ITEMS</h3><div class="menu-item-grid" id="menuItemGrid"></div></div></div><p class="menu-modal-note">Inventory preview only · equipment and item ownership are not saved yet.</p></div></section><style>
 .menu-actions{display:flex;justify-content:center;gap:12px;margin:22px auto 34px;position:relative;z-index:5}
-.menu-action{border:1px solid #d5ae4d;background:linear-gradient(135deg,#5a4316,#171b23);color:#ffe4a0;border-radius:12px;padding:13px 22px;font-weight:900;letter-spacing:1px;cursor:pointer;box-shadow:0 0 18px #d4af3730}
+.menu-action{border:1px solid #d5ae4d;background:linear-gradient(135deg,#5a4316,#171b23);color:#f5bf36;border-radius:12px;padding:13px 22px;font-weight:900;letter-spacing:1px;cursor:pointer;box-shadow:0 0 18px #d4af3730}
 .menu-action.inventory{border-color:#809bb4;background:linear-gradient(135deg,#1b344b,#101722);color:#e3efff}
-#gear-category-control{margin:6px 0 12px;color:#eac989}#gear-category-control:not([hidden]){display:flex;align-items:center;gap:8px}#gear-category{padding:8px 10px;background:#111e2d;color:#f4e4c0;border:1px solid #b7985c;border-radius:7px;font:inherit}#gear-catalog-status:not(:empty){color:#eac989}
-.menu-modal{display:none;position:fixed;inset:0;z-index:1000;background:#030711d9;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:16px}.menu-modal.open{display:flex}.menu-modal-shell{width:min(760px,96vw);max-height:88vh;overflow:auto;border:1px solid #d5ae4d55;border-radius:18px;padding:22px;background:linear-gradient(145deg,#111c2b,#070c14);color:#eaf0f7;box-shadow:0 24px 90px #000b}.menu-modal-shell header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.menu-modal-shell small{color:#c7a454;letter-spacing:2px}.menu-modal-shell h2{margin:4px 0;font-size:24px}.menu-modal-shell h3{font-size:12px;letter-spacing:1.5px;color:#c7d5e4}.menu-modal-close{background:#202b39;border:1px solid #ffffff25;color:#fff;border-radius:8px;font-size:24px;width:38px;height:38px;cursor:pointer}.menu-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.menu-shop-item{border:1px solid #ffffff18;background:#0b1420;border-radius:12px;padding:15px}.menu-shop-item .item-icon{font-size:30px}.menu-shop-item strong{display:block;margin:8px 0}.menu-shop-item button{margin-top:10px;width:100%;padding:9px;background:#d6ad48;color:#17130a;border:0;border-radius:7px;font-weight:800}.menu-inventory-layout{display:grid;grid-template-columns:1fr 1.2fr;gap:20px}.menu-equipment>div{display:flex;justify-content:space-between;gap:12px;padding:11px;margin:7px 0;background:#0b1420;border:1px solid #ffffff14;border-radius:8px;font-size:12px}.menu-equipment b{color:#a9b8c8}.menu-item-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}.menu-item-grid span{aspect-ratio:1;display:grid;place-items:center;background:#0b1420;border:1px solid #ffffff20;border-radius:7px;color:#63768b}.menu-item-grid span:first-child{color:#ffe4a0;border-color:#d5ae4d}.menu-modal-note{color:#8798aa;font-size:11px;margin-top:16px}
+#gear-enhancement-guide{margin:0 0 14px;padding:14px;border:1px solid #b7985c55;border-radius:12px;background:linear-gradient(135deg,#142131,#0b1420);font-size:14px;min-width:0}#gear-enhancement-guide summary{cursor:pointer;color:#f5bf36;font-weight:700;padding:4px 0}#gear-enhancement-guide p{line-height:1.45;color:#c2cdd9;margin:10px 0}.gear-enhancement-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:center;gap:8px}.gear-enhancement-fields select{min-width:0;width:100%;padding:8px;background:#111e2d;color:#f4e4c0;border:1px solid #b7985c;border-radius:7px;font:inherit}#gear-enhancement-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}#gear-enhancement-stats div{padding:10px;border:1px solid #b7985c33;border-radius:8px;min-width:0}#gear-enhancement-stats dt{font-size:12px;color:#b9c7d6}#gear-enhancement-stats dd{margin:5px 0 0;color:#f5bf36;font-size:16px;font-weight:700;overflow-wrap:anywhere}#gear-enhancement-guide .gear-enhancement-note{font-size:12px}
+#gear-category-control{margin:6px 0 12px;color:#efb72e}#gear-category-control:not([hidden]){display:flex;align-items:center;gap:8px}#gear-category{padding:8px 10px;background:#111e2d;color:#f4e4c0;border:1px solid #b7985c;border-radius:7px;font:inherit}#gear-catalog-status:not(:empty){color:#efb72e}
+.menu-modal{display:none;position:fixed;inset:0;z-index:1000;background:#030711d9;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:16px}.menu-modal.open{display:flex}.menu-modal-shell{width:min(760px,96vw);max-height:88vh;overflow:auto;border:1px solid #d5ae4d55;border-radius:18px;padding:22px;background:linear-gradient(145deg,#111c2b,#070c14);color:#eaf0f7;box-shadow:0 24px 90px #000b}.menu-modal-shell header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.menu-modal-shell small{color:#dcae39;letter-spacing:2px}.menu-modal-shell h2{margin:4px 0;font-size:24px}.menu-modal-shell h3{font-size:12px;letter-spacing:1.5px;color:#c7d5e4}.menu-modal-close{background:#202b39;border:1px solid #ffffff25;color:#fff;border-radius:8px;font-size:24px;width:38px;height:38px;cursor:pointer}.menu-shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.menu-shop-item{border:1px solid #ffffff18;background:#0b1420;border-radius:12px;padding:15px}.menu-shop-item .item-icon{font-size:30px}.menu-shop-item strong{display:block;margin:8px 0}.menu-shop-item button{margin-top:10px;width:100%;padding:9px;background:#d6ad48;color:#17130a;border:0;border-radius:7px;font-weight:800}.menu-inventory-layout{display:grid;grid-template-columns:1fr 1.2fr;gap:20px}.menu-equipment>div{display:flex;justify-content:space-between;gap:12px;padding:11px;margin:7px 0;background:#0b1420;border:1px solid #ffffff14;border-radius:8px;font-size:12px}.menu-equipment b{color:#a9b8c8}.menu-item-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}.menu-item-grid span{aspect-ratio:1;display:grid;place-items:center;background:#0b1420;border:1px solid #ffffff20;border-radius:7px;color:#63768b}.menu-item-grid span:first-child{color:#f5bf36;border-color:#d5ae4d}.menu-modal-note{color:#8798aa;font-size:11px;margin-top:16px}
 @media(max-width:760px){.topbar{height:auto;min-height:76px;grid-template-columns:1fr auto;gap:10px;padding:12px 16px}.topbar .brand{grid-column:1;grid-row:1}.topbar .back{grid-column:2;grid-row:1}.top-actions{grid-column:1 / -1;grid-row:2;padding-top:5px}.menu-action{padding:10px 14px;font-size:11px;min-height:42px}.menu-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.menu-inventory-layout{grid-template-columns:1fr}.menu-modal-shell{padding:16px}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -603,6 +612,36 @@ const shopGrid=document.getElementById('menuShopGrid');
 const gearCategory=document.getElementById('gear-category');
 const gearStatus=document.getElementById('gear-catalog-status');
 let gearCatalog=null,gearRequest=null;
+const enhancementGuide=document.getElementById('gear-enhancement-guide');
+const enhancementWeapon=document.getElementById('gear-enhancement-weapon');
+const enhancementLevel=document.getElementById('gear-enhancement-level');
+let enhancementPolicy=null;
+function refreshEnhancementGuide(){
+ const visible=gearCategory.value==='weapon'&&enhancementPolicy!==null;
+ enhancementGuide.hidden=!visible;
+ if(!visible)return;
+ const level=Number(enhancementLevel.value);
+ const stats=enhancementPolicy.weaponEnhancementStats(enhancementWeapon.value,level);
+ const next=enhancementPolicy.quoteWeaponEnhancement(enhancementWeapon.value,level);
+ const display=(id,value)=>{document.getElementById('gear-enhancement-'+id).textContent=value;};
+ display('damage',stats?(stats.damageHundredths/100).toFixed(2):'Unavailable');
+ display('bonus',stats?'+'+stats.bonusPercent+'%':'Unavailable');
+ display('cost',next?next.costCp.toLocaleString('en-US')+' CP':stats?'MAX':'Unavailable');
+ display('chance',next?(next.chanceBasisPoints/100)+'%':stats?'MAX':'Unavailable');
+}
+function initializeEnhancementGuide(policy){
+ if(typeof policy.weaponEnhancementStats!=='function'||typeof policy.quoteWeaponEnhancement!=='function')return;
+ enhancementWeapon.replaceChildren();enhancementLevel.replaceChildren();
+ for(const item of policy.MODERN_ITEMS.filter(i=>i.kind==='weapon')){
+  const option=document.createElement('option');option.value=item.id;option.textContent=item.name;enhancementWeapon.append(option);
+ }
+ for(let level=0;level<=policy.MAX_GEAR_ENHANCEMENT;level++){
+  const option=document.createElement('option');option.value=String(level);option.textContent='+'+level;enhancementLevel.append(option);
+ }
+ enhancementPolicy=policy;refreshEnhancementGuide();
+}
+enhancementWeapon.addEventListener('change',refreshEnhancementGuide);
+enhancementLevel.addEventListener('change',refreshEnhancementGuide);
 function renderGearCatalog(){
  shopGrid.replaceChildren();
  for(const item of gearCatalog.filter(entry=>entry.kind===gearCategory.value)){
@@ -612,17 +651,37 @@ function renderGearCatalog(){
   const facts=[];
   if(item.damage!==undefined)facts.push(item.damage+' base damage',item.speed);
   if(item.blockPercent!==undefined)facts.push(item.blockPercent+'% base block');
-  if(item.weightGrams!==undefined)facts.push(item.weightGrams/1000+' kg');
+  if(item.defenseRating!==undefined)facts.push(item.defenseRating+' base defense rating (initial balance)');
+  if(item.luckRating!==undefined)facts.push('Luck+ '+item.luckRating+' rating (initial balance)');
+  if(item.kind==='material'&&item.materialCategory)facts.push(item.materialCategory.replaceAll('-',' '));
+  if(item.weightGrams!==undefined)facts.push(item.weightGrams/1000+' kg'+(item.kind==='material'?' / unit (initial balance)':''));
   if(facts.length){const text=document.createElement('span');text.textContent=facts.join(' · ');card.append(text);}
+  if(item.kind==='shield'&&typeof enhancementPolicy?.shieldEnhancementPreview==='function'){
+   const preview=enhancementPolicy.shieldEnhancementPreview(item.id,15);
+   if(preview){
+    const detail=document.createElement('p');
+    detail.className='menu-shop-stat-preview';
+    detail.textContent='Proposed +15 block: '+preview.blockBasisPoints/100+'% · not active';
+    card.append(detail);
+   }
+  }
+  if(item.kind==='clothing'&&Number.isSafeInteger(item.impactResistanceRating)&&Number.isSafeInteger(item.cutResistanceRating)&&Number.isSafeInteger(item.pierceResistanceRating)){
+   const detail=document.createElement('p');
+   detail.className='menu-shop-stat-preview';
+   detail.textContent='Initial resistance ratings: Impact '+item.impactResistanceRating+' · Cut '+item.cutResistanceRating+' · Pierce '+item.pierceResistanceRating;
+   card.append(detail);
+  }
   shopGrid.append(card);
  }
+ refreshEnhancementGuide();
 }
 function loadGearCatalog(){
  if(gearCatalog||gearRequest)return;
  gearStatus.textContent='Loading gear catalog…';
- gearRequest=import('./modern-gear.mjs').then(({MODERN_ITEMS})=>{
-  gearCatalog=MODERN_ITEMS;gearStatus.textContent='';
+ gearRequest=import('./modern-gear.mjs').then(policy=>{
+  gearCatalog=policy.MODERN_ITEMS;gearStatus.textContent='';
   document.getElementById('gear-category-control').hidden=false;
+  initializeEnhancementGuide(policy);
   renderGearCatalog();
  }).catch(()=>{gearStatus.textContent='Gear catalog unavailable.';gearRequest=null;});
 }
@@ -635,16 +694,25 @@ const gearModal=document.getElementById('levelShopModal');
 marketplaceButton.addEventListener('click',()=>{
  openModal('levelShopModal');gearModal.querySelector('[data-close]').focus();loadGearCatalog();
 });
+function closeGearCatalog(){
+ if(!gearModal.classList.contains('open'))return;
+ gearModal.classList.remove('open');
+ marketplaceButton.focus();
+}
 gearModal.addEventListener('click',event=>{
- if(event.target===gearModal||event.target.closest('[data-close]'))marketplaceButton.focus();
+ if(event.target===gearModal||event.target.closest('[data-close="levelShopModal"]'))closeGearCatalog();
 });
 gearModal.addEventListener('keydown',event=>{
- if(event.key==='Escape')marketplaceButton.focus();
+ // Native select popups may consume their own Escape before DOM dispatch.
+ // On a delivered Escape close the dialog first, then restore trigger focus.
+ if(event.key==='Escape'&&!event.defaultPrevented){
+  event.preventDefault();closeGearCatalog();
+ }
 });
 document.getElementById("menuInventory").addEventListener("click",()=>openModal("levelInventoryModal"));
 document.getElementById("menuArena").addEventListener("click",()=>openModal("arenaStatusModal"));
-document.querySelectorAll("[data-close]").forEach(button=>button.addEventListener("click",()=>document.getElementById(button.dataset.close)?.classList.remove("open")));
-document.querySelectorAll(".menu-modal").forEach(modal=>{modal.addEventListener("click",event=>{if(event.target===modal)modal.classList.remove("open")});modal.addEventListener("keydown",event=>{if(event.key==="Escape")modal.classList.remove("open")})});
+document.querySelectorAll('[data-close]:not([data-close="levelShopModal"])').forEach(button=>button.addEventListener("click",()=>document.getElementById(button.dataset.close)?.classList.remove("open")));
+document.querySelectorAll(".menu-modal:not(#levelShopModal)").forEach(modal=>{modal.addEventListener("click",event=>{if(event.target===modal)modal.classList.remove("open")});modal.addEventListener("keydown",event=>{if(event.key==="Escape")modal.classList.remove("open")})});
 function launchGameLevel(level){
  if(!heroAuthChecked){
   document.getElementById('heroGateNotice').textContent='Checking account session… Use Play as Guest for immediate guest exploration.';

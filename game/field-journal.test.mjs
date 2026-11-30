@@ -82,3 +82,20 @@ test('an open journal can pick up a persisted visit from another tab in the curr
  assert.equal(reader.syncVisitedKey(visitKey), false);
  assert.deepEqual(reader.entries(), [landmarks[1]]);
 });
+
+test('an activity milestone requires completion and stays scoped across reload', () => {
+ const data=new Map();
+ const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+ let scope='user:a';
+ const milestone={id:'camp-cook',name:'Camp Cook'};
+ const options={landmarks,milestones:[milestone],storage,getScope:()=>scope};
+ const journal=createFieldJournal(options);
+ journal.sample({x:0,z:0});
+ assert.deepEqual(journal.entries(),[landmarks[0]]);
+ assert.equal(journal.completeMilestone('park'),false);
+ assert.equal(journal.completeMilestone('camp-cook'),true);
+ assert.equal(journal.completeMilestone('camp-cook'),false);
+ assert.deepEqual(createFieldJournal(options).entries(),[landmarks[0],milestone]);
+ scope='user:b';
+ assert.deepEqual(journal.entries(),[]);
+});
