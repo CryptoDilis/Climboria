@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { projectVerifiedWeaponDamage } from './private-weapon-combat-projection.mjs';
 import { createPrivatePersonalStorage } from './private-personal-storage.mjs';
 import { createPrivatePersonalStorageAccess } from './private-personal-storage-access.mjs';
 
@@ -292,4 +293,37 @@ test('enhancement metadata survives vault, authoritative death, and recovery by 
   assert.equal((await f.make().claimDeathDrop(bob,deathId,'claim_enhanced_weapon',0)).ok,true);
   assert.deepEqual((await f.make().inspect(bob)).backpack.stacks,[weapon]);
   assert.equal((await f.make().inspect(alice)).backpack.occupied,0);
+});
+
+test('combat projection reads current registered weapon, independently checks ownership, and rejects broken equipment', async () => {
+  const f = fixture(), storage = f.make();
+  const weapon = {id:'stack_enhanced_baseball',item:'baseball-bat',quantity:1,enhancementLevel:15,durability:70};
+  f.catalog.set(weapon.item,{id:weapon.item,weightGrams:1100,stackLimit:1,slot:'main-hand'});
+  f.seed('initialize_alpha',A,[weapon]);
+  f.seed('initialize_bravo',B,[]);
+  assert.equal((await storage.initialize('initialize_alpha')).ok,true);
+  assert.equal((await storage.initialize('initialize_bravo')).ok,true);
+  const snapshot = session => f.options.storage.transaction(tx => storage.combatWeaponSnapshotInTransaction(tx,session));
+  const currentDamage = async session => projectVerifiedWeaponDamage(session,await snapshot(session));
+  assert.equal((await currentDamage(alice)).damageHundredths,500);
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:0})).ok,true);
+  assert.deepEqual(await currentDamage(alice),{damageHundredths:8325,weaponId:'baseball-bat',level:15,revision:1});
+  assert.equal((await currentDamage(bob)).damageHundredths,500);
+  const stackKey='game:private:personal-storage:v1:stack:'+weapon.id;
+  await f.options.storage.transaction(tx=>tx.put(stackKey,B));
+  assert.equal(await snapshot(alice),null);
+  await f.options.storage.transaction(async tx=>{
+    tx.put(stackKey,A);
+    const key='game:private:personal-storage:v1:account:'+A;
+    const record=await tx.get(key);
+    record.backpack[0].durability=0;
+    record.revision++;
+    tx.put(key,record);
+  });
+  assert.equal(await currentDamage(alice),null);
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:null,revision:2})).ok,true);
+  assert.deepEqual(await currentDamage(alice),{damageHundredths:500,weaponId:null,level:null,revision:3});
+  assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:3})).reason,'equipment-item-unavailable');
+  f.owners.delete(alice);
+  assert.equal(await snapshot(alice),null);
 });

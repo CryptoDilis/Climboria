@@ -15,3 +15,16 @@ export function evaluateWeaponEnhancement(itemId, level, trustedRoll) {
     result: success ? quote.next : quote.current,
   });
 }
+
+export const WEAPON_ENHANCEMENT_HISTORY_LIMIT = 5;
+
+export function validWeaponEnhancementHistory(itemId, level, history) {
+  if (!Array.isArray(history) || !history.length || history.length > WEAPON_ENHANCEMENT_HISTORY_LIMIT) return false;
+  return history.every((entry,index) => {
+    const quote = quoteWeaponEnhancement(itemId, entry?.previousLevel);
+    return quote && typeof entry.success === 'boolean' && entry.costCp === quote.costCp &&
+      entry.level === entry.previousLevel + Number(entry.success) &&
+      entry.level === (index ? history[index - 1].previousLevel : level) &&
+      Number.isSafeInteger(entry.atMs) && entry.atMs >= 0 && entry.atMs <= 8.64e15;
+  });
+}

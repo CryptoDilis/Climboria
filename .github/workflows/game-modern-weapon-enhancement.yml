@@ -9,6 +9,7 @@ on:
       - 'game/modern-gear.test.mjs'
       - 'game/multiplayer/private-cp-economy*.mjs'
       - 'game/multiplayer/private-personal-storage.mjs'
+      - 'game/multiplayer/private-expedition-station*.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-combat-projection.mjs'
       - 'game/multiplayer/server-combat-state*.mjs'
@@ -26,6 +27,7 @@ on:
       - 'game/modern-gear.test.mjs'
       - 'game/multiplayer/private-cp-economy*.mjs'
       - 'game/multiplayer/private-personal-storage.mjs'
+      - 'game/multiplayer/private-expedition-station*.mjs'
       - 'game/multiplayer/modern-weapon-enhancement-policy.mjs'
       - 'game/multiplayer/private-weapon-combat-projection.mjs'
       - 'game/multiplayer/server-combat-state*.mjs'
@@ -46,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-cp-economy.test.mjs game/multiplayer/server-combat-state.test.mjs
+      - run: node --test game/modern-gear.test.mjs game/multiplayer/private-weapon-enhancement-roll.test.mjs game/multiplayer/private-weapon-enhancement-inventory.test.mjs game/multiplayer/private-weapon-enhancement-settlement.test.mjs game/multiplayer/private-expedition-station.test.mjs game/multiplayer/private-cp-economy.test.mjs game/multiplayer/server-combat-state.test.mjs
   guide-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 12

@@ -1,6 +1,7 @@
 const keyPrefix = 'climboria:jarrell-field-journal:v1:';
 
-export function createFieldJournal({ landmarks, storage, getScope }) {
+export function createFieldJournal({ landmarks, milestones = [], storage, getScope }) {
+ const recordable = [...landmarks, ...milestones];
  let activeScope;
  let seen = new Set();
 
@@ -15,7 +16,7 @@ export function createFieldJournal({ landmarks, storage, getScope }) {
    seen = new Set();
   }
   if (!scope) return;
-  for (const { id } of landmarks) readVisit(id);
+  for (const { id } of recordable) readVisit(id);
  }
 
  function readVisit(id) {
@@ -32,8 +33,8 @@ export function createFieldJournal({ landmarks, storage, getScope }) {
 
  function syncVisitedKey(changedKey) {
   if (!activeScope || activeScope !== getScope()) return false;
-  const landmark = landmarks.find(({ id }) => key(id) === changedKey);
-  return landmark ? readVisit(landmark.id) : false;
+  const entry = recordable.find(({ id }) => key(id) === changedKey);
+  return entry ? readVisit(entry.id) : false;
  }
 
  function sample(position) {
@@ -44,21 +45,32 @@ export function createFieldJournal({ landmarks, storage, getScope }) {
   for (const { id, x, z, radius, elevation } of landmarks) {
    if (seen.has(id) || Math.hypot(position.x - x, position.z - z) > radius) continue;
    if (elevation !== undefined && (!Number.isFinite(position.y) || Math.abs(position.y - elevation) > 2)) continue;
-   seen.add(id);
-   changed = true;
-   try {
-    storage.setItem(key(id), 'visited');
-   } catch {
-    // The journal remains usable for the current session.
-   }
+   changed = markVisited(id) || changed;
   }
   return changed;
  }
 
- function entries() {
-  refresh();
-  return landmarks.filter(({ id }) => seen.has(id));
+ function markVisited(id) {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  try {
+   storage.setItem(key(id), 'visited');
+  } catch {
+   // The journal remains usable for the current session.
+  }
+  return true;
  }
 
- return { sample, entries, syncVisitedKey };
+ function completeMilestone(id) {
+  if (!milestones.some(entry => entry.id === id)) return false;
+  if (getScope() !== activeScope) refresh();
+  return !!activeScope && markVisited(id);
+ }
+
+ function entries() {
+  refresh();
+  return recordable.filter(({ id }) => seen.has(id));
+ }
+
+ return { sample, entries, syncVisitedKey, completeMilestone };
 }
