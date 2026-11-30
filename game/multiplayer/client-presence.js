@@ -128,7 +128,7 @@
   npcStream=match[1];npcSequence=seq;
   if(npcMuted)return;
   const line=document.createElement('div');
-  line.style.cssText='padding:5px 0;border-bottom:1px solid #d8b46b25;white-space:pre-wrap;overflow-wrap:anywhere;color:#d8b46b';
+  line.style.cssText='padding:5px 0;border-bottom:1px solid #d8b46b25;white-space:pre-wrap;overflow-wrap:anywhere;color:#dcae39';
   line.setAttribute('data-chat-kind','npc');
   line.textContent=msg.name+': '+msg.text;
   const entries=Array.from(chatUi.log.children);
@@ -242,10 +242,10 @@
    toggle.setAttribute('aria-label','Toggle World Chat');
    toggle.setAttribute('aria-controls','climboria-world-chat-panel');
    toggle.setAttribute('aria-expanded','false');
-   toggle.style.cssText='position:fixed;left:10px;z-index:1300;padding:8px 11px;border:1px solid #d8b46b;border-radius:9px;background:#101925f2;color:#ffe3a3;font:800 11px system-ui;cursor:pointer;touch-action:manipulation;'+
+   toggle.style.cssText='position:fixed;left:10px;z-index:1300;padding:8px 11px;border:1px solid #d8b46b;border-radius:9px;background:#101925f2;color:#f5bf36;font:800 11px system-ui;cursor:pointer;touch-action:manipulation;'+
     'bottom:18px;';
    panel.id='climboria-world-chat-panel';
-   panel.style.cssText='position:fixed;left:10px;z-index:1300;width:min(270px,calc(100vw - 20px));max-height:39dvh;display:block;padding:8px;border:1px solid #d8b46b99;border-radius:10px;background:#070c14e9;color:#ffe3a3;font:600 11px system-ui;box-shadow:0 8px 20px #0009;touch-action:auto;'+
+   panel.style.cssText='position:fixed;left:10px;z-index:1300;width:min(270px,calc(100vw - 20px));max-height:39dvh;display:block;padding:8px;border:1px solid #d8b46b99;border-radius:10px;background:#070c14e9;color:#f5bf36;font:600 11px system-ui;box-shadow:0 8px 20px #0009;touch-action:auto;'+
     'bottom:54px;';
    count.id='climboria-world-chat-title';log.id='climboria-world-chat-log';
    controls.id='climboria-world-chat-controls';notice.id='climboria-world-chat-notice';
@@ -261,15 +261,15 @@
    sendButton.type='button';sendButton.textContent='SEND';
    channelButton.type='button';channelButton.textContent='NEARBY';
    channelButton.setAttribute('aria-label','Switch between World Chat and Nearby Chat');
-   channelButton.style.cssText='padding:8px;border:1px solid #d8b46b88;border-radius:6px;background:#111c29;color:#ffe3a3;font:800 10px system-ui;cursor:pointer';
+   channelButton.style.cssText='padding:8px;border:1px solid #d8b46b88;border-radius:6px;background:#111c29;color:#f5bf36;font:800 10px system-ui;cursor:pointer';
    channelButton.addEventListener('click',()=>{
     if(!nearbyChatReady)return;
     if(pendingWorldChat){notice.textContent='Wait for message confirmation before switching channels.';return;}
     chatMode=chatMode==='world-chat'?'nearby-chat':'world-chat';
     renderChatCount();
    });
-   sendButton.style.cssText='padding:8px;border:1px solid #d8b46b;border-radius:6px;background:#293547;color:#ffe3a3;font:800 11px system-ui;cursor:pointer';
-   notice.style.cssText='min-height:14px;margin-top:5px;font:10px system-ui;color:#e5c98c';
+   sendButton.style.cssText='padding:8px;border:1px solid #d8b46b;border-radius:6px;background:#293547;color:#f5bf36;font:800 11px system-ui;cursor:pointer';
+   notice.style.cssText='min-height:14px;margin-top:5px;font:10px system-ui;color:#efb72e';
    input.addEventListener('keydown',e=>{
     e.stopPropagation();
     // Enter during an IME composition selects a candidate, not a chat send.
@@ -293,7 +293,7 @@
    panel.appendChild(count);panel.appendChild(log);panel.appendChild(controls);panel.appendChild(notice);
    const host=document.getElementById?.('game-chat-toggle-host');(host||document.body).appendChild(toggle);document.body.appendChild(panel);panel.addEventListener('pointerdown',e=>e.stopPropagation());panel.addEventListener('click',e=>e.stopPropagation());
    const npcMute=document.createElement('button');
-   npcMute.id='climboria-npc-chat-mute';npcMute.type='button';npcMute.style.cssText='display:none;margin-top:4px;padding:5px 8px;border:1px solid #d8b46b88;border-radius:6px;background:#111c29;color:#ffe3a3;font:700 10px system-ui;cursor:pointer';
+   npcMute.id='climboria-npc-chat-mute';npcMute.type='button';npcMute.style.cssText='display:none;margin-top:4px;padding:5px 8px;border:1px solid #d8b46b88;border-radius:6px;background:#111c29;color:#f5bf36;font:700 10px system-ui;cursor:pointer';
    npcMute.setAttribute('aria-label','Mute or unmute NPC World Chat');
    npcMute.addEventListener('click',()=>{if(!npcChatReady)return;npcMuted=!npcMuted;updateNpcChatControl()});
    panel.appendChild(npcMute);
@@ -311,7 +311,7 @@
  function showStatus(value,message){
   doc.dataset.climboriaMultiplayer=value;
   if(!badge){badge=document.createElement('div');badge.id='climboria-room-status';badge.style.cssText=
-   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#ffe3a3;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';(document.getElementById?.('game-online-host')||document.body).appendChild(badge);const placeholder=document.getElementById?.('game-online-unavailable');if(placeholder)placeholder.hidden=true}
+   'position:fixed;right:303px;top:10px;bottom:auto;z-index:1600;max-width:min(185px,45vw);color:#f5bf36;background:#070c14e8;border:1px solid #d8b46b99;padding:6px 10px;border-radius:999px;box-shadow:0 4px 12px #0008;font:800 11px/1.2 system-ui;pointer-events:none';(document.getElementById?.('game-online-host')||document.body).appendChild(badge);const placeholder=document.getElementById?.('game-online-unavailable');if(placeholder)placeholder.hidden=true}
   badge.setAttribute('data-state',value);
   badge.textContent=value==='connected'?'ONLINE: '+(known.size+1):message;
   if(value==='same-account-in-use'){
@@ -323,7 +323,7 @@
     sameAccountRetryButton.id='climboria-room-retry-same-account';
     sameAccountRetryButton.type='button';
     sameAccountRetryButton.textContent='RETRY ROOM CONNECTION';
-    sameAccountRetryButton.style.cssText='display:block;width:100%;margin-top:8px;padding:9px 11px;border:1px solid #d8b46b;border-radius:8px;background:#253448;color:#ffe3a3;font:800 11px/1.35 system-ui;cursor:pointer;pointer-events:auto;touch-action:manipulation';
+    sameAccountRetryButton.style.cssText='display:block;width:100%;margin-top:8px;padding:9px 11px;border:1px solid #d8b46b;border-radius:8px;background:#253448;color:#f5bf36;font:800 11px/1.35 system-ui;cursor:pointer;pointer-events:auto;touch-action:manipulation';
     sameAccountRetryButton.addEventListener('click',event=>{
      event?.stopPropagation?.();
      if(doc.dataset.climboriaMultiplayer!=='same-account-in-use')return;
@@ -340,7 +340,7 @@
     joinWorldButton.id='climboria-room-join-world';joinWorldButton.type='button';
     joinWorldButton.textContent='JOIN WORLD · ENTRY IF NEEDED';
     joinWorldButton.title='Resume your verified room location, or move to the room entry if you have no verified room position.';
-    joinWorldButton.style.cssText='display:block;width:100%;margin-top:6px;padding:8px 5px;border:1px solid #d8b46b;border-radius:8px;background:#253448;color:#ffe3a3;font:800 11px/1.3 system-ui;cursor:pointer;pointer-events:auto;touch-action:manipulation';
+    joinWorldButton.style.cssText='display:block;width:100%;margin-top:6px;padding:8px 5px;border:1px solid #d8b46b;border-radius:8px;background:#253448;color:#f5bf36;font:800 11px/1.3 system-ui;cursor:pointer;pointer-events:auto;touch-action:manipulation';
     joinWorldButton.addEventListener('click',event=>{
      event?.stopPropagation?.();
      if(doc.dataset.climboriaMultiplayer!=='saved-location'||disposed||!isReady())return;
@@ -803,7 +803,7 @@
     let storage=null;
     if(storageAvailable){
      const items=inventory.backpackItems;
-     const validItems=Array.isArray(items)&&items.length===inventory.occupied&&items.every(item=>
+     const validGear=(list,occupied)=>Array.isArray(list)&&list.length===occupied&&list.every(item=>
       typeof item?.name==='string'&&item.name.length>0&&item.name.length<=80&&
       Number.isSafeInteger(item.quantity)&&item.quantity>0&&
       Number.isSafeInteger(item.weightGrams)&&item.weightGrams>0&&
@@ -821,6 +821,8 @@
        (item.enhancementLevel===undefined&&item.damageHundredths===undefined||validTotal(item.enhancementLevel)&&
         item.enhancementLevel<=15&&validTotal(item.damageHundredths)&&item.damageHundredths>=item.damage*100):
        item.kind==='shield'&&validTotal(item.blockPercent)&&item.blockPercent<=100));
+     const validItems=validGear(items,inventory.occupied);
+     const vaultItems=validGear(inventory.vaultItems,inventory.vaultOccupied)?inventory.vaultItems:null;
      const equipped=inventory.equipment;
      const validSlot=(index,kind)=>index===-1||validTotal(index)&&items[index]?.kind===kind;
      const validEquipment=validItems&&equipped&&validTotal(equipped.revision)&&
@@ -836,7 +838,7 @@
        validTotal(entry?.atMs)&&entry.atMs<=8640000000000000&&typeof entry.cause==='string'&&/^[a-z]{3,16}$/.test(entry.cause)&&
        validTotal(entry.droppedStacks)&&entry.droppedStacks<=120);
      storageWriteOwner=validEquipment||validUpgrades?session.user.id:null;
-     storage={...inventory,backpackItems:validItems?items:null,equipment:validEquipment?equipped:null,
+     storage={...inventory,backpackItems:validItems?items:null,vaultItems,equipment:validEquipment?equipped:null,
       upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
     publishEncumbrance(storage?.affectsGameplay===true?{

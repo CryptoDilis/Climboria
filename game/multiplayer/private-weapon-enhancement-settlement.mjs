@@ -17,9 +17,9 @@ const indexKey=id=>STORE+'stack:'+id;
 // All callbacks are trusted server adapters. The co-located personal storage
 // service supplies the canonical record and item validation.
 export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverKey,keyId,
-  resolveIntent,resolveRecipe,personalStorage,resolveRecoveryOwner=null}={}) {
+  resolveIntent,resolveStation,resolveRecipe,personalStorage,resolveRecoveryOwner=null}={}) {
   if(roomId!==ROOM||typeof storage?.transaction!=='function'||!(serverKey instanceof Uint8Array)||
-    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveRecipe,personalStorage?.validateRecord].some(f=>typeof f!=='function')||
+    serverKey.length!==32||!idOk(keyId)||[resolveIntent,resolveStation,resolveRecipe,personalStorage?.validateRecord].some(f=>typeof f!=='function')||
     (resolveRecoveryOwner!==null&&typeof resolveRecoveryOwner!=='function'))
     throw Error('Explicit private weapon enhancement settlement authority required');
   const stableKey=serverKey.slice();
@@ -28,8 +28,11 @@ export function createPrivateWeaponEnhancementSettlement({roomId,storage,serverK
   function fact(sessionId,orderId) {
     if(!idOk(sessionId)||!idOk(orderId))return null;
     const p=resolveIntent(sessionId,orderId,ROOM);
+    const station=resolveStation(sessionId,ROOM);
     if(p?.roomId!==ROOM||p.sessionId!==sessionId||p.orderId!==orderId||
-      p.registered!==true||p.actorType!=='player'||p.verified!==true||p.atStation!==true||
+      p.registered!==true||p.actorType!=='player'||p.verified!==true||
+      station?.roomId!==ROOM||station.sessionId!==sessionId||station.accountId!==p.accountId||
+      station.station!=='forge'||station.inRange!==true||
       p.alive!==true||!idOk(p.accountId)||!idOk(p.stackId)||
       !Number.isSafeInteger(p.revision)||p.revision<0)return null;
     return {accountId:p.accountId,stackId:p.stackId,revision:p.revision};
