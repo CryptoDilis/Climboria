@@ -3,9 +3,9 @@
 .base-swap-workspace[hidden]{display:none!important}
 .base-swap-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
 .base-swap-card{min-width:0;padding:14px;border:1px solid #765c36;border-radius:12px;background:linear-gradient(135deg,#18283c,#0d1929);color:#dce5ee}
-.base-swap-card h3{margin:0 0 6px;font:700 15px Georgia,serif;color:#f6d69b}
+.base-swap-card h3{margin:0 0 6px;font:700 15px Georgia,serif;color:#f5bf36}
 .base-swap-card p{margin:5px 0 10px;font-size:11px;line-height:1.5;color:#b9c8d9;overflow-wrap:anywhere}
-.base-swap-card .base-swap-notice{color:#f1d39c}
+.base-swap-card .base-swap-notice{color:#f5bf36}
 .base-swap-controls{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:9px 0}
 .base-swap-card input,.base-swap-card select{flex:1 1 145px;min-width:0;padding:10px;border:1px solid #53647b;border-radius:8px;background:#091626;color:#f0f4fb;font-family:inherit;font-size:12px}
 .base-swap-card button{min-height:40px;padding:9px 12px;border:1px solid #c4a16e;background:#544021;color:#f8e5c2;border-radius:8px;font-weight:750;font-size:11px;cursor:pointer}
