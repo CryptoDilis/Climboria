@@ -5,6 +5,12 @@ Owner-approved additions: 2026-11-27 PHT. Status: APPROVED BACKLOG, NOT IMPLEMEN
 ## Active economy correction (2026-11-28 PHT)
 The [modern economy decisions](GAME_MODERN_ECONOMY_DECISIONS_2026-11-28.md) and latest owner order supersede conflicting historical reward, fee and equipment proposals. CP is the primary gameplay currency, fixed global maximum 1B, no automatic CLIMB or Treasury-funded gameplay distributions. CLIMB is marketplace settlement and issuer-funded KOS only; CP KOS is also issuer-funded. NPCs cannot earn CP or claim bounties. No financial activation. Prior proposals remain historical, not active requirements.
 
+## Registered mastery integration (2026-12-01 PHT)
+
+- The private combined projection from [#1281](https://github.com/CryptoDilis/Climboria/pull/1281) passed all six exact-head workflows and merged at `b63ac03d44e1f5aff5801f447f80a3c8754cd64f`.
+- [ ] Verify the protected registered Profile read and revision-checked profession preferences in desktop and landscape touch with separate registered accounts and approved skill thresholds.
+- [ ] Implement a server-ticked registered fishing interaction using authoritative terrain and cast state. Verify completed activity ownership, duplicate denial and reconnect persistence before enabling mastery accrual.
+
 ## Immediate priority: HUD-01–07 (2026-11-28 PHT)
 
 The HUD baseline and selected-hero Player Profile passed exact automated desktop/mobile Game checks and are merged. Physical devices, registered-account acceptance and integrations remain open. See the [master integration checkpoint](GAME_DEVELOPMENT_RECORD.md#master-game-order-integration-checkpoint--2026-11-28-pht).

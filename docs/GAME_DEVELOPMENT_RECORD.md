@@ -1,5 +1,23 @@
 # Climboria Game Development Record
 
+## Modern equipment, materials and profession checkpoints — 2026-12-01 PHT
+
+| Pull request | Verified head | Main merge | Hosted evidence |
+| --- | --- | --- | --- |
+| [#1275](https://github.com/CryptoDilis/Climboria/pull/1275) | `18256207edef46165803fb2438fb3f2cf1bd62b0` | `69a4a915109b50ed5951f64b78760c1a588c0e28` | [Enhancement and Guide Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46298627436), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46298627316) |
+| [#1277](https://github.com/CryptoDilis/Climboria/pull/1277) | `02282f83ce54fc5585435cb690b1ed64d4b73974` | `97daeb2635693368a80aadba273c51de1b56f789` | [Enhancement and Guide Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46300305151), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46300305121) |
+| [#1279](https://github.com/CryptoDilis/Climboria/pull/1279) | `1b8a2ff19f01d70d478ebc0bc8983ca08c320b49` | `00bbb2927b42c86d4132e62565d9b73f3bbfe8b0` | [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46303352932), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46303352910) |
+| [#1281](https://github.com/CryptoDilis/Climboria/pull/1281) | `8ce24865f0b8743babc9816016657865931a07b8` | `b63ac03d44e1f5aff5801f447f80a3c8754cd64f` | [Gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46317381033), [Preview Worker](https://github.com/CryptoDilis/Climboria/actions/runs/46317381076), [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46317381007), [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46317381013), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46317381041), [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/46317381057) |
+
+- All six reported workflows passed for each head. The equipment and material PRs preserve the 14 weapons, 17 clothing items, 10 accessories, three shields, and 15 material candidates. Catalog attributes and enhancement previews remain subject to production review.
+- The profession PRs preserve 18 modern preferences, 10 skill tracks and the read-only combined private projection. #1281 passed its desktop and landscape browser fixture and merged with GitHub's head guard. Registered gameplay credit and production acceptance remain open. Deployment was not verified for these checkpoints.
+
+## Registered Player Profile mastery and preferences — 2026-12-01 PHT
+
+- The protected Game Worker returns the owner-scoped mastery snapshot through the existing authenticated Profile read. A separate bearer-authenticated preference mutation uses the existing Durable Object transaction and revision check. The playable Profile renders the combined snapshot and permits selecting or removing preferences. The release flag is unset and the Worker requires explicit approved rank thresholds.
+- Local Node verification covers account isolation, rejected stale revisions, persistence across room reconstruction, and zero progression from preference selection. Hosted verification, browser walkthrough and deployment acceptance are pending.
+- Next implement a registered server-ticked fishing cast and completion using authoritative position, grounded state, and elapsed time. Public room movement presently accepts client position updates for presence, and the local fishing timer cannot issue trustworthy completions. Bind the server completion and durable replay protection before awarding mastery.
+
 ## Modern weapon enhancement integration — 2026-11-29 PHT
 
 - [#1231](https://github.com/CryptoDilis/Climboria/pull/1231) merged into main at `5d88aa49b312fedb1d9c78703b7dda7487986e9d`. All 16 checks passed at `41f8c52eba0b14e582d7679bc4ddc4da3458bd6a`, including the [Enhancement and Guide Browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236306146), [full gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46236306113) and [focused desktop NPC browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236302638). The modal fix restored focus to its opener after closing. The merge preserved registered capacity upgrades [#1221](https://github.com/CryptoDilis/Climboria/pull/1221) and registered death history [#1226](https://github.com/CryptoDilis/Climboria/pull/1226).
