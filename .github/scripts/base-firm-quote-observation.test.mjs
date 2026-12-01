@@ -80,3 +80,35 @@ test("reviewer sees only sanitized evidence; review failures do not leak provide
  await assert.rejects(observeFirmQuoteWithFundedSimulation({...options,reviewCandidate:async()=>({raw:calldata})}),{message:"Reviewed funded simulation rejected"});
  assert.equal(calls,2);assert.equal(rpcCalls,0);
 });
+
+
+test("caller cancellation prevents a firm quote request before transport",async()=>{
+ const controller=new AbortController();controller.abort(apiKey);
+ let calls=0;
+ await assert.rejects(observeFirmQuote({authorized:true,taker,apiKey,signal:controller.signal,fetchImpl:async()=>{calls++;throw Error("unexpected");}}),{message:"Firm quote cancelled or invalid signal"});
+ assert.equal(calls,0);
+});
+test("caller abort reaches pending provider fetch without retry or leaking abort reason",async()=>{
+ const controller=new AbortController();let calls=0;
+ const pending=observeFirmQuote({authorized:true,taker,apiKey,signal:controller.signal,fetchImpl:async(url,opts)=>{
+  calls++;assert.equal(opts.signal.aborted,false);
+  return new Promise((_,reject)=>opts.signal.addEventListener("abort",()=>reject(Error(apiKey)),{once:true}));
+ }});
+ controller.abort(apiKey);
+ await assert.rejects(pending,{message:"Firm quote cancelled or timed out"});assert.equal(calls,1);
+});
+test("response returned after cancellation is discarded even if injected transport ignores abort",async()=>{
+ const controller=new AbortController();let calls=0;
+ const pending=observeFirmQuote({authorized:true,taker,apiKey,signal:controller.signal,fetchImpl:async()=>{
+  calls++;controller.abort(apiKey);return new Response(JSON.stringify(fixture));
+ }});
+ await assert.rejects(pending,{message:"Firm quote cancelled or timed out"});assert.equal(calls,1);
+});
+test("funded quote cancellation never reaches reviewer or RPC",async()=>{
+ const controller=new AbortController();let calls=0,reviews=0,rpcs=0;
+ const pending=observeFirmQuoteWithFundedSimulation({authorized:true,simulationAuthorized:true,taker,apiKey,signal:controller.signal,fetchImpl:async(url,opts)=>{
+  calls++;return new Promise((_,reject)=>opts.signal.addEventListener("abort",()=>reject(Error(apiKey)),{once:true}));
+ },reviewCandidate:async()=>{reviews++;},rpcFetchImpl:async()=>{rpcs++;}});
+ controller.abort(apiKey);
+ await assert.rejects(pending,{message:"Firm quote cancelled or timed out"});assert.deepEqual([calls,reviews,rpcs],[1,0,0]);
+});
