@@ -188,3 +188,17 @@ test("unsupported projected quote route avoids pool RPC calls",async()=>{
  const result=await observeFirmQuoteAndPool({authorized:true,poolAuthorized:true,taker,apiKey:"synthetic-secret",fetchImpl:async()=>{providerCalls++;return new Response(JSON.stringify(q));},rpcFetchImpl:async()=>{rpcCalls++;throw Error("Unexpected RPC");}});
  assert.equal(providerCalls,1);assert.equal(rpcCalls,0);assert.equal(result.poolObservationStatus,"unsupported-or-incomplete-route");assert.equal(result.actualQuotePoolVerified,false);
 });
+
+
+test("optional pool cancellation before provider or during public RPC is sanitized and never retried",async()=>{
+ const q={...quote(),blockNumber:BigInt(blockNumber).toString()};
+ for(const preAbort of [true,false]){
+  const controller=new AbortController();let providerCalls=0,rpcCalls=0;
+  if(preAbort)controller.abort("private cancellation reason");
+  await assert.rejects(observeFirmQuoteAndPool({authorized:true,poolAuthorized:true,taker,apiKey:"synthetic-secret",signal:controller.signal,
+   fetchImpl:async()=>{providerCalls++;return new Response(JSON.stringify(q));},
+   rpcFetchImpl:async()=>{rpcCalls++;controller.abort("private cancellation reason");throw Error("private cancellation reason");}
+  }),{message:"Firm quote cancelled or timed out"});
+  assert.deepEqual([providerCalls,rpcCalls],preAbort?[0,0]:[1,1]);
+ }
+});
