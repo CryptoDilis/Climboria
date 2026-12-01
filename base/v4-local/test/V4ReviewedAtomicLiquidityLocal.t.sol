@@ -170,4 +170,11 @@ contract V4ReviewedAtomicLiquidityLocalTest {
         (bool ok,)=address(guard.nextLocker()).call(abi.encodeWithSignature("withdraw(uint256)",100));require(!ok);
         assertMigrated(100,x.preserveUntil);
     }
+    function testBaselineDonationBlocksMigration() public {
+        fundedFixture(100);V4ReviewedAtomicLiquiditySafeLocal.Migration memory x=migrationReq();
+        bytes32 id=guard.migrationDigest(x);review(id);quorum(notice(x));review(guard.relockPlanDigest(x));
+        vm.prank(FUNDER);quote.transfer(address(pair),1);
+        vm.warp(START+16 days);reject(migration(x),3);
+        require(!guard.migrated()&&guard.activeMigration()==id&&locker.locked()==100&&quote.balanceOf(address(pair))==101);
+    }
 }
