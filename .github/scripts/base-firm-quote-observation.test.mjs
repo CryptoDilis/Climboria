@@ -112,3 +112,22 @@ test("funded quote cancellation never reaches reviewer or RPC",async()=>{
  controller.abort(apiKey);
  await assert.rejects(pending,{message:"Firm quote cancelled or timed out"});assert.deepEqual([calls,reviews,rpcs],[1,0,0]);
 });
+
+
+test("pre-aborted funded observation sanitizes caller reason before any request",async()=>{
+ const controller=new AbortController();controller.abort(apiKey);
+ let calls=0;
+ await assert.rejects(observeFirmQuoteWithFundedSimulation({authorized:true,simulationAuthorized:true,taker,apiKey,signal:controller.signal,fetchImpl:async()=>{calls++;},reviewCandidate:async()=>{calls++;},rpcFetchImpl:async()=>{calls++;}}),{message:"Firm quote cancelled or timed out"});
+ assert.equal(calls,0);
+});
+test("cancellation during trusted review discards the result and sanitizes rejected reason",async()=>{
+ for(const rejectReview of [false,true]){
+  const controller=new AbortController();let calls=0,reviews=0,rpcs=0;
+  await assert.rejects(observeFirmQuoteWithFundedSimulation({authorized:true,simulationAuthorized:true,taker,apiKey,signal:controller.signal,
+   fetchImpl:async()=>{calls++;return new Response(JSON.stringify({...fixture,blockNumber:"123456",issues:{...fixture.issues,allowance:null}}));},
+   reviewCandidate:async()=>{reviews++;controller.abort(apiKey);if(rejectReview)throw Error(apiKey);return {};},
+   rpcFetchImpl:async()=>{rpcs++;}
+  }),{message:"Firm quote cancelled or timed out"});
+  assert.deepEqual([calls,reviews,rpcs],[1,1,0]);
+ }
+});
