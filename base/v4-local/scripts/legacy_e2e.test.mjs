@@ -237,3 +237,40 @@ test('unanimous fenced witness proofs execute through governed modular Safe and 
  assert.match(output,/\[PASS\] testGovernedWitnessExecution\(/);
  assert.match(output,/1 tests passed, 0 failed, 0 skipped/);
 });
+
+test('unanimous fenced witness proofs execute through epoch-bound Safe and reserve 10',t=>{
+ const factory='000000000000000000000000000000000000f126';
+ const createAddress=(creator,n)=>execFileSync('cast',['keccak','0xd694'+creator+n.toString(16).padStart(2,'0')],{encoding:'utf8'}).trim().slice(-40).toLowerCase();
+ const stage=createAddress(factory,1),asset=createAddress(stage,1),claimContract=createAddress(asset,11);
+ const f=fixture(t,{asset,claimContract});f.reserve(0);f.reserve(1);
+ const path=join(f.dir,'epoch-witness.db');execFileSync('python3',['legacy_witness.py','init',path],{cwd,input:'{}'});
+ const keys=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+ const pinned=keys.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+ const manifest=digest('climb-v4-legacy-manifest-v1',{...f.doc,records:ordered(f.doc.records)});
+ const cert={schema:'climb-v4-synthetic-final-seal-v1',sourceDomain:f.cfg.sourceDomain,campaign:f.cfg.campaign,
+ eligibilityCommitment:f.cfg.eligibilityCommitment,reservationCheckpoint:f.expected,manifest,
+ claimContract,asset,cutoff:'100',budgetRaw:'100'};
+ const sealId=createHash('sha256').update(checkpointBytes(cert)).digest('hex');
+ const signatures=keys.map((k,i)=>{
+  const journal=join(f.dir,'epoch-fence-'+i+'.db');initializeSignerFence(journal,k.privateKey,pinned);
+  return signFencedFinalSeal(journal,cert,k.privateKey,pinned,cert.sourceDomain,sealId);
+ });
+ publishFinalSeal(path,cert,signatures,pinned,cert.sourceDomain);
+ const r=buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,sealId);
+ assert.throws(()=>buildFencedProofs(path,f.path,f.doc,pinned,cert.sourceDomain,h(99)),/EXTERNAL_SEAL_MISMATCH/);
+ const weak=join(f.dir,'epoch-weak.db');execFileSync('python3',['legacy_witness.py','init',weak],{cwd,input:'{}'});
+ publishFinalSeal(weak,cert,signatures.slice(0,2),pinned,cert.sourceDomain);
+ assert.throws(()=>buildFencedProofs(weak,f.path,f.doc,pinned,cert.sourceDomain,sealId),/UNANIMOUS_SEAL_REQUIRED/);
+ assert.equal(r.authorization,false);assert.equal(r.sealId,sealId);assert.equal(r.claims.length,2);
+ const vector={root:r.root,manifest:r.manifest,instance:r.instance,asset:r.asset,stage:'0x'+stage,sealId:'0x'+sealId,
+ sourceDomain:'0x'+cert.sourceDomain,campaign:'0x'+cert.campaign,
+ eligibilityCommitment:'0x'+cert.eligibilityCommitment,reservationCheckpoint:'0x'+cert.reservationCheckpoint,
+ cutoff:r.cutoffSlot,budget:r.budgetRaw,
+ a:{...r.claims[0],sourceId:'0x'+r.claims[0].sourceId},
+ b:{...r.claims[1],sourceId:'0x'+r.claims[1].sourceId}};
+ const output=execFileSync('forge',['test','--match-contract','V4EpochWitnessExecutionTest','-vvv'],{
+ cwd:join(cwd,'..'),env:{...process.env,FOUNDRY_TEST:'integration',V4_EPOCH_WITNESSED_VECTOR:JSON.stringify(vector)},
+ encoding:'utf8',timeout:120000,maxBuffer:1048576});
+ assert.match(output,/\[PASS\] testEpochWitnessExecution\(/);
+ assert.match(output,/1 tests passed, 0 failed, 0 skipped/);
+});
