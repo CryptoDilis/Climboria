@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
+import {V4SeparatedWitnessPolicyFactoryLocal} from "../src/V4SeparatedWitnessPolicyFactoryLocal.sol";
+import {V4SeparatedWitnessPolicyLocal} from "../src/V4SeparatedWitnessPolicyLocal.sol";
 import {V4LegacyWitnessPolicyFactoryLocal} from "../src/V4LegacyWitnessPolicyFactoryLocal.sol";
 import {V4LegacyWitnessPolicyLocal} from "../src/V4LegacyWitnessPolicyLocal.sol";
 import {V4LegacyWitnessAttestationLocal} from "../src/V4LegacyWitnessAttestationLocal.sol";
@@ -225,5 +227,48 @@ contract V4EpochWitnessSafeLocalTest {
         quorum(legacy(false,empty));vm.warp(START+4 days);
         reject(legacy(true,old),3);
         quorum(legacy(true,packedSignatures()));
+    }
+    // Baseline exposure: an admitted witness may receive an ordinary distribution
+    // and still authorize reserve activation. This is a policy gap, not a bypass of Safe quorum.
+    function testBaselineWitnessCanReceiveAllThreeOrdinaryDistributions() public {
+        address w=witnessKeys()[0];
+        require(guard.recipientAllowed(w));
+        uint256[3] memory pools=[uint256(1),2,8];
+        bytes32[3] memory ids;
+        for(uint256 i;i<3;++i){
+            uint256 p=pools[i];address v=guard.vault(p);uint256 month=p==8?1:0;
+            bytes32 evidence=bytes32(uint256(101+i));bytes32 salt=bytes32(uint256(201+i));
+            ids[i]=keccak256(abi.encode(uint256(31337),v,address(token),uint256(1),w,uint256(10),evidence,month,salt,uint256(0)));
+            quorum(abi.encodeCall(guard.proposeDistribution,(p,w,10,evidence,month,salt,0,1,START,START+1 hours)));
+        }
+        bytes32[9] memory empty;quorum(legacy(false,empty));
+        vm.warp(START+2 days);
+        for(uint256 i;i<2;++i)V4DistributionLocal(guard.vault(pools[i])).execute(ids[i]);
+        require(token.balanceOf(w)==20&&guard.recipientAllowed(w));
+        quorum(legacy(true,packedSignatures()));
+        require(V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+        // Month zero marketing credit was consumed at genesis; month one is the first available.
+        vm.warp(START+30 days);
+        V4DistributionLocal(guard.vault(8)).execute(ids[2]);
+        require(token.balanceOf(w)==30&&guard.recipientAllowed(w));
+    }
+    function testBaselineWitnessCanReceiveApprovedMilestoneAndDaoPayments() public {
+        address w=witnessKeys()[1];
+        V4MilestoneLocal.Request memory x=mreq(1);x.recipient=w;
+        V4DaoAuthorizationLocal.Request memory y=dreq(2);y.recipient=w;
+        approve(x);vote(y);quorum(sched(5,milestone.digest(x)));quorum(sched(6,dao.digest(y)));
+        vm.warp(START+2 days);quorum(md(x));
+        // DAO requires an additional 48 hours AFTER the one-day ballot closes.
+        vm.warp(START+3 days);quorum(dd(y));
+        require(token.balanceOf(w)==30&&guard.recipientAllowed(w));
+    }
+    function testSeparatedPolicyRejectsControllerWithoutWitnessEligibility() public {
+        V4SeparatedWitnessPolicyFactoryLocal factory=new V4SeparatedWitnessPolicyFactoryLocal();
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        bytes32 h=keccak256(abi.encode("CLIMB_V4_LOCAL_SEPARATED_WITNESS_POLICY_V1",uint256(31337),address(guard),k,c));
+        vm.prank(address(guard));V4SeparatedWitnessPolicyLocal p=factory.create(h);
+        require(address(p.controller())==address(guard)&&p.commitment(k,c)==h);
+        vm.prank(address(guard));vm.expectRevert();p.bind(k,c);
+        require(address(p.attestation())==address(0));
     }
 }

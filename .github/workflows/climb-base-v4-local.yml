@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '306 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '309 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           # Record exact provenance runtime from compiled artifact even if subsequent size gate fails.
           python3 - <<'PY'
@@ -66,7 +66,7 @@ jobs:
       - name: Capture modular factory runtime Keccak evidence
         run: |
           set -euo pipefail
-          for name in V4ModularStakeFactoryLocal V4ModularDistributionFactoryLocal V4ModularGovernanceFactoryLocal V4ModularLegacyFactoryLocal V4ModularGovernedLegacyFactoryLocal V4LegacyWitnessPolicyFactoryLocal; do
+          for name in V4ModularStakeFactoryLocal V4ModularDistributionFactoryLocal V4ModularGovernanceFactoryLocal V4ModularLegacyFactoryLocal V4ModularGovernedLegacyFactoryLocal V4LegacyWitnessPolicyFactoryLocal V4SeparatedWitnessPolicyFactoryLocal; do
             code="$(forge inspect "$name" deployedBytecode)"
             printf 'FACTORY_RUNTIME_HASH %s %s\n' "$name" "$(cast keccak "$code")"
           done
