@@ -173,13 +173,14 @@ contract V4DonationAwareLiquidityLocalTest {
     function testDonationsBeforeFundingAndAfterNoticePreservePrincipal() public {
         require(climb.transfer(address(pair),7));
         vm.prank(FUNDER);quote.transfer(address(pair),11);
-        require(climb.transfer(address(guard.nextPair()),13));
-        vm.prank(FUNDER);quote.transfer(address(guard.nextPair()),17);
+        address destination=address(guard.nextPair());
+        require(climb.transfer(destination,13));
+        vm.prank(FUNDER);quote.transfer(destination,17);
         fundedFixture(100);
         V4DonationAwareLiquiditySafeLocal.Migration memory x=migrationReq();
         bytes32 id=guard.migrationDigest(x);review(id);quorum(notice(x));review(guard.relockPlanDigest(x));
         require(climb.transfer(address(pair),19));
-        vm.prank(FUNDER);quote.transfer(address(guard.nextPair()),23);
+        vm.prank(FUNDER);quote.transfer(destination,23);
         vm.warp(START+16 days);quorum(migration(x));
         require(guard.migrated()&&guard.funded()==100&&pair.retired()&&locker.retired());
         require(pair.totalSupply()==0&&locker.locked()==0&&guard.nextPair().totalSupply()==100);
