@@ -262,11 +262,17 @@ contract V4SeparatedWitnessSafeLocalTest {
         vm.prank(MARKETING);token.transfer(w,100);
         vm.prank(MARKETING);token.transfer(PAYEE,100);
         vm.prank(w);token.approve(address(principal),100);
-        vm.prank(w);vm.expectRevert();principal.stake(1,100);
+        vm.prank(w);vm.expectRevert();principal.stake(0,100);
         require(principal.totalLiability()==0&&token.balanceOf(w)==100);
         vm.prank(PAYEE);token.approve(address(principal),100);
-        vm.prank(PAYEE);principal.stake(1,100);
-        require(principal.totalLiability()==100&&principal.stakeOf(1,PAYEE)==100);
+        vm.prank(PAYEE);principal.stake(0,100);
+        require(principal.totalLiability()==100&&principal.stakeOf(0,PAYEE)==100);
+        vm.warp(START+30 days);vm.prank(REVIEWER);rewards.approve(0,10,100,1);
+        quorum(sched(0,rewards.digest(0,10,100,1)));vm.warp(START+32 days);
+        quorum(abi.encodeCall(guard.authorizeStaking,(0,10,100,1,block.timestamp,block.timestamp+1 hours)));
+        vm.prank(w);vm.expectRevert();rewards.claim(0);
+        vm.prank(PAYEE);rewards.claim(0);vm.prank(PAYEE);principal.withdraw(0);
+        require(token.balanceOf(PAYEE)==110&&principal.totalLiability()==0&&rewards.paid()==10);
     }
     function testSeparatedWitnessCodeChangeFailsClosed() public {
         address w=witnessKeys()[0];
