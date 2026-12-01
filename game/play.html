@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CLIMBORIA — Jarrell’s Peak</title>
 <meta name="description" content="Explore the cinematic endless wilderness of Jarrell’s Peak in Climboria." />
+<link rel="stylesheet" href="./multiplayer/private-mastery-panel.css">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -2567,13 +2568,37 @@ function renderRegisteredDeathHistory(){
   list.append(row);
  }
 }
+async function renderRegisteredMastery(){
+ const container=document.getElementById('profile-registered-mastery');
+ if(!container)return;
+ const snapshot=cpProfile?.mastery;
+ container.hidden=!snapshot;
+ container.replaceChildren();
+ if(!snapshot)return;
+ try{
+  const {createPrivateMasteryPanel}=await import('./multiplayer/private-mastery-panel.mjs');
+  if(!container.isConnected||cpProfile?.mastery!==snapshot)return;
+  const panel=createPrivateMasteryPanel({
+   container,
+   readSnapshot:()=>snapshot,
+   getScope:()=>container.isConnected&&cpProfile?.mastery===snapshot?'current-profile':null,
+   onPreferenceChange:detail=>document.dispatchEvent(new CustomEvent('climboria:profession-change',{detail}))
+  });
+  await panel.refresh();
+ }catch{
+  if(container.isConnected&&cpProfile?.mastery===snapshot)container.textContent='Skill mastery unavailable.';
+ }
+}
 document.addEventListener('climboria:equipment-status',event=>{
  const status=document.getElementById('profile-equipment-status');
  if(status)status.textContent=event.detail;
+ const masteryStatus=document.getElementById('profile-mastery-status');
+ if(masteryStatus&&/^(Profession|Updating profession)/.test(event.detail))masteryStatus.textContent=event.detail;
 });
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
+ void renderRegisteredMastery();
  for(const [,key] of cpFields){
   const row=document.getElementById('profile-cp-'+key);
   if(row)row.textContent=formatCp(key);
@@ -2763,6 +2788,14 @@ function renderInventory(){
  vaultItems.setAttribute('aria-live','polite');vaultSection.append(vaultItems);
  renderRegisteredVault();
  renderCapacityUpgrades();
+ const masterySection=document.createElement('section');
+ const masteryContent=document.createElement('div');
+ masteryContent.id='profile-registered-mastery';masteryContent.className='private-mastery-panel';masteryContent.hidden=true;
+ const masteryStatus=document.createElement('p');
+ masteryStatus.id='profile-mastery-status';masteryStatus.setAttribute('role','status');
+ masterySection.append(masteryContent,masteryStatus);
+ invPanel.append(masterySection);
+ void renderRegisteredMastery();
  profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  renderRegisteredDeathHistory();
  profileRows('Local Death History',[
@@ -5771,6 +5804,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-vault-gear-10"></script>
+<script src="./multiplayer/client-presence.js?v=20261201-mastery-profile"></script>
 </body>
 </html>
