@@ -1984,20 +1984,105 @@ function bindExpeditionVolume(kind,labelId,apply){
 }
 bindExpeditionVolume('music','climboria-volume-value',value=>{climboriaMusic.volume=value});
 bindExpeditionVolume('effects','climboria-effects-value',value=>{gameEffectsVolume=value});
+const footstepSound={
+ grass:{filter:'lowpass',hz:850,seconds:.12,volume:.055},
+ sand:{filter:'highpass',hz:1250,seconds:.09,volume:.04},
+ rock:{filter:'bandpass',hz:1800,seconds:.065,volume:.06},
+ wet:{filter:'bandpass',hz:480,seconds:.13,volume:.06}
+};
+let footstepNoise=null,footstepMeters=0;
+let rainNoise=null,rainVoice=null,rainAudioElapsed=0;
+function gameEffectsContext(){
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)return null;
+ effectsAudioContext??=new AudioContextClass();
+ if(effectsAudioContext.state==='suspended')void effectsAudioContext.resume().catch(()=>{});
+ return effectsAudioContext;
+}
+function createExpeditionNoise(audio,seconds,seed){
+ const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*seconds),audio.sampleRate);
+ const samples=buffer.getChannelData(0),noise=rng(seed);
+ for(let i=0;i<samples.length;i++)samples[i]=2*noise()-1;
+ return buffer;
+}
+function playFootstep(surface){
+ if(gameEffectsVolume<=0||navigator.userActivation?.hasBeenActive===false)return;
+ try{
+  const audio=gameEffectsContext();if(!audio)return;
+  footstepNoise??=createExpeditionNoise(audio,.14,0x3ac71db2);
+  const {filter,hz,seconds,volume}=footstepSound[surface],now=audio.currentTime;
+  const source=audio.createBufferSource(),tone=audio.createBiquadFilter(),gain=audio.createGain();
+  source.buffer=footstepNoise;
+  tone.type=filter;tone.frequency.value=hz;
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.linearRampToValueAtTime(gameEffectsVolume*volume,now+.012);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+seconds);
+  source.connect(tone).connect(gain).connect(audio.destination);
+  source.onended=()=>{source.disconnect();tone.disconnect();gain.disconnect()};
+  source.start(now);source.stop(now+seconds);
+ }catch{}
+}
+function updateFootsteps(distance,height,water,sprinting){
+ if(P.mode!=='walk'||P.swim||P.jumpState!=='grounded'||distance<=0||gameEffectsVolume<=0||document.hidden){
+  footstepMeters=0;
+  return;
+ }
+ footstepMeters+=distance;
+ const stride=sprinting?1.8:1.35;
+ if(footstepMeters<stride)return;
+ footstepMeters%=stride;
+ const zone=biome(P.x,P.z,height);
+ if(water&&height<water.surfaceY)playFootstep('wet');
+ else if(zone==='Sea Shore'||zone==='Desert Dunes')playFootstep('sand');
+ else if(caveFloorHeightAt(P.x,P.z)!==null||zone==='Trap Cave'||zone==='Mountain Slopes'||zone==='High Mountains'||zone==='The Summit')
+  playFootstep('rock');
+ else playFootstep('grass');
+}
+function stopRainAmbience(){
+ if(!rainVoice)return;
+ const {audio,source,gain}=rainVoice,now=audio.currentTime;
+ rainVoice=null;rainAudioElapsed=0;
+ gain.gain.setTargetAtTime(0,now,.015);
+ source.stop(now+.08);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRainAmbience()});
+function updateRainAmbience(dt,wetness){
+ if(P.mode!=='walk'||document.hidden||gameEffectsVolume<=0||wetness<=.12||navigator.userActivation?.hasBeenActive===false){
+  stopRainAmbience();
+  return;
+ }
+ rainAudioElapsed+=dt;
+ if(rainVoice&&rainAudioElapsed<.2)return;
+ rainAudioElapsed=0;
+ try{
+  if(!rainVoice){
+   const audio=gameEffectsContext();if(!audio)return;
+   rainNoise??=createExpeditionNoise(audio,1.6,0x64ac901b);
+   const source=audio.createBufferSource(),tone=audio.createBiquadFilter(),gain=audio.createGain();
+   source.buffer=rainNoise;source.loop=true;tone.type='lowpass';
+   gain.gain.value=0;
+   source.connect(tone).connect(gain).connect(audio.destination);
+   source.onended=()=>{source.disconnect();tone.disconnect();gain.disconnect()};
+   source.start();
+   rainVoice={audio,source,tone,gain};
+  }
+  const {audio,tone,gain}=rainVoice,now=audio.currentTime;
+  const covered=expeditionShelter.tent.visible&&underShelterRoof(P.x,P.y,P.z);
+  tone.frequency.setTargetAtTime(covered?480:1700,now,.08);
+  gain.gain.setTargetAtTime(wetness*gameEffectsVolume*(covered?.035:.105),now,.08);
+ }catch{}
+}
 function playGameEffect(kind){
  if(gameEffectsVolume<=0)return;
  try{
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass)return;
-  effectsAudioContext??=new AudioContextClass();
-  if(effectsAudioContext.state==='suspended')void effectsAudioContext.resume();
-  const now=effectsAudioContext.currentTime,osc=effectsAudioContext.createOscillator(),gain=effectsAudioContext.createGain();
+  const audio=gameEffectsContext();if(!audio)return;
+  const now=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain();
   osc.type=kind==='chest'?'sine':'triangle';
   osc.frequency.setValueAtTime(kind==='chest'?610:180,now);
   osc.frequency.exponentialRampToValueAtTime(kind==='chest'?820:95,now+.11);
   gain.gain.setValueAtTime(Math.max(.0001,gameEffectsVolume*.035),now);
   gain.gain.exponentialRampToValueAtTime(.0001,now+.12);
-  osc.connect(gain).connect(effectsAudioContext.destination);
+  osc.connect(gain).connect(audio.destination);
   osc.onended=()=>{osc.disconnect();gain.disconnect()};
   osc.start(now);osc.stop(now+.13);
  }catch{}
@@ -4184,6 +4269,7 @@ function gameTick(dt,cp,activity='idle'){
  advanceWeather();
  weatherVisual+=(wx-weatherVisual)*Math.min(1,dt/8);
  const wetness=Math.max(0,Math.min(1,weatherVisual));
+ updateRainAmbience(dt,wetness);
  scene.fog.color.copy(cur.hor).lerp(new T3.Color('#71869a'),.38*wetness);
  flash=Math.max(0,flash-dt*3);
  if(wx===2&&weatherVisual>1.45){thT-=dt;if(thT<0){thT=4+Math.random()*9;flash=1}}
@@ -5707,6 +5793,7 @@ function update(dt){
  // movement
  let activity='idle';
  if(P.mode=='cine'){
+  footstepMeters=0;
   const u=(Tm/420)%1,p=cinematicPoint(u),a=cinematicPoint((u+.012)%1),b=cinematicPoint((u+.03)%1);
   const gh=Math.max(heightAt(p.x,p.z),heightAt(a.x,a.z),heightAt(b.x,b.z)),ty=gh+30+14*Math.sin(Tm*.2);
   camY=camY==null?ty:camY+(ty-camY)*Math.min(1,dt*1.4);camY=Math.max(camY,heightAt(p.x,p.z)+10);
@@ -5728,11 +5815,13 @@ function update(dt){
   const sp=((sprinting||(P.mode==='fly'&&gameplayActionHeld('ShiftLeft')))?GROUND_SPRINT_SPEED:GROUND_WALK_SPEED)*load.movementRate;
   let gh=groundAt(P.x,P.z),activeWater=waterBodyAt(P.x,P.z),sw=activeWater&&gh<activeWater.surfaceY-.2?.5:1,l=Math.max(1,Math.hypot(fw,rt));
   if(Math.hypot(fw,rt)>.08){const moveX=(-sy*fw+cy*rt)/l,moveZ=(-cy*fw-sy*rt)/l,targetYaw=Math.atan2(-moveX,-moveZ),yawDelta=Math.atan2(Math.sin(targetYaw-P.yaw),Math.cos(targetYaw-P.yaw));P.yaw+=yawDelta*Math.min(1,dt*24);}
+  const previousX=P.x,previousZ=P.z;
   {const mx=(-sy*fw+cy*rt)/l*sp*sw*dt,mz=(-cy*fw-sy*rt)/l*sp*sw*dt;moveWalk(mx,mz);}
   gh=groundAt(P.x,P.z);
   activeWater=waterBodyAt(P.x,P.z);
   const diveInput=(gameplayActionHeld('ControlLeft')||keys.ControlRight)?1:0,surfaceInput=gameplayActionHeld('Space')?1:0;
   updatePlayerWaterState(P,activeWater,gh,dt,diveInput,surfaceInput,Tm,!load.full,load.movementRate);
+  updateFootsteps(Math.hypot(P.x-previousX,P.z-previousZ),gh,activeWater,sprinting);
   // Third-person follow camera keeps the explorer visible in the world.
   cameraDistance+=(targetCameraDistance-cameraDistance)*Math.min(1,dt*9);
   const back=cameraDistance;

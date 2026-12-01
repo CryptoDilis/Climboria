@@ -4268,3 +4268,16 @@ The existing registered Player Profile reads per-stack weapon levels from storag
 `game/play.html` advances local Fatigue from actual sprinting and swimming. Stationary rest reduces it, with faster recovery beside a lit campfire or under the pitched shelter. Fatigue above 60 reduces stamina recovery progressively from 8 points per second to 4.8 at the cap. The Profile shows the current meter and effective recovery. Original branch record reports Chromium desktop and landscape touch verification, scoped storage and distinct test identities. Initial rate tuning awaits playtesting.
 
 - **Reconciliation — 2026-12-01 PHT:** combined original #1220 weather exposure head `0d7070ab28e062579d090c55dfa2f9847307852b` and #1227 fatigue head `66a67c45af74d434220c22ec583c60e8d568d351` on the #1256 workshop candidate `bb4dc68c17f801570e3315a37ae44351123d1b17`. Original play patches reproduce exact respective head content; both apply uniquely to combined target. Preserve entire current canonical record and smoke changes. Fresh main-targeted combined CI required. Do not merge before upstream acceptance unless full combined change is explicitly accepted. No server authority, CP or financial activation. Next: verify combined survival workflows, integrate terrain footsteps and rain ambience, then actual authoritative fishing proof.
+
+
+## Terrain-responsive player footsteps — 2026-11-29 PHT
+
+- Actual grounded travel plays distinct grass, sand, rock or shallow-water steps through the existing effects-volume channel. Cadence follows traveled distance and resets on idle, air, swimming, mute or hidden playback. All four voices share one short cached Web Audio sample.
+- Original branch record reports Chromium desktop and landscape touch verified the four intended filters on actual terrain, with one shared buffer and zero page errors. Physical-device listening remains open.
+
+## Rain ambience and camp shelter — 2026-11-29 PHT
+
+- Existing Game weather drives one quiet ambient rain voice through the current sound-effects channel. The pitched shelter attenuates and muffles rain under its actual roof. Playback requires a browser gesture and stops on mute, hidden playback or clear conditions.
+- Original branch record reports Chromium desktop and landscape touch verification of one loop, standard and covered filters, mute and re-enable, and hidden-playback cleanup using actual shelter geometry and seeded rain.
+
+- **Reconciliation — 2026-12-01 PHT:** combined #1261 terrain footsteps and #1263 shelter rain on #1227 survival candidate `4bd1619863df84df2ea649fab3ad4ef6573c0ac2`. Both original patches independently reproduce the original branch content; combined application preserves the fatigue activity variable in the movement loop. All other target source and canonical record content retained. Fresh main-targeted combined CI required. No public deployment or physical-device listening claimed. Next: verify upstream and combined CI, merge reviewed candidates in dependency order, reconcile redundant PRs, then authoritative fishing activity and remaining Game blockers. No changes to economic or production authority gates.
