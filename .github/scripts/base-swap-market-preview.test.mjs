@@ -501,3 +501,17 @@ test("direct market watchlist controls use exact Base identity and stay non-exec
 
 // Execute shared Solana regression cases in the existing market safety workflow.
 import "../../dex/solana-watchlist.test.cjs";
+
+test("secondary research bookmarks isolate identical addresses by chain and preserve storage",async()=>{
+ const {researchIdentity,researchLink,readResearch,changeResearch,RESEARCH_KEY}=await import("../../dex/research-watchlist.mjs");
+ const address="0x"+"a".repeat(40),data=new Map([["climboria:dex:watchlist:v1","legacy"],["climboria:dex:watchlist:base:v1","base"]]);
+ const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ assert.equal(researchIdentity("8453",address),null);assert.equal(researchIdentity("1","bad"),null);
+ changeResearch(storage,"1",address);changeResearch(storage,"56",address);changeResearch(storage,"1",address.toUpperCase());
+ assert.equal(readResearch(storage).rows.length,2);
+ assert.equal(researchLink("56",address),"/swap/?chain=base&research=56&researchContract="+address);
+ changeResearch(storage,"1",address,true);assert.deepEqual(readResearch(storage).rows,[{chain:"56",contract:address}]);
+ assert.equal(data.get("climboria:dex:watchlist:v1"),"legacy");assert.equal(data.get("climboria:dex:watchlist:base:v1"),"base");
+ data.set(RESEARCH_KEY,"{broken");assert.throws(()=>changeResearch(storage,"1",address));assert.equal(data.get(RESEARCH_KEY),"{broken");
+ for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.ok(html.includes('/dex/research-watchlist.mjs?v=1'));assert.equal((html.match(/id="researchWatchForm"/g)||[]).length,1);}
+});
