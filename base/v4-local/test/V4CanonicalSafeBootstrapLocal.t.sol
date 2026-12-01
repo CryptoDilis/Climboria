@@ -130,7 +130,7 @@ contract V4CanonicalSafeBootstrapLocalTest {
         assertAbsent();bootstrap();
     }
     function testCanonicalBootstrapRejectsDuplicateCommittedOwners() public {
-        intended[4]=intended[3];makeFactory(false);
+        intended[4]=intended[3];makeFactory(0);
         bytes32 h=address(singleton).codehash;
         vm.expectRevert();factory.deploy(address(singleton),h,intended,initcode);
         assertAbsent();
