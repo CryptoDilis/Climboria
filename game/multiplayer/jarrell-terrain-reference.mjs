@@ -278,3 +278,12 @@ export function sampleJarrellDryTerrainFootprint(x,z,{radius=.4,maxGrade=1}={}){
  const y=groundAt(x,z);
  return Number.isFinite(y)?y:null;
 }
+
+// Browser facilities place freshwater fishing interaction markers 2.5m
+// beyond the eastern basin radius. This is a marker, NOT a walkable spawn.
+export function authoredJarrellFreshwaterFishingSites(){
+ return WATER_BODIES.filter(body=>body.kind==='freshwater').map(body=>{
+  const x=body.x+body.radius+2.5,z=body.z;
+  return Object.freeze({id:body.id,x,y:groundAt(x,z),z});
+ });
+}
