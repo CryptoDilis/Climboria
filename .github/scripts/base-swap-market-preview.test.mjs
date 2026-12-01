@@ -144,7 +144,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=2"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=3"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.set('from'"));
@@ -445,9 +445,9 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=2"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=2"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=3"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=3"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=3"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=4"/);
 });
 
 
@@ -468,7 +468,7 @@ test("Base watchlist exact chain identity, bounded storage and legacy isolation"
  const data=new Map([[legacy,JSON.stringify(["So11111111111111111111111111111111111111112"])]]);
  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
  const make=()=>({children:[],value:"",textContent:"",events:{},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(k,fn){this.events[k]=fn}});
- const fixture=()=>{const ids=Object.fromEntries(["baseWatchForm","baseWatchContract","baseWatchItems","baseWatchStatus"].map(id=>[id,make()]));const handlers={};const doc={getElementById:id=>ids[id],createElement:make};const scope={addEventListener:(name,fn)=>handlers[name]=fn};return {ids,handlers,controller:initBaseWatchlist({doc,scope,storage})}};
+ const fixture=()=>{const ids=Object.fromEntries(["baseWatchForm","baseWatchContract","baseWatchItems","baseWatchStatus"].map(id=>[id,make()]));const handlers={};const doc={getElementById:id=>ids[id],createElement:make,addEventListener:(name,fn)=>handlers[name]=fn};const scope={addEventListener:(name,fn)=>handlers[name]=fn};return {ids,handlers,controller:initBaseWatchlist({doc,scope,storage})}};
  assert.equal(canonicalWatchContract("0X"+"A".repeat(40)),address);
  for(const invalid of ["SOL","https://example.com","0x"+"0".repeat(40),"0x"+"e".repeat(40),{},null])assert.equal(canonicalWatchContract(invalid),null);
  assert.deepEqual(normalizeBaseWatchlist([address,address.toUpperCase(),other,null]),[address,other]);
@@ -479,11 +479,22 @@ test("Base watchlist exact chain identity, bounded storage and legacy isolation"
  const submit=value=>{a.ids.baseWatchContract.value=value;a.ids.baseWatchForm.events.submit({preventDefault(){}})};
  submit("bad");assert.equal(data.has(BASE_WATCHLIST_KEY),false);
  submit(address);submit(address.toUpperCase());assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
- submit(other);assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[other,address]);
+ const clickSave=value=>a.handlers.click({target:{closest:selector=>selector==="button[data-save-base-contract]"?{dataset:{saveBaseContract:value}}:null},preventDefault(){}});
+ clickSave("invalid");assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ clickSave(other);clickSave(other.toUpperCase());assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[other,address]);
  z.handlers.storage({key:BASE_WATCHLIST_KEY});assert.equal(z.ids.baseWatchItems.children.length,2);
  assert.equal(z.ids.baseWatchItems.children[0].children[0].href,baseWatchLink(other));
  a.ids.baseWatchItems.children[0].children[1].events.click();assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
  assert.deepEqual(JSON.parse(data.get(legacy)),["So11111111111111111111111111111111111111112"]);
  data.set(BASE_WATCHLIST_KEY,"{broken");a.controller.render();assert.match(a.ids.baseWatchStatus.textContent,/storage unavailable/);
- for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.equal((html.match(/id="baseWatchForm"/g)||[]).length,1);assert.ok(html.includes('src="/dex/base-watchlist.mjs?v=1"'));assert.ok(html.includes("Solana · Saved tokens"));assert.ok(html.includes("Base · Saved contracts"));}
+ for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.equal((html.match(/id="baseWatchForm"/g)||[]).length,1);assert.ok(html.includes('src="/dex/base-watchlist.mjs?v=2"'));assert.ok(html.includes("Solana · Saved tokens"));assert.ok(html.includes("Base · Saved contracts"));}
+});
+
+
+test("direct market watchlist controls use exact Base identity and stay non-executable",()=>{
+ const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
+ const swap=readFileSync(new URL("../../swap/base-market-preview.mjs",import.meta.url),"utf8");
+ assert.equal((dex.match(/data-save-base-contract=/g)||[]).length,2);
+ assert.ok(dex.includes("esc(p.baseToken.address.toLowerCase())"));assert.ok(dex.includes("esc(address.toLowerCase())"));
+ assert.ok(swap.includes("save.dataset.saveBaseContract = contract"));assert.ok(swap.includes('save.type = "button"'));
 });
