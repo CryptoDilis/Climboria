@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Registered combat and repair reconciliation — 2026-12-01 PHT
+
+- [#1252](https://github.com/CryptoDilis/Climboria/pull/1252) merged at `9c1d15123aa1488620daefba711016ee4b9a2931` after five green hosted workflows. [#1253](https://github.com/CryptoDilis/Climboria/pull/1253) merged at `02323e5f71b668aa6c94285a51e626d721aae612` after all five workflows passed, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46482484946), [runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46482485260), [gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46482485269). Both are private integration, no public activation.
+- [#1254](https://github.com/CryptoDilis/Climboria/pull/1254) reconciled with current main including atomic repair; retains both repair and wear authority providers and exported transaction methods. Existing wear candidate's 43 local tests are reported by its author, fresh combined hosted checks required. Next: verify combined CI, merge only on green; keep production wear rates and release gates disabled.
+
 ## Modern weapon enhancement integration — 2026-11-29 PHT
 
 - [#1231](https://github.com/CryptoDilis/Climboria/pull/1231) merged into main at `5d88aa49b312fedb1d9c78703b7dda7487986e9d`. All 16 checks passed at `41f8c52eba0b14e582d7679bc4ddc4da3458bd6a`, including the [Enhancement and Guide Browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236306146), [full gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46236306113) and [focused desktop NPC browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236302638). The modal fix restored focus to its opener after closing. The merge preserved registered capacity upgrades [#1221](https://github.com/CryptoDilis/Climboria/pull/1221) and registered death history [#1226](https://github.com/CryptoDilis/Climboria/pull/1226).
@@ -55,6 +60,12 @@
 
 - The registered storage service supplies a transaction-scoped snapshot for the existing authenticated combat projection. It uses current account ownership, storage revision and a separately read ownership index for the equipped main hand. A missing or inconsistent record denies projection. The protected room hit writer still needs to invoke this read inside its hit transaction.
 - All 24 focused storage and combat tests passed. A registered +15 Baseball Bat produced 83.25 damage after equip, an empty main hand produced the existing five-damage punch, and wrong ownership, broken equipment and revoked sessions denied projection. Public combat behavior stays behind the existing gates.
+
+## Crafted repair of registered equipment — 2026-11-29 PHT
+
+- The existing private crafted-kit consumption can now restore durability on the selected registered weapon or shield in the same transaction. The storage service validates the approved repair result, equipment ownership index, live account, inventory revision and existing gear metadata. The equipped weapon can be repaired without changing its enhancement level or history.
+- All 21 focused crafting, equipment and registered-storage tests passed. The combined test crafted a kit, denied repair away from the workbench or without approved authority, injected a write failure with both records rolling back, then consumed exactly one kit under concurrent retry and equipped the restored +15 weapon.
+- The current exercise uses the existing private crafting fixture and an injected repair result. The real workbench binding, repair policy and protected acceptance remain pending.
 
 ## Expedition audio preferences — 2026-11-29 PHT
 

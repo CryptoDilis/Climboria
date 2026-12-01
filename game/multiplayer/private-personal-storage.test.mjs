@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createPrivateCraftingLedger } from './private-crafting-ledger.mjs';
 import { projectVerifiedWeaponDamage } from './private-weapon-combat-projection.mjs';
 import { createPrivatePersonalStorage } from './private-personal-storage.mjs';
 import { createPrivatePersonalStorageAccess } from './private-personal-storage-access.mjs';
@@ -293,6 +294,43 @@ test('enhancement metadata survives vault, authoritative death, and recovery by 
   assert.equal((await f.make().claimDeathDrop(bob,deathId,'claim_enhanced_weapon',0)).ok,true);
   assert.deepEqual((await f.make().inspect(bob)).backpack.stacks,[weapon]);
   assert.equal((await f.make().inspect(alice)).backpack.occupied,0);
+});
+
+test('crafted repair kit changes registered durability atomically and preserves the enhancement', async () => {
+  const f=fixture(), craftingRoom='preview-crafting-fixture';
+  const weapon={id:'stack_repair_baseball',item:'baseball-bat',quantity:1,enhancementLevel:15,durability:0};
+  f.catalog.set(weapon.item,{id:weapon.item,weightGrams:1100,stackLimit:1,slot:'main-hand'});
+  const permit={roomId,sessionId:alice,accountId:A,approved:true,revision:0,stackId:weapon.id,resultDurability:85};
+  let near=true;
+  f.options.resolveRepair=session=>session===alice?permit:null;
+  const inventory=f.make();
+  f.seed('initialize_alpha',A,[weapon]);
+  assert.equal((await inventory.initialize('initialize_alpha')).ok,true);
+  const openCrafting=()=>createPrivateCraftingLedger({roomId:craftingRoom,storage:f.options.storage,
+    resolveOwner:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId)}),
+    resolveStation:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId),station:'workbench',inRange:near}),
+    applyRepairKit:inventory.planCraftedRepairInTransaction});
+  const crafting=openCrafting();
+  assert.equal((await crafting.provision(A,{fiber:2,wood:1,'raw-fish':0,'repair-kit':0,'cooked-fish':0})).ok,true);
+  assert.equal((await crafting.craft(alice,'repair-kit',0)).stock['repair-kit'],1);
+  near=false;
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'crafting-station-unavailable');
+  near=true;
+  permit.approved=false;
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'repair-proof-denied');
+  permit.approved=true;
+  const repairWrite='game:private:personal-storage:v1:account:'+A;
+  f.afterWrite(key=>{if(key===repairWrite)throw Error('injected repair write failure')});
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'crafting-storage-unavailable');
+  f.afterWrite(null);
+  const restarted=openCrafting();
+  assert.equal((await restarted.inspect(alice)).stock['repair-kit'],1);
+  assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[weapon]);
+  const results=await Promise.all([restarted.consumeRepairKit(alice,1,0),openCrafting().consumeRepairKit(alice,1,0)]);
+  assert.equal(results.filter(result=>result.ok).length,1);
+  assert.equal(results.find(result=>result.ok).stock['repair-kit'],0);
+  assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[{...weapon,durability:85}]);
+  assert.deepEqual((await inventory.setEquipment(alice,{slot:'main-hand',index:0,revision:1})).equipment,{'main-hand':weapon.id});
 });
 
 test('combat projection reads current registered weapon, independently checks ownership, and rejects broken equipment', async () => {
