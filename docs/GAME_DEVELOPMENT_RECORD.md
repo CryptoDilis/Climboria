@@ -9,7 +9,7 @@
 | [#1279](https://github.com/CryptoDilis/Climboria/pull/1279) | `1b8a2ff19f01d70d478ebc0bc8983ca08c320b49` | `00bbb2927b42c86d4132e62565d9b73f3bbfe8b0` | [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46303352932), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46303352910) |
 | [#1281](https://github.com/CryptoDilis/Climboria/pull/1281) | `8ce24865f0b8743babc9816016657865931a07b8` | `b63ac03d44e1f5aff5801f447f80a3c8754cd64f` | [Gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46317381033), [Preview Worker](https://github.com/CryptoDilis/Climboria/actions/runs/46317381076), [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46317381007), [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46317381013), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46317381041), [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/46317381057) |
 
-- All six reported workflows passed for each head. The equipment and material PRs preserve the 14 weapons, 17 clothing items, 10 accessories, three shields, and 15 material candidates. Catalog attributes and enhancement previews remain subject to production review.
+- All five reported workflows passed for #1275 and #1277, and all six for #1279 and #1281. The equipment and material PRs preserve the 14 weapons, 17 clothing items, 10 accessories, three shields, and 15 material candidates. Catalog attributes and enhancement previews remain subject to production review.
 - The profession PRs preserve 18 modern preferences, 10 skill tracks and the read-only combined private projection. #1281 passed its desktop and landscape browser fixture and merged with GitHub's head guard. Registered gameplay credit and production acceptance remain open. Deployment was not verified for these checkpoints.
 
 ## Registered Player Profile mastery and preferences — 2026-12-01 PHT
@@ -17,6 +17,8 @@
 - The protected Game Worker returns the owner-scoped mastery snapshot through the existing authenticated Profile read. A separate bearer-authenticated preference mutation uses the existing Durable Object transaction and revision check. The playable Profile renders the combined snapshot and permits selecting or removing preferences. The release flag is unset and the Worker requires explicit approved rank thresholds.
 - Local Node verification covers account isolation, rejected stale revisions, persistence across room reconstruction, and zero progression from preference selection. Hosted verification, browser walkthrough and deployment acceptance are pending.
 - Next implement a registered server-ticked fishing cast and completion using authoritative position, grounded state, and elapsed time. Public room movement presently accepts client position updates for presence, and the local fishing timer cannot issue trustworthy completions. Bind the server completion and durable replay protection before awarding mastery.
+
+- **Reconciliation checkpoint:** #1283 original head `28ab092f0252f773e922d300ef8f2a6021cd95f9` passed all 14 returned hosted workflows, including [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46481766906), [Worker runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46481766970), and [authenticated gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46481766908). Main advanced seven commits, including Game play and documentation changes. Reconciled exact nonoverlapping patch hunks into current main; fresh combined CI required. No production activation. Next: server-ticked fishing proof and durable one-time completion; preserve release gates.
 
 ## Modern weapon enhancement integration — 2026-11-29 PHT
 
@@ -63,6 +65,11 @@
 
 - The registered storage service supplies a transaction-scoped snapshot for the existing authenticated combat projection. It uses current account ownership, storage revision and a separately read ownership index for the equipped main hand. A missing or inconsistent record denies projection. The protected room hit writer still needs to invoke this read inside its hit transaction.
 - All 24 focused storage and combat tests passed. A registered +15 Baseball Bat produced 83.25 damage after equip, an empty main hand produced the existing five-damage punch, and wrong ownership, broken equipment and revoked sessions denied projection. Public combat behavior stays behind the existing gates.
+
+## Expedition audio preferences — 2026-11-29 PHT
+
+- The Game saves soundtrack and sound-effect volumes separately on the current browser. Each slider restores its own value and zero remains muted through reload. Invalid saved values fall back to the authored defaults.
+- Playable Chromium desktop and landscape touch verified independent controls and labels, reload persistence, and that a muted effects setting does not open a Web Audio context. Re-enabling effects restored normal playback. Exact hosted CI and listening tests on physical devices remain open.
 
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
@@ -228,6 +235,10 @@ At Expedition Camp, the playable world now has a woodpile east of the hearth. A 
 ## Native keyboard cooking smoke — 2026-11-29 PHT
 
 The full Game smoke preserves one-raw-fish and one-Wood consumption assertions and uses the cook button's native Enter activation. Hosted cooking pointer dispatch timed out after actionability checks on [grounded fishing](https://github.com/CryptoDilis/Climboria/actions/runs/46210612243) and [Hunger](https://github.com/CryptoDilis/Climboria/actions/runs/46211367468). Local Chromium verified the same keyboard activation and separate landscape-touch action against the actual cooking controls. Fresh hosted verification is required.
+
+## Local hydration and Expedition Camp water — 2026-11-29 PHT
+
+`game/play.html` tracks Hydration at one point per 20 visible gameplay seconds and shows the actual current value in the Player Profile. A water cask south of the hearth refills the meter from a grounded interaction using the existing desktop and mobile controls. The meter is browser-local and account-scoped, with no offline depletion. `game/multiplayer/game-campfire-play.test.mjs` covers the water cue and airborne denial. Chromium keyboard and landscape touch verified refilling, grounded denial and reload persistence. This initial balance affects the local meter only.
 
 ## Phase 06 private campfire refueling and stock conservation — 2026-11-28 PHT
 
