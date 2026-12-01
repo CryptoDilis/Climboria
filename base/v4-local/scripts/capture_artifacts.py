@@ -32,6 +32,8 @@ CONTRACTS = {
     "V4LegacyWitnessPolicyFactoryLocal.sol": ["V4LegacyWitnessPolicyFactoryLocal"],
     "V4LegacyWitnessPolicyLocal.sol": ["V4LegacyWitnessPolicyLocal"],
     "V4LegacyWitnessAttestationLocal.sol": ["V4LegacyWitnessAttestationLocal"],
+    "V4SeparatedWitnessSafeLocal.sol": ["V4SeparatedWitnessSafeLocal"],
+    "V4SeparatedEpochWitnessVerifierLocal.sol": ["V4SeparatedEpochWitnessVerifierLocal"],
     "V4EpochWitnessSafeLocal.sol": ["V4EpochWitnessSafeLocal"],
     "V4EpochWitnessVerifierLocal.sol": ["V4EpochWitnessVerifierLocal"],
     "V4WitnessEnforcedSafeLocal.sol": ["V4WitnessEnforcedSafeLocal"],
@@ -113,6 +115,7 @@ def capture():
             if name == "V4SeparatedWitnessPolicyFactoryLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("SEPARATED_WITNESS_FACTORY_RUNTIME_HASH", runtime["keccak256"])
+                check_witness_factory_pin(runtime["keccak256"], (ROOT / "src/V4SeparatedWitnessSafeLocal.sol").read_text())
             if name == "V4LegacyWitnessPolicyFactoryLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("WITNESS_POLICY_FACTORY_RUNTIME_HASH", runtime["keccak256"])
@@ -130,7 +133,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
