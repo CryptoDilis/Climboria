@@ -573,3 +573,32 @@ test("watchlist keyboard disclosure restores desktop and mobile focus without tr
  assert.equal(key("Escape",close),false);assert.equal(mobile.attrs["aria-expanded"],"false");
  for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.ok(html.includes('/dex/watchlist-accessibility.mjs?v=1'));assert.ok(html.includes('aria-controls="watchlistPopover"'));assert.ok(html.includes('#watchlistPopover button,#watchlistPopover select{min-height:44px}'));}
 });
+
+test("Swap mobile workspace uses roving focus and keyboard navigation without modified shortcuts",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
+ const start=html.indexOf("const mobileWorkspaceTabs=document.getElementById('mobileWorkspaceTabs');");
+ const end=html.indexOf("</script>",start);
+ assert.ok(start>=0&&end>start);
+ const classes=()=>({values:new Set(),add(...v){v.forEach(x=>this.values.add(x))},remove(...v){v.forEach(x=>this.values.delete(x))},toggle(k,on){if(on)this.values.add(k);else this.values.delete(k)}});
+ const buttons=["market","swap","chart","trust"].map(workspaceTab=>({dataset:{workspaceTab},attrs:{},classList:classes(),focusCount:0,setAttribute(k,v){this.attrs[k]=v},focus(){this.focusCount++},closest(){return this}}));
+ const workspace={classList:classes()},handlers={};
+ const nav={querySelectorAll:()=>buttons,addEventListener(k,fn){handlers[k]=fn}};
+ runInNewContext(html.slice(start,end),{document:{getElementById:()=>nav,querySelector:()=>workspace}});
+ const active=()=>buttons.map(b=>b.tabIndex);
+ assert.deepEqual(active(),[-1,0,-1,-1]);
+ const key=(index,key,extra={})=>{let prevented=false;handlers.keydown({target:buttons[index],key,preventDefault(){prevented=true},...extra});return prevented};
+ assert.equal(key(1,"ArrowRight"),true);assert.deepEqual(active(),[-1,-1,0,-1]);assert.equal(buttons[2].focusCount,1);
+ assert.equal(key(2,"End"),true);assert.deepEqual(active(),[-1,-1,-1,0]);
+ assert.equal(key(3,"ArrowRight"),true);assert.deepEqual(active(),[0,-1,-1,-1]);
+ assert.equal(key(0,"ArrowLeft"),true);assert.deepEqual(active(),[-1,-1,-1,0]);
+ assert.equal(key(3,"Home"),true);assert.deepEqual(active(),[0,-1,-1,-1]);
+ assert.equal(key(0,"ArrowRight",{ctrlKey:true}),false);assert.deepEqual(active(),[0,-1,-1,-1]);
+ assert.equal(key(0,"Tab"),false);
+ handlers.click({target:buttons[1]});assert.deepEqual(active(),[-1,0,-1,-1]);assert.equal(buttons[1].attrs["aria-selected"],"true");
+ assert.ok(workspace.classList.values.has("mobile-workspace-swap"));
+ assert.ok(html.includes(".mobile-workspace-tabs button,.chain-switch .tab{min-height:44px!important}"));
+ const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
+ assert.ok(dex.includes("dex-mobile-navigation-accessibility"));
+ assert.ok(dex.includes("window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'"));
+});
