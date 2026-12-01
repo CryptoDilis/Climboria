@@ -460,3 +460,30 @@ test("Base automatic polling uses visibility-aware scheduler and explicit refres
  assert.ok(html.includes("if(view==='base')refreshBaseIfDue()"));
  assert.ok(html.includes("$('refreshBase').addEventListener('click',loadBaseMarkets)"));
 });
+
+
+test("Base watchlist exact chain identity, bounded storage and legacy isolation",async()=>{
+ const {canonicalWatchContract,normalizeBaseWatchlist,baseWatchLink,initBaseWatchlist,BASE_WATCHLIST_KEY}=await import("../../dex/base-watchlist.mjs");
+ const address="0x"+"a".repeat(40),other="0x"+"b".repeat(40),legacy="climboria:dex:watchlist:v1";
+ const data=new Map([[legacy,JSON.stringify(["So11111111111111111111111111111111111111112"])]]);
+ const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const make=()=>({children:[],value:"",textContent:"",events:{},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(k,fn){this.events[k]=fn}});
+ const fixture=()=>{const ids=Object.fromEntries(["baseWatchForm","baseWatchContract","baseWatchItems","baseWatchStatus"].map(id=>[id,make()]));const handlers={};const doc={getElementById:id=>ids[id],createElement:make};const scope={addEventListener:(name,fn)=>handlers[name]=fn};return {ids,handlers,controller:initBaseWatchlist({doc,scope,storage})}};
+ assert.equal(canonicalWatchContract("0X"+"A".repeat(40)),address);
+ for(const invalid of ["SOL","https://example.com","0x"+"0".repeat(40),"0x"+"e".repeat(40),{},null])assert.equal(canonicalWatchContract(invalid),null);
+ assert.deepEqual(normalizeBaseWatchlist([address,address.toUpperCase(),other,null]),[address,other]);
+ assert.equal(normalizeBaseWatchlist(Array.from({length:110},(_,i)=>"0x"+(i+1).toString(16).padStart(40,"0"))).length,100);
+ assert.equal(baseWatchLink(address),"/swap/?chain=base&contract="+address);
+ assert.equal(baseWatchLink("SOL"),null);
+ const a=fixture(),z=fixture();assert.equal(a.controller.ready,true);
+ const submit=value=>{a.ids.baseWatchContract.value=value;a.ids.baseWatchForm.events.submit({preventDefault(){}})};
+ submit("bad");assert.equal(data.has(BASE_WATCHLIST_KEY),false);
+ submit(address);submit(address.toUpperCase());assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ submit(other);assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[other,address]);
+ z.handlers.storage({key:BASE_WATCHLIST_KEY});assert.equal(z.ids.baseWatchItems.children.length,2);
+ assert.equal(z.ids.baseWatchItems.children[0].children[0].href,baseWatchLink(other));
+ a.ids.baseWatchItems.children[0].children[1].events.click();assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ assert.deepEqual(JSON.parse(data.get(legacy)),["So11111111111111111111111111111111111111112"]);
+ data.set(BASE_WATCHLIST_KEY,"{broken");a.controller.render();assert.match(a.ids.baseWatchStatus.textContent,/storage unavailable/);
+ for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.equal((html.match(/id="baseWatchForm"/g)||[]).length,1);assert.ok(html.includes('src="/dex/base-watchlist.mjs?v=1"'));assert.ok(html.includes("Solana · Saved tokens"));assert.ok(html.includes("Base · Saved contracts"));}
+});
