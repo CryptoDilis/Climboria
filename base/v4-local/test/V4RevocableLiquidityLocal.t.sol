@@ -17,6 +17,7 @@ interface VmRevocableLp {
     function etch(address,bytes calldata) external;
     function mockCallRevert(address,bytes calldata,bytes calldata) external;
     function clearMockedCalls() external;
+    function mockCall(address,bytes calldata,bytes calldata) external;
 }
 contract RevocableAssetFixture is ERC20 {
     constructor(address who,uint256 amount) ERC20("Synthetic only","LOCAL"){
@@ -248,5 +249,47 @@ contract V4RevocableLiquidityLocalTest {
         x=migrationReq();x.announcement=bytes32(uint256(100));x.lockEvidence=bytes32(uint256(101));
         review(guard.migrationDigest(x));quorum(notice(x));review(guard.relockPlanDigest(x));
         vm.warp(block.timestamp+14 days);quorum(migration(x));assertMigrated(100,x.preserveUntil);
+    }
+    function testFalseReturnAndPhantomQuoteTransferRollback() public {
+        V4RevocableLiquiditySafeLocal.Request memory x=req(100);bytes32 id=guard.digest(x);
+        review(id);quorum(schedule(x));approveQuote(100);vm.warp(START+2 days);
+        bytes memory callData=abi.encodeWithSignature("transferFrom(address,address,uint256)",FUNDER,address(pair),100);
+        uint256 nonce=wallet.nonce();
+        vm.mockCall(address(quote),callData,abi.encode(false));reject(fund(x),3);
+        vm.clearMockedCalls();
+        vm.mockCall(address(quote),callData,abi.encode(true));reject(fund(x),3);
+        vm.clearMockedCalls();
+        (,uint8 state)=guard.schedules(id);
+        require(state==1&&wallet.nonce()==nonce&&guard.funded()==0&&!guard.usedEvidence(x.fundingEvidence));
+        require(climb.balanceOf(address(guard))==ALLOCATION&&climb.balanceOf(address(pair))==0);
+        require(quote.balanceOf(FUNDER)==1000000&&quote.balanceOf(address(pair))==0&&quote.allowance(FUNDER,address(guard))==100);
+        require(pair.totalSupply()==0&&locker.locked()==0);
+        quorum(fund(x));require(guard.funded()==100&&quote.allowance(FUNDER,address(guard))==0);
+    }
+    function testPhantomSecondMigrationTransferRollsBackPrincipalAndSurplus() public {
+        fundedFixture(100);
+        address destination=address(guard.nextPair());
+        require(climb.transfer(address(pair),7));vm.prank(FUNDER);quote.transfer(destination,11);
+        V4RevocableLiquiditySafeLocal.Migration memory x=migrationReq();bytes32 id=guard.migrationDigest(x);
+        review(id);quorum(notice(x));review(guard.relockPlanDigest(x));vm.warp(START+16 days);
+        uint256 nonce=wallet.nonce();
+        vm.mockCall(address(quote),abi.encodeWithSignature("transfer(address,uint256)",destination,100),abi.encode(true));
+        reject(migration(x),3);vm.clearMockedCalls();
+        (,uint8 state)=guard.migrationNotices(id);
+        require(state==1&&guard.activeMigration()==id&&wallet.nonce()==nonce&&!guard.usedEvidence(x.lockEvidence));
+        require(!guard.migrated()&&!pair.retired()&&!locker.retired()&&pair.totalSupply()==100&&locker.locked()==100);
+        require(climb.balanceOf(address(pair))==107&&quote.balanceOf(address(pair))==100);
+        require(climb.balanceOf(destination)==0&&quote.balanceOf(destination)==11&&guard.nextPair().totalSupply()==0);
+        quorum(migration(x));
+        require(guard.migrated()&&climb.balanceOf(address(pair))==7&&quote.balanceOf(address(pair))==0);
+        require(climb.balanceOf(destination)==100&&quote.balanceOf(destination)==111&&guard.nextLocker().locked()==100);
+    }
+    function testRevokedDigestCannotBeReusedWithSameSignedTerms() public {
+        V4RevocableLiquiditySafeLocal.Request memory x=req(100);bytes32 id=guard.digest(x);
+        review(id);quorum(schedule(x));revoke(id);
+        quorum(abi.encodeCall(guard.cancel,(id,guard.epoch(),block.timestamp,block.timestamp+1 hours)));
+        vm.prank(REVIEWER);vm.expectRevert();guard.review(id);
+        reject(schedule(x),3);
+        require(guard.revoked(id)&&guard.funded()==0&&!guard.usedEvidence(x.fundingEvidence));
     }
 }
