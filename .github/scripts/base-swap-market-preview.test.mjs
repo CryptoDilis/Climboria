@@ -144,7 +144,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=2"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=3"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.set('from'"));
@@ -202,8 +202,9 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   second.baseToken={...second.baseToken,symbol:42,name:{unexpected:true}};
   second.quoteToken={...second.quoteToken,symbol:["FAKE"]};
   second.dexId={unexpected:true};
-  let fail=false,malformedResponse=false;
-  const ctx={nodes,window:{matchMedia:()=>({matches:false})},get:async()=>{
+  let fail=false,malformedResponse=false,queryResponses=null;
+  const ctx={nodes,window:{matchMedia:()=>({matches:false})},get:async path=>{
+    if(queryResponses){const q=new URL(path,"https://example.invalid").searchParams.get("q");const response=queryResponses[q];if(response instanceof Error)throw response;return {pairs:response||[]};}
     if(fail)throw Error("offline");
     if(malformedResponse)return {pairs:{unexpected:true}};
     return {pairs:[valid,{...valid,pairAddress:"0x"+ "C".repeat(40)},second,pair({chainId:"ethereum"}),pair({pairAddress:"bad"}),pair({quoteToken:{address:"USDC"}}),pair({baseToken:{address:"invalid"}})]};
@@ -216,7 +217,7 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
     const fmt=price;
     const pairAge=n=>String(n);
     `+numberSource+baseSource+`
-    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,count:()=>basePairs.length};
+    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,shouldAutoRefreshBase,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
   `,ctx);
   const api=ctx.api;
   assert.equal(api.validBaseMarketPair(valid),true);
@@ -247,6 +248,60 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   await api.loadBaseMarkets();
   api.renderBaseMarkets();
   assert.match(nodes.baseCoverage.textContent,/Refresh failed/);
+  // No self-pairs, zero addresses or native pseudo-contracts in ERC-20 discovery.
+  for(const invalid of [
+    pair({quoteToken:{address:BASE_TOKEN.toUpperCase().replace("0X","0x")}}),
+    pair({pairAddress:"0x"+"0".repeat(40)}),
+    pair({baseToken:{address:"0x"+"e".repeat(40)}})
+  ])assert.equal(api.validBaseMarketPair(invalid),false);
+  const up=pair({pairAddress:POOL_A,priceChange:{h24:3}}),
+    down=pair({pairAddress:POOL_B,priceChange:{h24:-2}}),
+    flat=pair({pairAddress:"0x"+"5".repeat(40),priceChange:{h24:0}}),
+    unknown=pair({pairAddress:"0x"+"6".repeat(40),priceChange:{h24:null}});
+  assert.equal(api.matchesBaseMarketSearch(up,BASE_TOKEN),true);
+  assert.equal(api.matchesBaseMarketSearch(up,POOL_A),true);
+  assert.equal(api.matchesBaseMarketSearch(up,OTHER),false,"quote-side contract must not borrow base-token metrics");
+  assert.equal(api.matchesBaseMarketSearch(up,"token"),true);
+  api.setRows([up,down,flat,unknown]);nodes.baseSearch.value="";nodes.baseSort.value="mode";
+  api.setMode("gainers");api.renderBaseMarkets();
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){
+    assert.ok(target.innerHTML.includes(POOL_A));for(const p of [down,flat,unknown])assert.ok(!target.innerHTML.includes(p.pairAddress));
+  }
+  api.setMode("losers");api.renderBaseMarkets();
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){
+    assert.ok(target.innerHTML.includes(POOL_B));for(const p of [up,flat,unknown])assert.ok(!target.innerHTML.includes(p.pairAddress));
+  }
+  api.setMode("trending");nodes.baseSort.value="gainers";api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_A));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_B));
+  nodes.baseSort.value="losers";api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  nodes.baseSort.value="mode";nodes.baseSearch.value=POOL_B;api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  // Automatic polling is limited to visible Base workspaces and spaced attempts.
+  const due=api.shouldAutoRefreshBase;
+  assert.equal(due(0,null,true,true,false,false),true);
+  assert.equal(due(60000,0,true,false,false,false),true);
+  assert.equal(due(59999,0,true,false,false,false),false);
+  assert.equal(due(60000,0,false,false,false,false),false);
+  assert.equal(due(60000,0,true,true,true,false),false);
+  assert.equal(due(60000,0,true,false,true,false),true);
+  assert.equal(due(60000,0,true,false,false,true),false);
+  assert.equal(due(0,60000,true,true,false,false),false);
+  // Rebuild the cache with two disjoint successful queries, then fail one.
+  nodes.baseSearch.value="";nodes.baseSort.value="mode";api.setMode("trending");
+  queryResponses={WETH:[up],USDC:[down]};await api.loadBaseMarkets();assert.equal(api.count(),2);
+  queryResponses={WETH:Error("unavailable"),USDC:[{...down,priceUsd:"2.75"}]};
+  await api.loadBaseMarkets();assert.equal(api.count(),2);
+  assert.match(nodes.baseCoverage.textContent,/retained data.*stale/i);
+  assert.match(nodes.baseMobileCards.innerHTML,/Retained results may be stale/);
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_A));assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));
+  // Fresh duplicate takes precedence over a failed query's stale copy.
+  queryResponses={WETH:Error("unavailable"),USDC:[{...up,priceUsd:"3.75"}]};
+  await api.loadBaseMarkets();assert.equal(api.count(),1);assert.ok(nodes.baseRows.innerHTML.includes("$3.75"));
+  // A genuine successful empty result clears its previous observations.
+  queryResponses={WETH:[],USDC:[]};await api.loadBaseMarkets();assert.equal(api.count(),0);
+  assert.match(nodes.baseRows.innerHTML,/No Base pairs match/);
+  assert.ok(!/stale|failed/i.test(nodes.baseCoverage.textContent));
 });
 
 test("EVM market candidate enforces explicit numeric chain and isolates identical contract/pool addresses",()=>{
@@ -390,7 +445,56 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=2"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=2"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=3"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=3"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=3"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=4"/);
+});
+
+
+test("Base automatic polling uses visibility-aware scheduler and explicit refresh remains available",()=>{
+ const html=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
+ assert.ok(html.includes("setInterval(refreshBaseIfDue,60000)"));
+ assert.ok(!html.includes("setInterval(loadBaseMarkets,60000)"));
+ assert.ok(html.includes("document.addEventListener('visibilitychange',refreshBaseIfDue)"));
+ assert.ok(html.includes("window.addEventListener('pageshow',refreshBaseIfDue)"));
+ assert.ok(html.includes("if(view==='base')refreshBaseIfDue()"));
+ assert.ok(html.includes("$('refreshBase').addEventListener('click',loadBaseMarkets)"));
+});
+
+
+test("Base watchlist exact chain identity, bounded storage and legacy isolation",async()=>{
+ const {canonicalWatchContract,normalizeBaseWatchlist,baseWatchLink,initBaseWatchlist,BASE_WATCHLIST_KEY}=await import("../../dex/base-watchlist.mjs");
+ const address="0x"+"a".repeat(40),other="0x"+"b".repeat(40),legacy="climboria:dex:watchlist:v1";
+ const data=new Map([[legacy,JSON.stringify(["So11111111111111111111111111111111111111112"])]]);
+ const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const make=()=>({children:[],value:"",textContent:"",events:{},appendChild(x){this.children.push(x)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(k,fn){this.events[k]=fn}});
+ const fixture=()=>{const ids=Object.fromEntries(["baseWatchForm","baseWatchContract","baseWatchItems","baseWatchStatus"].map(id=>[id,make()]));const handlers={};const doc={getElementById:id=>ids[id],createElement:make,addEventListener:(name,fn)=>handlers[name]=fn};const scope={addEventListener:(name,fn)=>handlers[name]=fn};return {ids,handlers,controller:initBaseWatchlist({doc,scope,storage})}};
+ assert.equal(canonicalWatchContract("0X"+"A".repeat(40)),address);
+ for(const invalid of ["SOL","https://example.com","0x"+"0".repeat(40),"0x"+"e".repeat(40),{},null])assert.equal(canonicalWatchContract(invalid),null);
+ assert.deepEqual(normalizeBaseWatchlist([address,address.toUpperCase(),other,null]),[address,other]);
+ assert.equal(normalizeBaseWatchlist(Array.from({length:110},(_,i)=>"0x"+(i+1).toString(16).padStart(40,"0"))).length,100);
+ assert.equal(baseWatchLink(address),"/swap/?chain=base&contract="+address);
+ assert.equal(baseWatchLink("SOL"),null);
+ const a=fixture(),z=fixture();assert.equal(a.controller.ready,true);
+ const submit=value=>{a.ids.baseWatchContract.value=value;a.ids.baseWatchForm.events.submit({preventDefault(){}})};
+ submit("bad");assert.equal(data.has(BASE_WATCHLIST_KEY),false);
+ submit(address);submit(address.toUpperCase());assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ const clickSave=value=>a.handlers.click({target:{closest:selector=>selector==="button[data-save-base-contract]"?{dataset:{saveBaseContract:value}}:null},preventDefault(){}});
+ clickSave("invalid");assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ clickSave(other);clickSave(other.toUpperCase());assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[other,address]);
+ z.handlers.storage({key:BASE_WATCHLIST_KEY});assert.equal(z.ids.baseWatchItems.children.length,2);
+ assert.equal(z.ids.baseWatchItems.children[0].children[0].href,baseWatchLink(other));
+ a.ids.baseWatchItems.children[0].children[1].events.click();assert.deepEqual(JSON.parse(data.get(BASE_WATCHLIST_KEY)),[address]);
+ assert.deepEqual(JSON.parse(data.get(legacy)),["So11111111111111111111111111111111111111112"]);
+ data.set(BASE_WATCHLIST_KEY,"{broken");a.controller.render();assert.match(a.ids.baseWatchStatus.textContent,/storage unavailable/);
+ for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.equal((html.match(/id="baseWatchForm"/g)||[]).length,1);assert.ok(html.includes('src="/dex/base-watchlist.mjs?v=2"'));assert.ok(html.includes("Solana · Saved tokens"));assert.ok(html.includes("Base · Saved contracts"));}
+});
+
+
+test("direct market watchlist controls use exact Base identity and stay non-executable",()=>{
+ const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
+ const swap=readFileSync(new URL("../../swap/base-market-preview.mjs",import.meta.url),"utf8");
+ assert.equal((dex.match(/data-save-base-contract=/g)||[]).length,2);
+ assert.ok(dex.includes("esc(p.baseToken.address.toLowerCase())"));assert.ok(dex.includes("esc(address.toLowerCase())"));
+ assert.ok(swap.includes("save.dataset.saveBaseContract = contract"));assert.ok(swap.includes('save.type = "button"'));
 });

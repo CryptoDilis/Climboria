@@ -4257,3 +4257,36 @@ The existing registered Player Profile reads per-stack weapon levels from storag
 
 
 - **Reconciliation — 2026-12-01 PHT:** #1256 original head `cb9d7e523515a0f3d034223cbbcdb789f455d1b5` passed 10 returned hosted workflows. Reapplied each exact workshop patch hunk (verified against original base and head) onto registered mastery profile #1283 head `8606ce9a0f71825913b4906888886d28e0f3fea0`, preserving all concurrent Game records and source. Combined verification required; do not merge ahead of #1283 unless combined changes are explicitly accepted. Inspection only; repairs remain gated. Next: actual protected station settlement after approved policy; continue body temperature, fatigue and audio candidates.
+
+
+## Local weather exposure and Body Temperature — 2026-11-29 PHT
+
+`game/play.html` advances the local Body Temperature meter from actual weather, swimming, tent protection and nearby lit campfire. Initial balancing converges toward 36 °C in rain, 35.5 °C in storms and 35 °C in water, with recovery toward 37 °C under shelter or at a lit fire. The meter saves with local survival progress, pauses when hidden and leaves combat and health effects for later balancing. Chromium desktop and landscape touch verified Profile warming at the actual lit hearth, as reported in the original branch record. The Game smoke also checks distinct storm, shelter and swimming outcomes.
+
+## Local fatigue and recovery — 2026-11-29 PHT
+
+`game/play.html` advances local Fatigue from actual sprinting and swimming. Stationary rest reduces it, with faster recovery beside a lit campfire or under the pitched shelter. Fatigue above 60 reduces stamina recovery progressively from 8 points per second to 4.8 at the cap. The Profile shows the current meter and effective recovery. Original branch record reports Chromium desktop and landscape touch verification, scoped storage and distinct test identities. Initial rate tuning awaits playtesting.
+
+- **Reconciliation — 2026-12-01 PHT:** combined original #1220 weather exposure head `0d7070ab28e062579d090c55dfa2f9847307852b` and #1227 fatigue head `66a67c45af74d434220c22ec583c60e8d568d351` on the #1256 workshop candidate `bb4dc68c17f801570e3315a37ae44351123d1b17`. Original play patches reproduce exact respective head content; both apply uniquely to combined target. Preserve entire current canonical record and smoke changes. Fresh main-targeted combined CI required. Do not merge before upstream acceptance unless full combined change is explicitly accepted. No server authority, CP or financial activation. Next: verify combined survival workflows, integrate terrain footsteps and rain ambience, then actual authoritative fishing proof.
+
+
+## Terrain-responsive player footsteps — 2026-11-29 PHT
+
+- Actual grounded travel plays distinct grass, sand, rock or shallow-water steps through the existing effects-volume channel. Cadence follows traveled distance and resets on idle, air, swimming, mute or hidden playback. All four voices share one short cached Web Audio sample.
+- Original branch record reports Chromium desktop and landscape touch verified the four intended filters on actual terrain, with one shared buffer and zero page errors. Physical-device listening remains open.
+
+## Rain ambience and camp shelter — 2026-11-29 PHT
+
+- Existing Game weather drives one quiet ambient rain voice through the current sound-effects channel. The pitched shelter attenuates and muffles rain under its actual roof. Playback requires a browser gesture and stops on mute, hidden playback or clear conditions.
+- Original branch record reports Chromium desktop and landscape touch verification of one loop, standard and covered filters, mute and re-enable, and hidden-playback cleanup using actual shelter geometry and seeded rain.
+
+- **Reconciliation — 2026-12-01 PHT:** combined #1261 terrain footsteps and #1263 shelter rain on #1227 survival candidate `4bd1619863df84df2ea649fab3ad4ef6573c0ac2`. Both original patches independently reproduce the original branch content; combined application preserves the fatigue activity variable in the movement loop. All other target source and canonical record content retained. Fresh main-targeted combined CI required. No public deployment or physical-device listening claimed. Next: verify upstream and combined CI, merge reviewed candidates in dependency order, reconcile redundant PRs, then authoritative fishing activity and remaining Game blockers. No changes to economic or production authority gates.
+
+## Verified Public Alpha integration — 2026-12-01 PHT
+
+- #1283 registered profile: exact head `8606ce9a0f71825913b4906888886d28e0f3fea0`, 14/14 returned workflows passed, merged `6279a666929fe71e32b3f982c91d1dac8e8fb3b1` ([Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46549538999)).
+- #1256 repair inspection: exact head `bb4dc68c17f801570e3315a37ae44351123d1b17`, 14/14 returned workflows passed, merged `7be9ad36fed1d055ba99d41fec73d43a5c5f1a67` ([Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46550060945)).
+- #1227 combined body temperature and fatigue: exact head `c4120995aaf61df51d281e81cf5ed06ad5e1776a`, 10/10 returned workflows passed, head-guarded merge `481c7cbc68c7d3d09a4fa32a5c76dc75fef21662` ([Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46585147673), [NPC browser](https://github.com/CryptoDilis/Climboria/actions/runs/46585147843)). Includes #1220's temperature implementation.
+- #1263 combined terrain footsteps and shelter rain ambience: exact head `5a12627343eb802136f60e2159b4c2c0fc5f18bf`, 10/10 returned workflows passed, head-guarded merge `d7d635edfe74d4efcdb6f2527d40ad04eb31bb2b` ([Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46585279390), [NPC browser](https://github.com/CryptoDilis/Climboria/actions/runs/46585279530)). Includes #1261's footsteps implementation.
+- Fishing candidates: #1317 server cast `1e7256ab2077e8f8d2b30645645c118482fd014b` 4/5, #1319 private inventory settlement `d1dac10c9c7fadf29e74e050c6d190492feecf82` 5/6, #1322 durable completion `1b48e9820c6d196fce7932ebf86d167761178447` 5/6. Gameplay Smoke still running on each at last observation. They remain unmerged, private candidates; no live registered fishing settlement or mastery activation.
+- Next: verify final fishing CI and merge prerequisite chain after checking current main compatibility, couple accepted catch and mastery atomically, review terrain/contact and fish catalog, then registered server gameplay integration and Public Alpha acceptance. Physical-device audio, real-account tests and public deployment remain unverified. Preserve existing release gates, fixed CP economy and no automatic CLIMB. No unrelated source changes. Detailed supplement: [GAME_PUBLIC_ALPHA_CHECKPOINT_2026-12-01.md](GAME_PUBLIC_ALPHA_CHECKPOINT_2026-12-01.md).
