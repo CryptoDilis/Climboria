@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
+import {V4BurnAwareModularBindingVerifierLocal} from "../src/V4BurnAwareModularBindingVerifierLocal.sol";
+import {V4BurnAwareWitnessPolicyFactoryLocal} from "../src/V4BurnAwareWitnessPolicyFactoryLocal.sol";
+import {V4BurnAwareWitnessPolicyLocal} from "../src/V4BurnAwareWitnessPolicyLocal.sol";
 import {V4BurnAwareModularGenesisLocal} from "../src/V4BurnAwareModularGenesisLocal.sol";
 import {V4BurnAwareModularProvenanceLocal} from "../src/V4BurnAwareModularProvenanceLocal.sol";
 import {V4BurnAwareLegacyReserveLocal} from "../src/V4BurnAwareLegacyReserveLocal.sol";
@@ -24,7 +27,7 @@ contract V4BurnAwareModularGenesisLocalTest {
     uint256 constant MARKETING_RAW=3111111108000;
     address constant MARKETING=address(0x100001);
     address constant PAYEE=address(0x100002);
-    V4BurnAwareModularGenesisLocal token;
+    V4BurnAwareModularGenesisLocal public token;
     V4BurnAwareModularProvenanceLocal stage;
     V4BurnAwareLegacyReserveLocal.Terms terms;
     V4LegacyClaimLocal.Claim claimRow;
@@ -96,5 +99,50 @@ contract V4BurnAwareModularGenesisLocalTest {
         vm.chainId(31337);token.enableBurn();
         vm.chainId(8453);vm.prank(MARKETING);vm.expectRevert();token.burn(1);
         require(token.totalBurned()==0);
+    }
+    // Minimal synthetic controller ABI; not a Safe and not production authorization.
+    function validateConfig() external view {require(block.chainid==31337);}
+    function tokenHash() external view returns(bytes32){return address(token).codehash;}
+    function reserveAddress(uint256 i) external view returns(address){return token.reserves(i);}
+    function reserveHash(uint256 i) external view returns(bytes32){return token.reserves(i).codehash;}
+    function witnessAllowed(address a) external pure returns(bool){return a==address(0x45678)||a==address(0x56789)||a==address(0x67890);}
+    function policy() private returns(V4BurnAwareWitnessPolicyLocal p,address[3] memory keys,bytes32[4] memory context){
+        keys=[address(0x45678),address(0x56789),address(0x67890)];
+        context=[bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+        bytes32 expected=keccak256(abi.encode("CLIMB_V4_LOCAL_BURN_AWARE_WITNESS_POLICY_V1",uint256(31337),address(this),keys,context));
+        p=new V4BurnAwareWitnessPolicyFactoryLocal().create(expected);
+    }
+    function testBurnAwareBindingVerifierExactStageAndUntouchedSupply() public {
+        V4BurnAwareModularBindingVerifierLocal v=new V4BurnAwareModularBindingVerifierLocal();
+        bytes32 plan=stage.expectedPlan();bytes32 record=stage.record();
+        (address asset,bytes32 h)=v.verify(address(stage),plan,record,address(this),MARKETING);
+        require(asset==address(token)&&h==asset.codehash);
+        for(uint256 i;i<11;++i){
+            (address a,bytes32 hash)=v.verifyReserve(address(stage),asset,address(this),i);
+            require(a==token.reserves(i)&&hash==a.codehash);
+        }
+        v.verifyLegacy(token.reserves(10),address(this));
+        vm.expectRevert();v.verify(address(stage),bytes32(uint256(1)),record,address(this),MARKETING);
+        bytes memory original=address(stage).code;
+        vm.etch(address(stage),hex"60006000f3");
+        vm.expectRevert();v.verify(address(stage),plan,record,address(this),MARKETING);
+        vm.etch(address(stage),original);
+        token.enableBurn();
+        vm.expectRevert();v.verify(address(stage),plan,record,address(this),MARKETING);
+        vm.prank(MARKETING);token.burn(1);
+        vm.expectRevert();v.verify(address(stage),plan,record,address(this),MARKETING);
+    }
+    function testBurnAwarePolicyBindsBeforeBurnEnableOnly() public {
+        (V4BurnAwareWitnessPolicyLocal p,address[3] memory keys,bytes32[4] memory context)=policy();
+        require(address(p.controller())==address(this)&&p.policyHash()==p.commitment(keys,context));
+        vm.prank(MARKETING);vm.expectRevert();p.bind(keys,context);
+        p.bind(keys,context);
+        require(address(p.attestation().reserve())==token.reserves(10)&&p.attestation().asset()==address(token));
+        require(p.attestationHash()==address(p.attestation()).codehash);
+        vm.expectRevert();p.bind(keys,context);
+        (V4BurnAwareWitnessPolicyLocal second,address[3] memory k,bytes32[4] memory c)=policy();
+        token.enableBurn();
+        vm.expectRevert();second.bind(k,c);
+        require(address(second.attestation())==address(0));
     }
 }
