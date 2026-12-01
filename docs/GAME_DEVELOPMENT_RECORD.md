@@ -51,6 +51,12 @@
 - The registered storage service supplies a transaction-scoped snapshot for the existing authenticated combat projection. It uses current account ownership, storage revision and a separately read ownership index for the equipped main hand. A missing or inconsistent record denies projection. The protected room hit writer still needs to invoke this read inside its hit transaction.
 - All 24 focused storage and combat tests passed. A registered +15 Baseball Bat produced 83.25 damage after equip, an empty main hand produced the existing five-damage punch, and wrong ownership, broken equipment and revoked sessions denied projection. Public combat behavior stays behind the existing gates.
 
+## Crafted repair of registered equipment — 2026-11-29 PHT
+
+- The existing private crafted-kit consumption can now restore durability on the selected registered weapon or shield in the same transaction. The storage service validates the approved repair result, equipment ownership index, live account, inventory revision and existing gear metadata. The equipped weapon can be repaired without changing its enhancement level or history.
+- All 21 focused crafting, equipment and registered-storage tests passed. The combined test crafted a kit, denied repair away from the workbench or without approved authority, injected a write failure with both records rolling back, then consumed exactly one kit under concurrent retry and equipped the restored +15 weapon.
+- The current exercise uses the existing private crafting fixture and an injected repair result. The real workbench binding, repair policy and protected acceptance remain pending.
+
 ## Expedition audio preferences — 2026-11-29 PHT
 
 - The Game saves soundtrack and sound-effect volumes separately on the current browser. Each slider restores its own value and zero remains muted through reload. Invalid saved values fall back to the authored defaults.
