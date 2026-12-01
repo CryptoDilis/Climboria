@@ -447,7 +447,7 @@ test("versioned discovery import and entry script have identical browser module 
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
  assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=3"/g)||[]).length,1);
  assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=3"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=4"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=5"/);
 });
 
 
@@ -514,4 +514,22 @@ test("secondary research bookmarks isolate identical addresses by chain and pres
  assert.equal(data.get("climboria:dex:watchlist:v1"),"legacy");assert.equal(data.get("climboria:dex:watchlist:base:v1"),"base");
  data.set(RESEARCH_KEY,"{broken");assert.throws(()=>changeResearch(storage,"1",address));assert.equal(data.get(RESEARCH_KEY),"{broken");
  for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.ok(html.includes('/dex/research-watchlist.mjs?v=1'));assert.equal((html.match(/id="researchWatchForm"/g)||[]).length,1);}
+});
+
+test("research bookmark entry prefills only validated contracts and never auto-fetches",async()=>{
+ const {initSecondaryEvmResearch}=await import("../../swap/secondary-evm-research.mjs");
+ for(const [network,search,expected,opened] of [
+ ["base","?chain=base&research=56&researchContract="+BASE_TOKEN,BASE_TOKEN,true],
+ ["base","?chain=base&research=1&researchContract=bad","",true],
+ ["base","?chain=base&research=8453&researchContract="+BASE_TOKEN,"",false],
+ ["solana","?chain=base&research=56&researchContract="+BASE_TOKEN,"",false]]){
+ const ids=Object.fromEntries(["secondaryEvmResearch","secondaryEvmForm","secondaryEvmChain","secondaryEvmContract","secondaryEvmStatus","secondaryEvmResults"].map(k=>[k,new El()]));
+ ids.secondaryEvmContract.value="";ids.secondaryEvmResearch.open=false;
+ const doc={documentElement:{dataset:{climboriaSwapNetwork:network}},getElementById:id=>ids[id],createElement:()=>new El(),addEventListener(){}};
+ const scope={setTimeout,clearTimeout,location:{search},addEventListener(){}};
+ let calls=0;initSecondaryEvmResearch({doc,scope,fetchImpl:async()=>{calls++;throw Error("Unexpected automatic fetch")}});
+ assert.equal(calls,0);assert.equal(ids.secondaryEvmContract.value,expected);assert.equal(ids.secondaryEvmResearch.open,opened);
+ assert.equal(doc.documentElement.dataset.climboriaSwapNetwork,network);
+ if(expected)assert.equal(ids.secondaryEvmChain.value,"56");
+ }
 });
