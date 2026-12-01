@@ -498,3 +498,6 @@ test("direct market watchlist controls use exact Base identity and stay non-exec
  assert.ok(dex.includes("esc(p.baseToken.address.toLowerCase())"));assert.ok(dex.includes("esc(address.toLowerCase())"));
  assert.ok(swap.includes("save.dataset.saveBaseContract = contract"));assert.ok(swap.includes('save.type = "button"'));
 });
+
+// Execute shared Solana regression cases in the existing market safety workflow.
+import "../../dex/solana-watchlist.test.cjs";

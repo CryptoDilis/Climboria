@@ -1,0 +1,9 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+require("./solana-watchlist.js");
+const w=globalThis.ClimboriaSolanaWatchlist;
+const mint="So11111111111111111111111111111111111111112",other="11111111111111111111111111111111";
+function storage(raw){return {raw,getItem(){return this.raw},setItem(k,v){assert.equal(k,w.KEY);this.raw=v}}}
+test("exact 32-byte base58 and case-sensitive identity",()=>{assert.equal(w.validMint(mint),true);assert.equal(w.validMint(other),true);for(const v of [null,"SOL","0x"+"a".repeat(40),"z".repeat(44),"1".repeat(33),"0".repeat(32)])assert.equal(w.validMint(v),false)});
+test("deduplicated views preserve legacy data and isolate removal",()=>{const s=storage(JSON.stringify([mint,mint,"legacy",null]));assert.deepEqual(w.read(s),[mint]);const before=s.raw;w.change(s,mint,"add");assert.equal(s.raw,before);w.change(s,other,"add");assert.deepEqual(w.read(s),[other,mint]);w.change(s,mint,"remove");assert.deepEqual(JSON.parse(s.raw),[other,"legacy",null])});
+test("corrupt storage and invalid addresses never overwrite",()=>{for(const raw of ["{broken","{}"]){const s=storage(raw);assert.throws(()=>w.change(s,mint,"add"));assert.equal(s.raw,raw)}const s=storage(null);assert.throws(()=>w.change(s,"SOL","add"));assert.equal(s.raw,null);assert.throws(()=>w.change({getItem:()=>null,setItem:()=>{throw Error("quota")}},mint,"add"))});
+test("both pages load shared implementation before inline scripts",()=>{const fs=require("node:fs"),path=require("node:path");for(const p of ["index.html","../swap/index.html"]){const h=fs.readFileSync(path.join(__dirname,p),"utf8");assert.ok(h.includes('/dex/solana-watchlist.js?v=1'));assert.ok(h.includes("ClimboriaSolanaWatchlist.change"));assert.ok(!h.includes("localStorage.setItem(CLIMBORIA_WATCHLIST_KEY"));}});
