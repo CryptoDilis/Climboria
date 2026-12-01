@@ -38,6 +38,49 @@ export function createRegisteredMasteryProfile({storage, thresholds, resolveOwne
  return Object.freeze({inspectProfile, setProfession});
 }
 
+// Private transaction hook. Only the server fishing completion bridge supplies
+// readProof; the existing inventory receipt and pending proof must both exist
+// in the same transaction. Never expose this hook to a client route.
+export function createRegisteredFishingMasteryCredit({thresholds,readProof,resolveOwner}={}){
+ const room='jarrell-peak', storageRoom='preview-personal-storage-fixture';
+ const ranks=Array.isArray(thresholds)?[...thresholds]:[];
+ if(ranks.length!==RANKS.length-1||!ranks.every((v,i)=>Number.isSafeInteger(v)&&v>(ranks[i-1]??0))||
+  typeof readProof!=='function'||typeof resolveOwner!=='function')throw Error('Explicit fishing mastery authority and thresholds required');
+ const owner=session=>{
+  const o=resolveOwner(session,room);
+  return idOk(session)&&o?.sessionId===session&&o.roomId===room&&o.registered===true&&o.actorType==='player'&&idOk(o.accountId)?o.accountId:null;
+ };
+ return async function credit(tx,session,completionId){
+  const account=owner(session);
+  if(!account||!idOk(completionId))return deny('unverified-fishing-mastery-owner');
+  const proof=await readProof(tx,session,completionId,storageRoom);
+  const verified=async()=>{
+   const p=await readProof(tx,session,completionId,storageRoom);
+   return owner(session)===account&&p?.roomId===storageRoom&&p.sessionId===session&&p.accountId===account&&
+    p.completionId===completionId&&p.verified===true&&p.source==='server-fishing'&&p.quantity===1&&
+    typeof p.itemId==='string'&&p.itemId===proof?.itemId;
+  };
+  if(!(await verified()))return deny('unverified-fishing-mastery-activity');
+  const receipt=await tx.get('game:private:personal-storage:v1:fishing-receipt:'+completionId);
+  if(receipt?.version!==1||receipt.accountId!==account||receipt.completionId!==completionId||
+   receipt.itemId!==proof.itemId||!idOk(receipt.stackId)||!Number.isSafeInteger(receipt.revision)||receipt.revision<1)
+   return deny('fishing-inventory-receipt-required');
+  const claimKey='game:preview:mastery:v1:'+room+':fishing-credit:'+completionId;
+  if(await tx.get(claimKey)!==undefined)return deny('fishing-mastery-replay');
+  const key='game:preview:mastery:v1:'+room+':'+account+':fishing';
+  const prior=await tx.get(key);
+  if(prior!==undefined&&(prior?.version!==1||prior.accountId!==account||prior.skill!=='fishing'||
+   !Number.isSafeInteger(prior.sequence)||prior.sequence<1||prior.sequence===Number.MAX_SAFE_INTEGER))
+   return deny('invalid-stored-mastery');
+  if(!(await verified()))return deny('unverified-fishing-mastery-activity');
+  const sequence=(prior?.sequence??0)+1;
+  await tx.put(key,{version:1,accountId:account,skill:'fishing',sequence});
+  await tx.put(claimKey,{version:1,accountId:account,completionId,sequence});
+  if(!(await verified()))throw Error('Fishing mastery authority changed during credit');
+  return {ok:true,skill:'fishing',validatedActivities:sequence,rank:RANKS[ranks.filter(v=>sequence>=v).length]};
+ };
+}
+
 function createMasteryLedger({ roomId, storage, resolveActivity, thresholds, resolveOwner = () => null } = {}) {
  const rankBoundaries = Array.isArray(thresholds) ? [...thresholds] : [];
  if (typeof storage?.transaction !== 'function' || typeof resolveActivity !== 'function' || typeof resolveOwner !== 'function' ||
