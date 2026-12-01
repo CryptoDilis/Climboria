@@ -217,7 +217,7 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
     const fmt=price;
     const pairAge=n=>String(n);
     `+numberSource+baseSource+`
-    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,shouldAutoRefreshBase,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
+    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,shouldAutoRefreshBase,baseObservationLabel,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
   `,ctx);
   const api=ctx.api;
   assert.equal(api.validBaseMarketPair(valid),true);
@@ -290,14 +290,20 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   // Rebuild the cache with two disjoint successful queries, then fail one.
   nodes.baseSearch.value="";nodes.baseSort.value="mode";api.setMode("trending");
   queryResponses={WETH:[up],USDC:[down]};await api.loadBaseMarkets();assert.equal(api.count(),2);
+  const original=api.baseObservationLabel(up);assert.match(original,/DexScreener · Retrieved · .*provider update time unknown/);
   queryResponses={WETH:Error("unavailable"),USDC:[{...down,priceUsd:"2.75"}]};
   await api.loadBaseMarkets();assert.equal(api.count(),2);
   assert.match(nodes.baseCoverage.textContent,/retained data.*stale/i);
   assert.match(nodes.baseMobileCards.innerHTML,/Retained results may be stale/);
+  assert.equal(api.baseObservationLabel(up),original.replace("Retrieved","Retained observation"));
+  assert.match(api.baseObservationLabel(down),/DexScreener · Retrieved/);
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){assert.ok(target.innerHTML.includes("Retained observation"));assert.ok(target.innerHTML.includes("provider update time unknown"));}
   assert.ok(nodes.baseRows.innerHTML.includes(POOL_A));assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));
   // Fresh duplicate takes precedence over a failed query's stale copy.
   queryResponses={WETH:Error("unavailable"),USDC:[{...up,priceUsd:"3.75"}]};
   await api.loadBaseMarkets();assert.equal(api.count(),1);assert.ok(nodes.baseRows.innerHTML.includes("$3.75"));
+  assert.match(api.baseObservationLabel(up),/DexScreener · Retrieved/);
+  assert.ok(!nodes.baseRows.innerHTML.includes("Retained observation"));
   // A genuine successful empty result clears its previous observations.
   queryResponses={WETH:[],USDC:[]};await api.loadBaseMarkets();assert.equal(api.count(),0);
   assert.match(nodes.baseRows.innerHTML,/No Base pairs match/);
