@@ -1,0 +1,26 @@
+# Game Public Alpha integration checkpoint — 2026-12-01 PHT
+
+Scope: Jarrell’s Peak and Game only. Public Alpha readiness is not yet verified. Preserve existing release gates, fixed CP economy and prohibition on automatic CLIMB rewards. Do not activate protected purchases, PvP or financial functions by implication.
+
+## Verified integration
+
+| PR | Exact tested head | Passed workflows returned | Main merge | Evidence |
+| --- | --- | --- | --- | --- |
+| #1283 Registered Profile mastery/preferences | `8606ce9a0f71825913b4906888886d28e0f3fea0` | 14/14 | `6279a666929fe71e32b3f982c91d1dac8e8fb3b1` | [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46549538999), [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46549539049), [Gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46549539029), [Worker](https://github.com/CryptoDilis/Climboria/actions/runs/46549539158) |
+| #1256 Repair workbench condition inspection | `bb4dc68c17f801570e3315a37ae44351123d1b17` | 14/14 | `7be9ad36fed1d055ba99d41fec73d43a5c5f1a67` | [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46550060945), [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/46550060577), [Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46550060655), [Worker](https://github.com/CryptoDilis/Climboria/actions/runs/46550060784) |
+
+#1258 audio preferences and #1217 camp hydration also confirmed merged. #1283 keeps mastery activation gated; #1256 enables inspection, not protected repair settlement. Both merges used expected-head guards. The #1256 delta from its common ancestor with main was only Game play and Game documentation; concurrent main changes were outside those paths.
+
+## Candidate checkpoints (not release acceptance)
+
+- [ ] #1220 body temperature, `0d7070ab28e062579d090c55dfa2f9847307852b`, 8/8 workflows returned successful.
+- [ ] #1227 combined temperature/fatigue, `4bd1619863df84df2ea649fab3ad4ef6573c0ac2`, 7/7 successful; GitHub reported non-mergeable after #1256 integration. Recheck fresh mergeability and reconcile if needed; this candidate incorporates #1220, so avoid duplicate integration.
+- [ ] #1261 terrain footsteps, `b4b6f1901ad33e3eb6d167bf4da350642c75c372`, 8/8 successful.
+- [ ] #1263 integrated footsteps/rain ambience, `c2a57fcbe2e4692807d3c2d1f0220bf5235aaec9`, 7/7 successful; check dependency overlap before merging. Physical-device audio remains unverified.
+- [ ] Verify current main combined CI and exact public deployment parity; browser smoke on desktop and landscape touch, guest and registered hero creation, world entry, controls, chat, inventory, fishing, combat/death/respawn and reconnect persistence. Test with separate real accounts and physical mobile where required. Report unavailable tests as blocked, not passed.
+- [ ] Implement registered server-ticked fishing from authoritative terrain/grounded state and trusted elapsed time, durable one-time settlement and replay protection, then actual mastery progression and legitimate material acquisition. Do not trust client presence coordinates or client catch claims for protected rewards.
+- [ ] Protected repair activation needs approved policy and station authority; do not enable to meet schedule. Defer nonessential features for Public Alpha.
+
+## Record continuity
+
+Canonical record: [GAME_DEVELOPMENT_RECORD.md](GAME_DEVELOPMENT_RECORD.md). Its full-content GitHub connector retrieval returned zero bytes for the verified #1256 merge, so this supplemental checkpoint preserves the actual evidence without overwriting or truncating that record. Append the verified merge information there when complete source is accessible. Prior checkpoint comment: https://github.com/CryptoDilis/Climboria/pull/1259#issuecomment-7301985793. No new runtime build or live deployment verification was performed in this connector session.
