@@ -236,25 +236,30 @@ contract V4EpochWitnessSafeLocalTest {
         uint256[3] memory pools=[uint256(1),2,8];
         bytes32[3] memory ids;
         for(uint256 i;i<3;++i){
-            uint256 p=pools[i];address v=guard.vault(p);
+            uint256 p=pools[i];address v=guard.vault(p);uint256 month=p==8?1:0;
             bytes32 evidence=bytes32(uint256(101+i));bytes32 salt=bytes32(uint256(201+i));
-            ids[i]=keccak256(abi.encode(uint256(31337),v,address(token),uint256(1),w,uint256(10),evidence,uint256(0),salt,uint256(0)));
-            quorum(abi.encodeCall(guard.proposeDistribution,(p,w,10,evidence,0,salt,0,1,START,START+1 hours)));
+            ids[i]=keccak256(abi.encode(uint256(31337),v,address(token),uint256(1),w,uint256(10),evidence,month,salt,uint256(0)));
+            quorum(abi.encodeCall(guard.proposeDistribution,(p,w,10,evidence,month,salt,0,1,START,START+1 hours)));
         }
         bytes32[9] memory empty;quorum(legacy(false,empty));
         vm.warp(START+2 days);
-        for(uint256 i;i<3;++i)V4DistributionLocal(guard.vault(pools[i])).execute(ids[i]);
-        require(token.balanceOf(w)==30&&guard.recipientAllowed(w));
+        for(uint256 i;i<2;++i)V4DistributionLocal(guard.vault(pools[i])).execute(ids[i]);
+        require(token.balanceOf(w)==20&&guard.recipientAllowed(w));
         quorum(legacy(true,packedSignatures()));
         require(V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+        // Month zero marketing credit was consumed at genesis; month one is the first available.
+        vm.warp(START+30 days);
+        V4DistributionLocal(guard.vault(8)).execute(ids[2]);
+        require(token.balanceOf(w)==30&&guard.recipientAllowed(w));
     }
     function testBaselineWitnessCanReceiveApprovedMilestoneAndDaoPayments() public {
         address w=witnessKeys()[1];
         V4MilestoneLocal.Request memory x=mreq(1);x.recipient=w;
         V4DaoAuthorizationLocal.Request memory y=dreq(2);y.recipient=w;
         approve(x);vote(y);quorum(sched(5,milestone.digest(x)));quorum(sched(6,dao.digest(y)));
-        vm.warp(START+2 days);
-        quorum(md(x));quorum(dd(y));
+        vm.warp(START+2 days);quorum(md(x));
+        // DAO requires an additional 48 hours AFTER the one-day ballot closes.
+        vm.warp(START+3 days);quorum(dd(y));
         require(token.balanceOf(w)==30&&guard.recipientAllowed(w));
     }
     function testSeparatedPolicyRejectsControllerWithoutWitnessEligibility() public {
