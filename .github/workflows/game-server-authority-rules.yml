@@ -26,6 +26,8 @@ on:
       - "game/multiplayer/jarrell-freshwater-fishing-contact.test.mjs"
       - "game/multiplayer/jarrell-coastal-fishing-contact.mjs"
       - "game/multiplayer/jarrell-coastal-fishing-contact.test.mjs"
+      - "game/multiplayer/private-fishing-catalog.mjs"
+      - "game/multiplayer/private-fishing-catalog.test.mjs"
       - "game/multiplayer/server-ground-movement.mjs"
       - "game/multiplayer/server-ground-movement.test.mjs"
       - "game/multiplayer/server-fishing-cast.mjs"
