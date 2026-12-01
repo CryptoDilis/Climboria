@@ -1208,4 +1208,21 @@ html[data-climboria-swap-network="base"] .solana-only-trust,html[data-climboria-
 .secondary-evm-research input,.secondary-evm-research select,.secondary-evm-research button{width:100%;min-width:0;min-height:42px;font-size:14px}
 .secondary-evm-research p{overflow-wrap:anywhere}
 .secondary-wallet-card{margin-top:12px;border-top:1px solid #4c5d77;padding-top:10px}.secondary-wallet-card h4{margin:0;font-size:14px;color:#efb72e}.secondary-wallet-card .base-swap-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.secondary-wallet-card #secondaryWalletAddress{overflow-wrap:anywhere;font-size:13px;color:#e2eaf6}
+
+/* Summit exchange polish: typography and focus, no new controls or execution. */
+html[data-climboria-swap-network="base"] .trade-layout .card{border-color:#5788d7!important;background:linear-gradient(145deg,#152d4e,#101d31 45%,#0a1525)!important;box-shadow:inset 0 1px #b6d0ff26,0 12px 32px #03091466!important}
+html[data-climboria-swap-network="base"] .base-market-panel,html[data-climboria-swap-network="base"] .base-swap-card{border-color:#426796!important;background:linear-gradient(145deg,#152941,#0c192b)!important}
+.base-swap-identity{border-color:#5788d7;background:linear-gradient(135deg,#152f58,#0e1b30);box-shadow:inset 0 1px #b6d0ff22}
+html[data-climboria-swap-network="base"] .base-swap-card h3,html[data-climboria-swap-network="base"] .base-market-panel h3{font-family:Inter,system-ui,sans-serif;font-weight:750;letter-spacing:-.025em}
+.base-swap-card :is(input,select),.base-market-panel input{background:#09172b;border-color:#47678f}
+.base-swap-result{font-variant-numeric:tabular-nums lining-nums}
+.trade-layout :is(button,a,input,select,summary):focus-visible,.mobile-workspace-tabs button:focus-visible{outline:2px solid #f5bf36!important;outline-offset:3px}
+html[data-climboria-swap-network="base"] .base-swap-card button:not(:disabled):hover,html[data-climboria-swap-network="base"] .base-market-panel button:not(:disabled):hover{border-color:#f5bf36}
+#swapExternalBaseHandoff a:focus-visible{outline:2px solid #f5bf36!important;outline-offset:3px}
+@media(max-width:760px){
+ .chain-switch .tab,.base-swap-card button,.base-market-panel form button{min-height:44px}
+ .base-swap-card :is(input,select),.base-market-panel input{font-size:16px;min-height:44px}
+ .base-swap-identity a{line-height:1.5}
+}
+@media(prefers-reduced-motion:reduce){.trade-layout .tab,.mobile-workspace-tabs button,.base-swap-card button{transition:none!important;animation:none!important}}
 </style></body></html>
