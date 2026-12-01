@@ -1,5 +1,10 @@
 # Climboria Game Development Record
 
+## Registered combat and repair reconciliation — 2026-12-01 PHT
+
+- [#1252](https://github.com/CryptoDilis/Climboria/pull/1252) merged at `9c1d15123aa1488620daefba711016ee4b9a2931` after five green hosted workflows. [#1253](https://github.com/CryptoDilis/Climboria/pull/1253) merged at `02323e5f71b668aa6c94285a51e626d721aae612` after all five workflows passed, including [enhancement](https://github.com/CryptoDilis/Climboria/actions/runs/46482484946), [runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46482485260), [gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46482485269). Both are private integration, no public activation.
+- [#1254](https://github.com/CryptoDilis/Climboria/pull/1254) reconciled with current main including atomic repair; retains both repair and wear authority providers and exported transaction methods. Existing wear candidate's 43 local tests are reported by its author, fresh combined hosted checks required. Next: verify combined CI, merge only on green; keep production wear rates and release gates disabled.
+
 ## Modern weapon enhancement integration — 2026-11-29 PHT
 
 - [#1231](https://github.com/CryptoDilis/Climboria/pull/1231) merged into main at `5d88aa49b312fedb1d9c78703b7dda7487986e9d`. All 16 checks passed at `41f8c52eba0b14e582d7679bc4ddc4da3458bd6a`, including the [Enhancement and Guide Browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236306146), [full gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46236306113) and [focused desktop NPC browser run](https://github.com/CryptoDilis/Climboria/actions/runs/46236302638). The modal fix restored focus to its opener after closing. The merge preserved registered capacity upgrades [#1221](https://github.com/CryptoDilis/Climboria/pull/1221) and registered death history [#1226](https://github.com/CryptoDilis/Climboria/pull/1226).
@@ -41,20 +46,31 @@
 - Reservation, settlement and stale recovery now validate the actual registered personal-storage record. Settlement checks both the existing record and the proposed result before updating the weapon, materials or CP. The storage validator enforces the same item registry, slots, stack quantities, capacity configuration, equipment references and gear metadata used by the existing service.
 - All 17 focused storage and SQLite settlement cases passed, including restart, concurrent replay, rollback and refusal to charge an already reserved attempt after stored durability became invalid. Material weight and recipe in the SQLite fixture are synthetic. Worker purchase bindings and authoritative station proof remain pending.
 
+## Weapon wear in the private combat checkpoint — 2026-11-29 PHT
+
+- The optional private hit writer can commit approved weapon wear in the same transaction as attacker cooldown and target health. The effect verifies the equipped stack, registered owner and exact storage revision. It leaves the weapon level and enhancement attempts intact.
+- All 43 focused storage, combat, checkpoint and gateway tests passed. A valid hit brought an owned +15 weapon to zero durability once, and its next attack was denied. An unapproved wear effect rolled back both combat records and the item. The test passed a fixture wear result. Production wear rates, authorization and release remain open.
+
+## Durable registered weapon damage in the private combat runtime — 2026-11-29 PHT
+
+- The optional private combat runtime reads the registered equipped weapon from the real storage service and applies its catalog damage in integer hundredths. It revalidates storage revision, weapon, identity and ownership within the checkpoint transaction before and after writes. HP and cooldown commit together. Revoked authority rolls back the hit and quarantines the in-memory room before it can acknowledge damage.
+- All 41 focused tests passed. A +15 Baseball Bat dealt 83.25 damage and the target rejoined a fresh room with 416.75 health. Revocation during checkpoint writes left the target at 500 on restart. The existing five-damage mode and legacy v1 checkpoints passed. The option remains private, and the public and protected Worker routes retain their current rules.
+
 ## Registered weapon projection for authoritative combat — 2026-11-29 PHT
 
 - The registered storage service supplies a transaction-scoped snapshot for the existing authenticated combat projection. It uses current account ownership, storage revision and a separately read ownership index for the equipped main hand. A missing or inconsistent record denies projection. The protected room hit writer still needs to invoke this read inside its hit transaction.
 - All 24 focused storage and combat tests passed. A registered +15 Baseball Bat produced 83.25 damage after equip, an empty main hand produced the existing five-damage punch, and wrong ownership, broken equipment and revoked sessions denied projection. Public combat behavior stays behind the existing gates.
 
-## Playable repair workbench inspection — 2026-11-29 PHT
+## Crafted repair of registered equipment — 2026-11-29 PHT
 
-- The workshop bench mesh and interaction now share one position. Grounded use within range opens a condition panel showing the registered gear with persisted durability. Equipment changes and repair purchases are unavailable from this panel.
-- Playable Chromium and the local Workerd SQLite Profile verified keyboard and landscape touch inspection, out-of-range and airborne denial, persisted condition and clearing on sign-out. Production repair rules and workbench authority remain pending.
+- The existing private crafted-kit consumption can now restore durability on the selected registered weapon or shield in the same transaction. The storage service validates the approved repair result, equipment ownership index, live account, inventory revision and existing gear metadata. The equipped weapon can be repaired without changing its enhancement level or history.
+- All 21 focused crafting, equipment and registered-storage tests passed. The combined test crafted a kit, denied repair away from the workbench or without approved authority, injected a write failure with both records rolling back, then consumed exactly one kit under concurrent retry and equipped the restored +15 weapon.
+- The current exercise uses the existing private crafting fixture and an injected repair result. The real workbench binding, repair policy and protected acceptance remain pending.
 
 ## Expedition audio preferences — 2026-11-29 PHT
 
 - The Game saves soundtrack and sound-effect volumes separately on the current browser. Each slider restores its own value and zero remains muted through reload. Invalid saved values fall back to the authored defaults.
-- Playable Chromium desktop and landscape touch verified independent controls and labels, reload persistence, and that a muted effects setting does not open a Web Audio context. Re-enabling effects restored normal playback. All 20 reported checks passed at `e40821f3eec1977e89f5ce0ce604cf330941a3bf`. [#1258](https://github.com/CryptoDilis/Climboria/pull/1258) merged at `b6b1891d33972ea608936df7ac2a6891be195cf3`. Physical listening tests and deployment verification remain open.
+- Playable Chromium desktop and landscape touch verified independent controls and labels, reload persistence, and that a muted effects setting does not open a Web Audio context. Re-enabling effects restored normal playback. Exact hosted CI and listening tests on physical devices remain open.
 
 ## Registered encumbrance in playable movement — 2026-11-29 PHT
 
@@ -4210,3 +4226,34 @@ Hosted Guide run `46233043358` found that the shared modal button removed the ca
 ## Authenticated weapon enhancement projection — 2026-11-29 PHT
 
 The existing registered Player Profile reads per-stack weapon levels from storage and derives actual damage from the shared policy. Legacy weapons resolve to +0. The vault and death-recovery paths preserve enhancement metadata, including when a different authorized player claims the drop. A wrong account receives no gear. All 101 focused tests passed. Local Workerd SQLite and Chromium desktop and landscape touch displayed a seeded +15 Baseball Bat at 83.25 damage and cleared it on sign-out. The protected enhancement station still requires trusted station presence and approved material recipes and weights.
+
+## Modern equipment, materials and profession checkpoints — 2026-12-01 PHT
+
+| Pull request | Verified head | Main merge | Hosted evidence |
+| --- | --- | --- | --- |
+| [#1275](https://github.com/CryptoDilis/Climboria/pull/1275) | `18256207edef46165803fb2438fb3f2cf1bd62b0` | `69a4a915109b50ed5951f64b78760c1a588c0e28` | [Enhancement and Guide Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46298627436), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46298627316) |
+| [#1277](https://github.com/CryptoDilis/Climboria/pull/1277) | `02282f83ce54fc5585435cb690b1ed64d4b73974` | `97daeb2635693368a80aadba273c51de1b56f789` | [Enhancement and Guide Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46300305151), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46300305121) |
+| [#1279](https://github.com/CryptoDilis/Climboria/pull/1279) | `1b8a2ff19f01d70d478ebc0bc8983ca08c320b49` | `00bbb2927b42c86d4132e62565d9b73f3bbfe8b0` | [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46303352932), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46303352910) |
+| [#1281](https://github.com/CryptoDilis/Climboria/pull/1281) | `8ce24865f0b8743babc9816016657865931a07b8` | `b63ac03d44e1f5aff5801f447f80a3c8754cd64f` | [Gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46317381033), [Preview Worker](https://github.com/CryptoDilis/Climboria/actions/runs/46317381076), [Private Living World](https://github.com/CryptoDilis/Climboria/actions/runs/46317381007), [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46317381013), [Gameplay](https://github.com/CryptoDilis/Climboria/actions/runs/46317381041), [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/46317381057) |
+
+- All five reported workflows passed for #1275 and #1277, and all six for #1279 and #1281. The equipment and material PRs preserve the 14 weapons, 17 clothing items, 10 accessories, three shields, and 15 material candidates. Catalog attributes and enhancement previews remain subject to production review.
+- The profession PRs preserve 18 modern preferences, 10 skill tracks and the read-only combined private projection. #1281 passed its desktop and landscape browser fixture and merged with GitHub's head guard. Registered gameplay credit and production acceptance remain open. Deployment was not verified for these checkpoints.
+
+## Registered Player Profile mastery and preferences — 2026-12-01 PHT
+
+- The protected Game Worker returns the owner-scoped mastery snapshot through the existing authenticated Profile read. A separate bearer-authenticated preference mutation uses the existing Durable Object transaction and revision check. The playable Profile renders the combined snapshot and permits selecting or removing preferences. The release flag is unset and the Worker requires explicit approved rank thresholds.
+- Local Node verification covers account isolation, rejected stale revisions, persistence across room reconstruction, and zero progression from preference selection. Hosted verification, browser walkthrough and deployment acceptance are pending.
+- Next implement a registered server-ticked fishing cast and completion using authoritative position, grounded state, and elapsed time. Public room movement presently accepts client position updates for presence, and the local fishing timer cannot issue trustworthy completions. Bind the server completion and durable replay protection before awarding mastery.
+
+- **Reconciliation checkpoint:** #1283 original head `28ab092f0252f773e922d300ef8f2a6021cd95f9` passed all 14 returned hosted workflows, including [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46481766906), [Worker runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46481766970), and [authenticated gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46481766908). Main advanced seven commits, including Game play and documentation changes. Reconciled exact nonoverlapping patch hunks into current main; fresh combined CI required. No production activation. Next: server-ticked fishing proof and durable one-time completion; preserve release gates.
+
+- **Reconciliation update:** the prior registered profile head `24e13fe08e2b97730eb562f12ef9449ffb0ba1c5` passed all 14 hosted workflows, including [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46546001765) and [NPC Focused Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46546001823). Main now includes verified #1252, #1253, and #1254. #1254 exact head `7764d366d41cd8b48095ab9890508ca79b41964b` passed all six workflows and merged at `ebdaaadbd214d0ca076329626fcfcf156a438bb1`. Combined CI required. No production activation.
+
+
+## Playable repair workbench inspection — 2026-11-29 PHT
+
+- The workshop bench mesh and interaction now share one position. Grounded use within range opens a condition panel showing the registered gear with persisted durability. Equipment changes and repair purchases are unavailable from this panel.
+- Playable Chromium and the local Workerd SQLite Profile verified keyboard and landscape touch inspection, out-of-range and airborne denial, persisted condition and clearing on sign-out. Production repair rules and workbench authority remain pending.
+
+
+- **Reconciliation — 2026-12-01 PHT:** #1256 original head `cb9d7e523515a0f3d034223cbbcdb789f455d1b5` passed 10 returned hosted workflows. Reapplied each exact workshop patch hunk (verified against original base and head) onto registered mastery profile #1283 head `8606ce9a0f71825913b4906888886d28e0f3fea0`, preserving all concurrent Game records and source. Combined verification required; do not merge ahead of #1283 unless combined changes are explicitly accepted. Inspection only; repairs remain gated. Next: actual protected station settlement after approved policy; continue body temperature, fatigue and audio candidates.

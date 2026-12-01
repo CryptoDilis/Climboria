@@ -841,13 +841,15 @@
      storage={...inventory,backpackItems:validItems?items:null,vaultItems,equipment:validEquipment?equipped:null,
       upgrades:validUpgrades?quotes:null,deaths:validDeaths?deaths:null};
     }
+    const mastery=cp.mastery?.ok===true?cp.mastery:null;
+    if(mastery)storageWriteOwner=session.user.id;
     publishEncumbrance(storage?.affectsGameplay===true?{
      movementRate:1-storage.movementPenalty/100,attackRate:1-storage.attackSpeedPenalty/100,
      staminaMultiplier:1+storage.staminaCostIncrease/100,
      full:storage.occupied===storage.slots||storage.grams>=storage.capacityGrams
     }:null,session.user.id);
-    if(cpAvailable||storage)publishCpProfile({
-     ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),storage
+    if(cpAvailable||storage||mastery)publishCpProfile({
+     ...(cpAvailable?{balance:cp.balance,unmined:cp.unmined,circulating:cp.circulating}:{}),storage,mastery
     });
    }catch{}
    finally{clearTimeout(timer);if(cpProfileRead===request)cpProfileRead=null}
@@ -883,6 +885,7 @@
   })();
  }
  document.addEventListener('climboria:equipment-change',event=>mutateRegisteredStorage(event,'/storage/equipment','Equipment'));
+ document.addEventListener('climboria:profession-change',event=>mutateRegisteredStorage(event,'/mastery/profession','Profession preference'));
  document.addEventListener('climboria:capacity-upgrade',event=>mutateRegisteredStorage(event,'/storage/upgrade','Capacity'));
  document.addEventListener('climboria:cp-profile-open',()=>refreshCpProfile());
  window.addEventListener('pagehide',()=>{

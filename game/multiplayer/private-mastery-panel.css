@@ -1,4 +1,4 @@
-/* Scoped, private preview styling; not loaded by public gameplay. */
+/* Scoped styling for the mastery panel. */
 .private-mastery-panel {
   box-sizing: border-box;
   color: #f4eee1;
@@ -34,3 +34,14 @@
 /* Related skill affinities remain visibly distinct from preference state. */
 .private-mastery-panel .mastery-skills + .mastery-title { margin-top: 24px; }
 .private-mastery-panel .profession-affinities { margin: 3px 0 0; color: #d4dbe2; font-size: 0.875em; }
+
+.private-mastery-panel .profession-preference {
+  margin-inline-start: 8px;
+  padding: 4px 8px;
+  border: 1px solid #806238;
+  border-radius: 5px;
+  background: #101923;
+  color: #ffe3a3;
+  font: inherit;
+  cursor: pointer;
+}

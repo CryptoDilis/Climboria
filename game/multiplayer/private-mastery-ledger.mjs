@@ -26,15 +26,27 @@ const deny = reason => ({ ok: false, reason });
 // Private storage fixture. The room must resolve completed activity from trusted
 // state and assign a contiguous per-account, per-skill sequence. Client claims
 // about a skill, amount or sequence never enter the ledger.
-export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, thresholds, resolveOwner = () => null } = {}) {
+export function createPrivateMasteryLedger(options = {}) {
+ if (options.roomId !== ROOM) throw Error('Private mastery fixture room required');
+ return createMasteryLedger(options);
+}
+
+export function createRegisteredMasteryProfile({storage, thresholds, resolveOwner} = {}) {
+ const {inspectProfile, setProfession} = createMasteryLedger({
+  roomId: 'jarrell-peak', storage, thresholds, resolveOwner, resolveActivity: () => null,
+ });
+ return Object.freeze({inspectProfile, setProfession});
+}
+
+function createMasteryLedger({ roomId, storage, resolveActivity, thresholds, resolveOwner = () => null } = {}) {
  const rankBoundaries = Array.isArray(thresholds) ? [...thresholds] : [];
- if (roomId !== ROOM || typeof storage?.transaction !== 'function' || typeof resolveActivity !== 'function' || typeof resolveOwner !== 'function' ||
+ if (typeof storage?.transaction !== 'function' || typeof resolveActivity !== 'function' || typeof resolveOwner !== 'function' ||
      rankBoundaries.length !== RANKS.length - 1 ||
      !rankBoundaries.every((value, index) => Number.isSafeInteger(value) && value > (rankBoundaries[index - 1] ?? 0)))
   throw new Error('Explicit private mastery storage, activity authority and rank thresholds required');
 
  let unavailable = false;
- const keyFor = (accountId, skill) => 'game:preview:mastery:v1:' + ROOM + ':' + accountId + ':' + skill;
+ const keyFor = (accountId, skill) => 'game:preview:mastery:v1:' + roomId + ':' + accountId + ':' + skill;
  const validRecord = (prior, accountId, skill) => prior !== null && typeof prior === 'object' &&
   prior.version === 1 && prior.accountId === accountId && prior.skill === skill &&
   Number.isSafeInteger(prior.sequence) && prior.sequence > 0;
@@ -42,8 +54,8 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
   rank: RANKS[rankBoundaries.filter(boundary => sequence >= boundary).length] });
 
  function accountFor(sessionId) {
-  const owner = resolveOwner(sessionId, ROOM);
-  return owner?.sessionId === sessionId && owner.roomId === ROOM && idOk(owner.accountId)
+  const owner = resolveOwner(sessionId, roomId);
+  return owner?.sessionId === sessionId && owner.roomId === roomId && idOk(owner.accountId)
    ? owner.accountId : null;
  }
 
@@ -69,7 +81,7 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
    return deny('mastery-storage-unavailable');
   }
  }
- const preferenceKey = accountId => 'game:preview:professions:v1:' + ROOM + ':' + accountId;
+ const preferenceKey = accountId => 'game:preview:professions:v1:' + roomId + ':' + accountId;
  const validPreference = (p,accountId) => p && p.version===1 && p.accountId===accountId &&
   Number.isSafeInteger(p.revision) && p.revision>0 && Array.isArray(p.selected) &&
   p.selected.length<=Object.keys(PROFESSIONS).length && p.selected.every(id=>canonicalProfession(id)!==null) &&
@@ -116,9 +128,9 @@ export function createPrivateMasteryLedger({ roomId, storage, resolveActivity, t
   return professionProfile(sessionId,{id:canonical,selected,revision});
  }
  function verifiedActivity(sessionId, activityId) {
-  const proof = resolveActivity(sessionId, activityId, ROOM);
+  const proof = resolveActivity(sessionId, activityId, roomId);
   if (!proof || proof.sessionId !== sessionId || proof.activityId !== activityId ||
-      proof.roomId !== ROOM || !idOk(proof.accountId) || !SKILLS.has(proof.skill) ||
+      proof.roomId !== roomId || !idOk(proof.accountId) || !SKILLS.has(proof.skill) ||
       !Number.isSafeInteger(proof.sequence) || proof.sequence <= 0) return null;
   return { accountId: proof.accountId, skill: proof.skill, sequence: proof.sequence };
  }
