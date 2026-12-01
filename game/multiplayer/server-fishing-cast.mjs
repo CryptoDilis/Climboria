@@ -86,5 +86,14 @@ export function createServerFishingCast({movement,sites,resolveOwner,verifyConta
   // No reward consumer is wired. Disconnect/restart clears unfinished casts.
   return {ok:true,reason:'validated-cast',siteId:c.site.id,accountId:c.accountId};
  }
- return Object.freeze({begin,tick,reel,cancel:sessionId=>casts.delete(sessionId)});
+ // Owner-scoped, read-only phase projection; no future bite time exposed.
+ function status(sessionId){
+  const c=casts.get(sessionId);
+  if(!c)return {ok:true,phase:'idle'};
+  const now=clock(),o=validObservation(sessionId,c,now);
+  if(!o||now<c.lastTick||now-c.lastTick>MAX_AGE||o.observedAtMs<c.lastObservation||
+   (c.biteAt!==null&&now-c.biteAt>=BITE_WINDOW))return {ok:true,phase:'idle'};
+  return {ok:true,phase:c.biteAt===null?'waiting':'bite'};
+ }
+ return Object.freeze({begin,tick,reel,status,cancel:sessionId=>casts.delete(sessionId)});
 }
