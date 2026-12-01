@@ -4257,3 +4257,14 @@ The existing registered Player Profile reads per-stack weapon levels from storag
 
 
 - **Reconciliation — 2026-12-01 PHT:** #1256 original head `cb9d7e523515a0f3d034223cbbcdb789f455d1b5` passed 10 returned hosted workflows. Reapplied each exact workshop patch hunk (verified against original base and head) onto registered mastery profile #1283 head `8606ce9a0f71825913b4906888886d28e0f3fea0`, preserving all concurrent Game records and source. Combined verification required; do not merge ahead of #1283 unless combined changes are explicitly accepted. Inspection only; repairs remain gated. Next: actual protected station settlement after approved policy; continue body temperature, fatigue and audio candidates.
+
+
+## Local weather exposure and Body Temperature — 2026-11-29 PHT
+
+`game/play.html` advances the local Body Temperature meter from actual weather, swimming, tent protection and nearby lit campfire. Initial balancing converges toward 36 °C in rain, 35.5 °C in storms and 35 °C in water, with recovery toward 37 °C under shelter or at a lit fire. The meter saves with local survival progress, pauses when hidden and leaves combat and health effects for later balancing. Chromium desktop and landscape touch verified Profile warming at the actual lit hearth, as reported in the original branch record. The Game smoke also checks distinct storm, shelter and swimming outcomes.
+
+## Local fatigue and recovery — 2026-11-29 PHT
+
+`game/play.html` advances local Fatigue from actual sprinting and swimming. Stationary rest reduces it, with faster recovery beside a lit campfire or under the pitched shelter. Fatigue above 60 reduces stamina recovery progressively from 8 points per second to 4.8 at the cap. The Profile shows the current meter and effective recovery. Original branch record reports Chromium desktop and landscape touch verification, scoped storage and distinct test identities. Initial rate tuning awaits playtesting.
+
+- **Reconciliation — 2026-12-01 PHT:** combined original #1220 weather exposure head `0d7070ab28e062579d090c55dfa2f9847307852b` and #1227 fatigue head `66a67c45af74d434220c22ec583c60e8d568d351` on the #1256 workshop candidate `bb4dc68c17f801570e3315a37ae44351123d1b17`. Original play patches reproduce exact respective head content; both apply uniquely to combined target. Preserve entire current canonical record and smoke changes. Fresh main-targeted combined CI required. Do not merge before upstream acceptance unless full combined change is explicitly accepted. No server authority, CP or financial activation. Next: verify combined survival workflows, integrate terrain footsteps and rain ambience, then actual authoritative fishing proof.
