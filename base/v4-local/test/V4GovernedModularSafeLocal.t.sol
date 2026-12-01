@@ -451,7 +451,8 @@ contract V4GovernedModularSafeLocalTest {
         vm.etch(address(a),original);
         require(p.verify(terms,sig));
         vm.chainId(84532);vm.expectRevert();p.verify(terms,sig);
-        vm.expectRevert();new V4LegacyWitnessPolicyLocal(guard,p.policyHash());
+        bytes32 expected=p.policyHash();
+        vm.expectRevert();new V4LegacyWitnessPolicyLocal(guard,expected);
     }
     function testExistingSafeActivationStillBypassesStandaloneWitnessPolicy() public {
         V4LegacyWitnessPolicyLocal p=pinnedPolicy(witnessKeys(),witnessContext());
