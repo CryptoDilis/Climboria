@@ -7,7 +7,8 @@ export const BASE_CHAIN_ID = 8453;
 export const BASE_MARKET_ENDPOINT = "https://api.dexscreener.com/latest/dex/tokens/";
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const MAX_PAIRS = 8;
-const MAX_RESPONSE_CHARS = 450000;
+const MAX_RESPONSE_BYTES = 450000;
+const LOOKUP_TIMEOUT_MS = 10000;
 
 export function canonicalBaseAddress(value) {
   return typeof value === "string" && ADDRESS_RE.test(value.trim())
@@ -78,6 +79,40 @@ export function baseMarketUrl(contract) {
   return value ? BASE_MARKET_ENDPOINT + value : null;
 }
 
+// Shared bounded, read-only transport for Base and secondary EVM discovery.
+// Distinguish invalid provider payloads from a genuine empty list of pools.
+export async function readEvmMarketResponse(response, signal) {
+  if (!response?.ok) { try { await response?.body?.cancel(); } catch {} throw Error("Market provider unavailable"); }
+  const type = response.headers?.get("content-type") || "";
+  const declared = response.headers?.get("content-length");
+  if (!/^application\/json\s*(?:;|$)/i.test(type) ||
+      (declared !== null && declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > MAX_RESPONSE_BYTES))) {
+    try { await response.body?.cancel(); } catch {}
+    throw Error("Invalid or oversized market response");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw Error("Missing market response body");
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  let bytes=0, text="";
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const {done,value}=await reader.read();
+      signal?.throwIfAborted();
+      if(done) break;
+      bytes+=value.byteLength;
+      if(bytes>MAX_RESPONSE_BYTES) throw Error("Oversized market response");
+      text+=decoder.decode(value,{stream:true});
+    }
+    const payload=JSON.parse(text+decoder.decode());
+    if(!Array.isArray(payload?.pairs)) throw Error("Invalid market response schema");
+    return payload;
+  } catch(error) {
+    try { await reader.cancel(); } catch {}
+    throw error;
+  } finally { reader.releaseLock(); }
+}
+
 const usd = value => value === null
   ? "—" : new Intl.NumberFormat("en-US", {
       style:"currency", currency:"USD", maximumFractionDigits:value < 1 ? 8 : 2
@@ -102,8 +137,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   const sync = () => {
     const onBase = baseSelected();
     panel.hidden = !onBase;
-    if (!onBase) reset("Select Base to inspect ERC-20 pool data.");
-    else if (!results.childElementCount) status.textContent =
+    if (!onBase) { input.value=""; reset("Select Base to inspect ERC-20 pool data."); }
+    else if (!activeController && !results.childElementCount) status.textContent =
       "Enter an exact Base ERC-20 contract address (0x + 40 hex characters).";
   };
   const render = (pairs, contract) => {
@@ -152,6 +187,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     explorer.textContent = "Inspect the exact ERC-20 contract on BaseScan";
     results.appendChild(explorer);
   };
+  input.addEventListener("input", () => reset("Contract changed. Select Find Base pools to load current data."));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!baseSelected()) { reset("Base is not selected. No Base request sent."); return; }
@@ -164,19 +200,16 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     const request = sequence;
     const controller = new AbortController();
     activeController = controller;
-    const timeout = scope.setTimeout?.(() => controller.abort(), 10000);
+    const timeout = scope.setTimeout?.(() => controller.abort(), LOOKUP_TIMEOUT_MS);
+    const current = () => request === sequence && baseSelected() && canonicalBaseAddress(input.value) === contract;
     try {
       const response = await fetchImpl(baseMarketUrl(contract), {
-        method:"GET", cache:"no-store", headers:{ accept:"application/json" },
+        method:"GET", redirect:"error", credentials:"omit", cache:"no-store", headers:{ accept:"application/json" },
         signal:controller.signal
       });
-      if (!response.ok) throw new Error("Market data provider HTTP " + response.status);
-      const declared = Number(response.headers?.get("content-length") || 0);
-      if (declared > MAX_RESPONSE_CHARS) throw new Error("Market data response too large");
-      const raw = await response.text();
-      if (raw.length > MAX_RESPONSE_CHARS) throw new Error("Market data response too large");
-      const parsed = JSON.parse(raw);
-      if (request !== sequence || !baseSelected() || canonicalBaseAddress(input.value) !== contract) return;
+      const parsed = await readEvmMarketResponse(response,controller.signal);
+      if (!current()) return;
+      if (controller.signal.aborted) throw Error("Market lookup timed out");
       const pairs = parseBaseMarketPairs(parsed, contract);
       if (!pairs.length) {
         status.textContent = "No Base pools with matching contract and positive reported liquidity. No price was inferred.";
@@ -185,7 +218,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
       render(pairs, contract);
       status.textContent = "Found " + pairs.length + " Base pool(s). These are third-party market observations, NOT executable quotes, approved assets or wallet transactions.";
     } catch (error) {
-      if (request === sequence && baseSelected()) {
+      if (current()) {
         results.replaceChildren();
         status.textContent = "Base market lookup unavailable. No quote or transaction prepared.";
       }
@@ -196,6 +229,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   });
   doc.getElementById("chainBase")?.addEventListener("click", sync);
   doc.getElementById("chainSolana")?.addEventListener("click", sync);
+  doc.addEventListener?.("climboria:managed-provider-pair-change",sync);
   scope.addEventListener?.("popstate", () => scope.setTimeout?.(sync, 0));
   sync();
   // A read-only DEX-to-Swap link can prefill an exact Base contract, never

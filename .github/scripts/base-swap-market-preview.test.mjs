@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BASE_CHAIN_ID, BASE_MARKET_ENDPOINT, canonicalBaseAddress,
-  parseBaseMarketPairs, parseEvmMarketPairs, baseMarketUrl, initializeBaseMarketPreview
+  parseBaseMarketPairs, parseEvmMarketPairs, baseMarketUrl, initializeBaseMarketPreview, readEvmMarketResponse
 } from "../../swap/base-market-preview.mjs";
 
 const BASE_TOKEN = "0x" + "a".repeat(40);
@@ -84,10 +84,11 @@ class El {
 function fixture(fetchImpl, { network = "solana", search = "" } = {}) {
   const ids=Object.fromEntries(["baseMarketPanel","baseMarketForm","baseMarketContract",
     "baseMarketStatus","baseMarketResults","chainBase","chainSolana"].map(k=>[k,new El()]));
-  const doc={ documentElement:{dataset:{climboriaSwapNetwork:network}},getElementById(id){return ids[id]},createElement(){return new El()} };
+  const events=new Map();
+  const doc={ documentElement:{dataset:{climboriaSwapNetwork:network}},getElementById(id){return ids[id]},createElement(){return new El()},addEventListener(name,fn){events.set(name,fn)} };
   const scope={ fetch:fetchImpl, setTimeout,clearTimeout,location:{search},addEventListener(){} };
   const controller=initializeBaseMarketPreview({doc,scope,fetchImpl});
-  return {ids,doc,controller};
+  return {ids,doc,controller,events};
 }
 test("Base explorer never contacts provider on Solana or malformed input", async()=>{
   let requests=0;
@@ -112,7 +113,7 @@ test("Base explorer renders real matching pool data safely without signing or qu
   const urls=[];
   const {ids,doc}=fixture(async(url,options)=>{
     urls.push({url,method:options.method,cache:options.cache});
-    return {ok:true,headers:{get(){return null}},text:async()=>JSON.stringify({pairs:[pair({dexId:"<img src=x onerror=alert(1)>"})]})};
+    return new Response(JSON.stringify({pairs:[pair({dexId:"<img src=x onerror=alert(1)>"})]}),{headers:{"content-type":"application/json"}});
   });
   doc.documentElement.dataset.climboriaSwapNetwork="base";
   ids.chainBase.emit("click");
@@ -130,7 +131,7 @@ test("switching away from Base rejects stale response without rendering old data
   let resume;
   const {ids,doc}=fixture(async() => {
     await new Promise(r=>{resume=r});
-    return {ok:true,headers:{get(){return null}},text:async()=>JSON.stringify({pairs:[pair()]})};
+    return new Response(JSON.stringify({pairs:[pair()]}),{headers:{"content-type":"application/json"}});
   });
   doc.documentElement.dataset.climboriaSwapNetwork="base";ids.chainBase.emit("click");
   ids.baseMarketContract.value=BASE_TOKEN;const lookup=ids.baseMarketForm.emit("submit");
@@ -143,7 +144,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=1"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=2"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.set('from'"));
@@ -215,7 +216,7 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
     const fmt=price;
     const pairAge=n=>String(n);
     `+numberSource+baseSource+`
-    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,count:()=>basePairs.length};
+    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
   `,ctx);
   const api=ctx.api;
   assert.equal(api.validBaseMarketPair(valid),true);
@@ -246,6 +247,35 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   await api.loadBaseMarkets();
   api.renderBaseMarkets();
   assert.match(nodes.baseCoverage.textContent,/Refresh failed/);
+  // No self-pairs, zero addresses or native pseudo-contracts in ERC-20 discovery.
+  for(const invalid of [
+    pair({quoteToken:{address:BASE_TOKEN.toUpperCase().replace("0X","0x")}}),
+    pair({pairAddress:"0x"+"0".repeat(40)}),
+    pair({baseToken:{address:"0x"+"e".repeat(40)}})
+  ])assert.equal(api.validBaseMarketPair(invalid),false);
+  const up=pair({pairAddress:POOL_A,priceChange:{h24:3}}),
+    down=pair({pairAddress:POOL_B,priceChange:{h24:-2}}),
+    flat=pair({pairAddress:"0x"+"5".repeat(40),priceChange:{h24:0}}),
+    unknown=pair({pairAddress:"0x"+"6".repeat(40),priceChange:{h24:null}});
+  assert.equal(api.matchesBaseMarketSearch(up,BASE_TOKEN),true);
+  assert.equal(api.matchesBaseMarketSearch(up,POOL_A),true);
+  assert.equal(api.matchesBaseMarketSearch(up,OTHER),false,"quote-side contract must not borrow base-token metrics");
+  assert.equal(api.matchesBaseMarketSearch(up,"token"),true);
+  api.setRows([up,down,flat,unknown]);nodes.baseSearch.value="";nodes.baseSort.value="mode";
+  api.setMode("gainers");api.renderBaseMarkets();
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){
+    assert.ok(target.innerHTML.includes(POOL_A));for(const p of [down,flat,unknown])assert.ok(!target.innerHTML.includes(p.pairAddress));
+  }
+  api.setMode("losers");api.renderBaseMarkets();
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){
+    assert.ok(target.innerHTML.includes(POOL_B));for(const p of [up,flat,unknown])assert.ok(!target.innerHTML.includes(p.pairAddress));
+  }
+  api.setMode("trending");nodes.baseSort.value="gainers";api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_A));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_B));
+  nodes.baseSort.value="losers";api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  nodes.baseSort.value="mode";nodes.baseSearch.value=POOL_B;api.renderBaseMarkets();
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
 });
 
 test("EVM market candidate enforces explicit numeric chain and isolates identical contract/pool addresses",()=>{
@@ -335,4 +365,61 @@ test("secondary EVM research distinguishes unavailable provider data from empty 
   await ids.secondaryEvmForm.emit("submit");
   assert.equal(ids.secondaryEvmResults.children.length,0);
   assert.match(ids.secondaryEvmStatus.textContent,/No matching liquid pools on Ethereum/);
+});
+
+
+test("market reader rejects malformed content, UTF-8, byte bounds and invalid schema; empty is distinct",async()=>{
+ const headers={"content-type":"application/json"};
+ for(const response of [
+  new Response("{}",{headers}),
+  new Response('{"pairs":null}',{headers}),
+  new Response("{}",{headers:{"content-type":"text/html"}}),
+  new Response('{"pairs":[]}',{headers:{...headers,"content-length":"450001"}}),
+  new Response('{"pairs":[]}',{headers:{...headers,"content-length":"NaN"}}),
+  new Response(new Uint8Array([255]),{headers}),
+  new Response(" ".repeat(450001),{headers}),
+  new Response("{}",{status:503,headers})
+ ])await assert.rejects(readEvmMarketResponse(response));
+ assert.deepEqual(await readEvmMarketResponse(new Response('{"pairs":[]}',{headers})),{pairs:[]});
+});
+test("editing Base contract invalidates rendered cards and fences a pending lookup even when address restored",async()=>{
+ let resume,signal,calls=0;
+ const {ids}=fixture(async(url,opts)=>{
+  calls++;assert.equal(opts.redirect,"error");assert.equal(opts.credentials,"omit");signal=opts.signal;
+  if(calls===2)await new Promise(r=>resume=r);
+  return new Response(JSON.stringify({pairs:[pair()]}),{headers:{"content-type":"application/json"}});
+ },{network:"base"});
+ ids.baseMarketContract.value=BASE_TOKEN;await ids.baseMarketForm.emit("submit");
+ assert.equal(ids.baseMarketResults.children.length,3);
+ ids.baseMarketContract.value=OTHER;ids.baseMarketContract.emit("input");
+ assert.equal(ids.baseMarketResults.children.length,0);
+ ids.baseMarketContract.value=BASE_TOKEN;const pending=ids.baseMarketForm.emit("submit");
+ ids.baseMarketContract.value=OTHER;ids.baseMarketContract.emit("input");
+ ids.baseMarketContract.value=BASE_TOKEN;ids.baseMarketContract.emit("input");
+ assert.equal(signal.aborted,true);resume();await pending;
+ assert.equal(ids.baseMarketResults.children.length,0);assert.match(ids.baseMarketStatus.textContent,/Contract changed/);
+ assert.equal(calls,2);
+});
+test("programmatic network transitions clear Base lookup and reject late results without new requests",async()=>{
+ let resume,signal,calls=0;
+ const {ids,doc,events}=fixture(async(url,opts)=>{calls++;signal=opts.signal;await new Promise(r=>resume=r);return new Response(JSON.stringify({pairs:[pair()]}),{headers:{"content-type":"application/json"}});},{network:"base"});
+ ids.baseMarketContract.value=BASE_TOKEN;const pending=ids.baseMarketForm.emit("submit");
+ doc.documentElement.dataset.climboriaSwapNetwork="solana";events.get("climboria:managed-provider-pair-change")();
+ assert.equal(signal.aborted,true);assert.equal(ids.baseMarketContract.value,"");
+ doc.documentElement.dataset.climboriaSwapNetwork="base";events.get("climboria:managed-provider-pair-change")();
+ resume();await pending;
+ assert.equal(ids.baseMarketResults.children.length,0);assert.equal(calls,1);
+});
+test("Base invalid provider schema is unavailable, not a false empty result",async()=>{
+ let body={pairs:null};
+ const {ids}=fixture(async()=>new Response(JSON.stringify(body),{headers:{"content-type":"application/json"}}),{network:"base"});
+ ids.baseMarketContract.value=BASE_TOKEN;await ids.baseMarketForm.emit("submit");assert.match(ids.baseMarketStatus.textContent,/lookup unavailable/);
+ body={pairs:[]};await ids.baseMarketForm.emit("submit");assert.match(ids.baseMarketStatus.textContent,/No Base pools/);
+});
+test("versioned discovery import and entry script have identical browser module identity",()=>{
+ const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
+ const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=2"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=2"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=3"/);
 });
