@@ -139,7 +139,7 @@ contract V4AtomicGenesisBindingLocalTest {
         V4TransferGatedSafeLocal.GenesisBinding memory x=preview();
         bytes memory wrong=sigs(abi.encodeCall(guard.bindGenesis,(x)),3);
         wrong[64]=bytes1(uint8(0));
-        vm.expectRevert();execute(x,wrong);
+        vm.expectRevert();relayer.execute(x,cfg,modules,hashes,wrong);
         assertEmpty();
         execute(x,sigs(abi.encodeCall(guard.bindGenesis,(x)),3));
         require(address(guard.token())==predictedAsset);
@@ -148,7 +148,7 @@ contract V4AtomicGenesisBindingLocalTest {
         V4TransferGatedSafeLocal.GenesisBinding memory x=preview();
         bytes memory signed=sigs(abi.encodeCall(guard.bindGenesis,(x)),3);
         vm.warp(START+1);
-        vm.expectRevert();execute(x,signed);
+        vm.expectRevert();relayer.execute(x,cfg,modules,hashes,signed);
         assertEmpty();
         x=preview();execute(x,sigs(abi.encodeCall(guard.bindGenesis,(x)),3));
         require(address(guard.token())==predictedAsset);
@@ -157,7 +157,7 @@ contract V4AtomicGenesisBindingLocalTest {
         V4TransferGatedSafeLocal.GenesisBinding memory x=preview();
         bytes memory signed=sigs(abi.encodeCall(guard.bindGenesis,(x)),3);
         stage.deploy(cfg,modules,hashes);
-        vm.expectRevert();execute(x,signed);
+        vm.expectRevert();relayer.execute(x,cfg,modules,hashes,signed);
         token=V4TransferGatedModularGenesisLocal(predictedAsset);
         require(!token.burnEnabled()&&wallet.nonce()==0);
         vm.prank(MARKETING);vm.expectRevert();token.transfer(PAYEE,1);
