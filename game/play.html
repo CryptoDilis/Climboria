@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CLIMBORIA — Jarrell’s Peak</title>
 <meta name="description" content="Explore the cinematic endless wilderness of Jarrell’s Peak in Climboria." />
+<link rel="stylesheet" href="./multiplayer/private-mastery-panel.css">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -2516,25 +2517,31 @@ function renderCapacityUpgrades(){
   if(button.disabled)row.append(' · Insufficient CP');
  }
 }
-let forgeInspection=false;
+const stationDetails={
+ forge:{title:'Enhancement Station',heading:'Registered weapons',notice:'Inspect your weapons and next-tier quotes. Enhancement attempts are currently unavailable.',
+  empty:'No registered weapons in your backpack.',visible:item=>item.kind==='weapon'},
+ craft:{title:'Repair Workbench',heading:'Registered gear condition',showQuotes:false,notice:'Inspect your gear durability. Repairs are currently unavailable.',
+  empty:'No registered gear with recorded durability in your backpack.',visible:item=>Number.isInteger(item.durability)}
+};
+let activeStation=null;
 function renderRegisteredBackpack(){
  renderCapacityUpgrades();
- const equipment=forgeInspection?null:cpProfile?.storage?.equipment;
+ const equipment=activeStation?null:cpProfile?.storage?.equipment;
  const backpack=cpProfile?.storage?.backpackItems;
- const items=forgeInspection?backpack?.filter(item=>item.kind==='weapon'):backpack;
+ const items=activeStation?backpack?.filter(activeStation.visible):backpack;
  for(const [id,index] of [['main-hand',equipment?.mainHand],['off-hand',equipment?.offHand]]){
   const cell=document.getElementById('profile-equipped-'+id);
   if(cell)cell.textContent=equipment?(items?.[index]?.name??'Empty'):'Unavailable';
  }
  renderRegisteredGearList('profile-registered-backpack-items',items,equipment,
-  forgeInspection?'No registered weapons in your backpack.':'No items in the registered backpack.',
-  forgeInspection?'Registered weapon information is unavailable.':'Unavailable');
+  activeStation?.empty??'No items in the registered backpack.',
+  activeStation?'Registered gear information is unavailable.':'Unavailable',activeStation?.showQuotes);
 }
 function renderRegisteredVault(){
  renderRegisteredGearList('profile-registered-vault-items',cpProfile?.storage?.vaultItems,null,
   'No items in the registered vault.','Unavailable');
 }
-function renderRegisteredGearList(id,items,equipment,empty,unavailable){
+function renderRegisteredGearList(id,items,equipment,empty,unavailable,showQuotes=true){
  const list=document.getElementById(id);
  if(!list)return;
  if(!items?.length){
@@ -2554,7 +2561,7 @@ function renderRegisteredGearList(id,items,equipment,empty,unavailable){
    condition.textContent=item.durability===0?'Durability 0 / 100 · Broken':'Durability '+item.durability+' / 100';
    details.append(condition);
   }
-  if(item.nextEnhancement){
+  if(showQuotes&&item.nextEnhancement){
    const {level,costCp,chanceBasisPoints}=item.nextEnhancement;
    const quote=document.createElement('p');
    quote.textContent='Next tier +'+level+' · '+costCp.toLocaleString('en-US')+' CP · '+chanceBasisPoints/100+'% success';
@@ -2604,13 +2611,37 @@ function renderRegisteredDeathHistory(){
   list.append(row);
  }
 }
+async function renderRegisteredMastery(){
+ const container=document.getElementById('profile-registered-mastery');
+ if(!container)return;
+ const snapshot=cpProfile?.mastery;
+ container.hidden=!snapshot;
+ container.replaceChildren();
+ if(!snapshot)return;
+ try{
+  const {createPrivateMasteryPanel}=await import('./multiplayer/private-mastery-panel.mjs');
+  if(!container.isConnected||cpProfile?.mastery!==snapshot)return;
+  const panel=createPrivateMasteryPanel({
+   container,
+   readSnapshot:()=>snapshot,
+   getScope:()=>container.isConnected&&cpProfile?.mastery===snapshot?'current-profile':null,
+   onPreferenceChange:detail=>document.dispatchEvent(new CustomEvent('climboria:profession-change',{detail}))
+  });
+  await panel.refresh();
+ }catch{
+  if(container.isConnected&&cpProfile?.mastery===snapshot)container.textContent='Skill mastery unavailable.';
+ }
+}
 document.addEventListener('climboria:equipment-status',event=>{
  const status=document.getElementById('profile-equipment-status');
  if(status)status.textContent=event.detail;
+ const masteryStatus=document.getElementById('profile-mastery-status');
+ if(masteryStatus&&/^(Profession|Updating profession)/.test(event.detail))masteryStatus.textContent=event.detail;
 });
 document.addEventListener('climboria:cp-profile',event=>{
  if(invPanel.style.display==='none')return;
  cpProfile=event.detail;
+ void renderRegisteredMastery();
  for(const [,key] of cpFields){
   const row=document.getElementById('profile-cp-'+key);
   if(row)row.textContent=formatCp(key);
@@ -2624,7 +2655,7 @@ document.addEventListener('climboria:cp-profile',event=>{
  renderRegisteredDeathHistory();
 });
 function closePlayerProfile(restoreFocus=false){
- forgeInspection=false;
+ activeStation=null;
  inspectedProfileItem=null;
  cpProfile=null;
  document.dispatchEvent(new Event('climboria:cp-profile-close'));
@@ -2709,7 +2740,7 @@ function captureProfileHero(){
 }
 function appendRegisteredBackpack(){
  const registeredBackpack=document.createElement('section');registeredBackpack.className='profile-section';
- const registeredHeading=document.createElement('h3');registeredHeading.textContent=forgeInspection?'Registered weapons':'Registered backpack items';
+ const registeredHeading=document.createElement('h3');registeredHeading.textContent=activeStation?.heading??'Registered backpack items';
  const registeredItems=document.createElement('div');registeredItems.id='profile-registered-backpack-items';
  registeredItems.setAttribute('aria-live','polite');
  const equipmentStatus=document.createElement('p');equipmentStatus.id='profile-equipment-status';equipmentStatus.setAttribute('role','status');
@@ -2722,11 +2753,11 @@ function renderInventory(){
  const priorItemFocus=activeElement?.dataset?.inventoryItem;
  const restoreCloseFocus=invPanel.contains(activeElement);
  invPanel.replaceChildren();
- const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';const heading=document.createElement('span');heading.id='player-profile-heading';heading.textContent=forgeInspection?'ENHANCEMENT STATION':'PLAYER PROFILE';head.append(heading);
+ const head=document.createElement('div');head.className='inventory-panel-heading';head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#ffe3a3;font-weight:700';const heading=document.createElement('span');heading.id='player-profile-heading';heading.textContent=activeStation?activeStation.title.toUpperCase():'PLAYER PROFILE';head.append(heading);
  const close=document.createElement('button');close.type='button';close.textContent='CLOSE';close.style.cssText='border:0;background:transparent;color:#ffe3a3;cursor:pointer';close.addEventListener('click',()=>closePlayerProfile(true));head.append(close);invPanel.append(head);
  if(restoreCloseFocus)close.focus({preventScroll:true});
- if(forgeInspection){
-  const note=document.createElement('p');note.textContent='Inspect your registered weapons and next-tier quotes. Enhancement attempts are currently unavailable.';
+ if(activeStation){
+  const note=document.createElement('p');note.textContent=activeStation.notice;
   invPanel.append(note);
   appendRegisteredBackpack();
   return;
@@ -2800,6 +2831,14 @@ function renderInventory(){
  vaultItems.setAttribute('aria-live','polite');vaultSection.append(vaultItems);
  renderRegisteredVault();
  renderCapacityUpgrades();
+ const masterySection=document.createElement('section');
+ const masteryContent=document.createElement('div');
+ masteryContent.id='profile-registered-mastery';masteryContent.className='private-mastery-panel';masteryContent.hidden=true;
+ const masteryStatus=document.createElement('p');
+ masteryStatus.id='profile-mastery-status';masteryStatus.setAttribute('role','status');
+ masterySection.append(masteryContent,masteryStatus);
+ invPanel.append(masterySection);
+ void renderRegisteredMastery();
  profileRows('Combat records',[['Registered kills','Unavailable'],['Recorded registered deaths','Unavailable','profile-registered-deaths'],['Recent registered deaths','Unavailable','profile-registered-death-history'],['Revenge history','Unavailable'],['KOS activity','Unavailable']]);
  renderRegisteredDeathHistory();
  profileRows('Local Death History',[
@@ -2955,8 +2994,8 @@ function toggleInventory(){
  if(invPanel.style.display!=='none'){closePlayerProfile(true);return}
  openPlayerProfile();
 }
-function openPlayerProfile(fromForge=false){
- forgeInspection=fromForge;
+function openPlayerProfile(station=null){
+ activeStation=station;
  invPanel.style.display='block';
  renderInventory();
  profileToggle.setAttribute('aria-expanded','true');
@@ -3629,7 +3668,9 @@ const FAC=[],at=(x,z,ry)=>{const g=new T3.Group();g.position.set(x,heightAt(x,z)
  const m=new T3.Group();m.position.set(0,0,-1.4);g.add(m);sc(mk(BOX,M('#4b2f5e'),0,1.1,0,m),.8,1.3,.5);sc(mk(SPH,M('#c9a98a'),0,2,0,m),.28,.3,.28);sc(mk(CON,M('#2b1a38'),0,2.45,0,m),.4,.6,.4);
  FAC.push({x:36,z:-52,type:'black_market',label:'Black Market merchant (PLACEHOLDER inventory)'});}
 {const g=at(-34,-52,.4);solid(g.position.x,g.position.z,1.8);sc(mk(BOX,M('#3b3b40'),0,.5,0,g),2.4,1,1.6);sc(mk(BOX,M('#6b5b4a'),2.6,.5,0,g),1.6,1,1.6);const f=sc(mk(CON,M('#ff8a22',1),0,1.3,0,g),.5,1,.5);flames.push(f);
- FAC.push({x:g.position.x,y:g.position.y,z:g.position.z,type:'forge',label:'Forge & anvil'});FAC.push({x:-28,z:-60,type:'craft',label:'Crafting bench'});sc(mk(BOX,M('#7a5a38'),4,.6,-8,g),2.2,1.2,1,1);}
+ FAC.push({x:g.position.x,y:g.position.y,z:g.position.z,type:'forge',label:'Forge & anvil'});
+ const bench=at(-28,-60,.4);sc(mk(BOX,M('#7a5a38'),0,.6,0,bench),2.2,1.2,1,1);
+ FAC.push({x:bench.position.x,y:bench.position.y,z:bench.position.z,type:'craft',label:'Repair workbench'});}
 /* shoreline, eight accessible coastal fishing docks, port and broken ship */
 const coastalDockSpots=[];
 function coastAt(z){
@@ -4037,12 +4078,13 @@ function interact(){if(P.mode!='walk')return;
   return;
  }
  for(const f of FAC)if(Math.hypot(f.x-P.x,f.z-P.z)<FACILITY_USE_RANGE){
-  if(f.type==='forge'){
+  const station=stationDetails[f.type];
+  if(station){
    if(!isGroundedForInteraction()||Math.abs(P.y-1.75-f.y)>=FACILITY_USE_RANGE){
-    toast('Stand on the ground next to the forge');
+    toast('Stand on the ground next to the '+f.label.toLowerCase());
     return;
    }
-   openPlayerProfile(true);
+   openPlayerProfile(station);
   }else if(f.type==='fish'){
    if(P.fish>0)return;
    if(!isGroundedForInteraction()){
@@ -5820,6 +5862,6 @@ initChunks();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="/game-save.js?v=20261128-game-utility-1"></script>
-<script src="./multiplayer/client-presence.js?v=20261129-vault-gear-10"></script>
+<script src="./multiplayer/client-presence.js?v=20261201-mastery-profile"></script>
 </body>
 </html>

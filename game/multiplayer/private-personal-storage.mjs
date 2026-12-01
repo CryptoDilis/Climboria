@@ -41,13 +41,13 @@ function loadProfile(occupied, slots, grams, capacityGrams) {
 }
 
 export function createPrivatePersonalStorage({
-  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null,
+  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null,
   clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
   capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
-      resolveUpgrade !== null && typeof resolveUpgrade !== 'function' ||
+      [resolveUpgrade, resolveRepair, resolveCombatWear].some(fn => fn !== null && typeof fn !== 'function') ||
       typeof clock !== 'function' ||
       [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
       !int(capacityGrams, 1, 10_000_000) ||
@@ -199,6 +199,32 @@ export function createPrivatePersonalStorage({
     if ((stackId !== undefined && stackOwner !== account) || owner(session) !== account) return null;
     return { sessionId: session, accountId: account, registered: true, verified: true,
       actorType: 'player', revision: record.revision, record, stackId, stackOwner };
+  }
+
+  // Called only by the protected hit writer inside its checkpoint transaction.
+  async function applyCombatWearInTransaction(tx, session, expected) {
+    if (!resolveCombatWear || !expected?.weaponId) return false;
+    const snapshot = await combatWeaponSnapshotInTransaction(tx,session);
+    if (!snapshot || snapshot.revision !== expected.revision) return false;
+    const {accountId,stackId,record}=snapshot;
+    const weapon = record.backpack.find(stack => stack.id === stackId);
+    if (weapon?.item !== expected.weaponId) return false;
+    const before=weapon.durability??100;
+    const proof=resolveCombatWear(session,ROOM);
+    const nextDurability=proof?.resultDurability;
+    const validProof = () => {
+      const latest=resolveCombatWear(session,ROOM);
+      return owner(session) === accountId && latest?.roomId === ROOM && latest.sessionId === session &&
+        latest.accountId === accountId && latest.stackId === stackId && latest.revision === expected.revision &&
+        latest.approved === true && latest.resultDurability === nextDurability;
+    };
+    if (!int(nextDurability,0,before-1) || !int(expected.revision,0,Number.MAX_SAFE_INTEGER-1) || !validProof()) return false;
+    const next = { ...record, revision: expected.revision+1,
+      backpack: record.backpack.map(stack => stack === weapon ? { ...stack, durability: nextDurability } : stack) };
+    if (!validateRecord(next,accountId)) return false;
+    await tx.put(PREFIX + 'account:' + accountId,next);
+    if (!validProof()) throw Error('Combat wear authority changed during write');
+    return true;
   }
 
   async function setEquipment(session, { slot, index, revision } = {}) {
@@ -421,11 +447,41 @@ export function createPrivatePersonalStorage({
     return { ok: true, revalidate, service: { tier: tier + 1, revision: next.revision } };
   }
 
+  // The crafting ledger supplies a reader and atomically consumes its crafted kit.
+  async function planCraftedRepairInTransaction(reader, session, account, revision) {
+    if (unavailable || !resolveRepair || !idOk(session) || !idOk(account) || !int(revision,0,Number.MAX_SAFE_INTEGER-1))
+      return deny('repair-unavailable');
+    const repair = resolveRepair(session, ROOM);
+    if (repair?.roomId !== ROOM || repair.sessionId !== session || repair.accountId !== account ||
+        repair.approved !== true || repair.revision !== revision || !idOk(repair.stackId) ||
+        !int(repair.resultDurability,1,100)) return deny('repair-proof-denied');
+    const {stackId,resultDurability}=repair;
+    const revalidate = () => {
+      const latest = resolveRepair(session, ROOM);
+      return owner(session) === account && latest?.roomId === ROOM && latest.sessionId === session &&
+        latest.accountId === account && latest.approved === true && latest.revision === revision &&
+        latest.stackId === stackId && latest.resultDurability === resultDurability;
+    };
+    if (!revalidate()) return deny('repair-proof-denied');
+    const key = PREFIX + 'account:' + account;
+    const record = await reader.get(key);
+    if (!validateRecord(record,account) || record.deadBy !== undefined || record.revision !== revision)
+      return deny('repair-storage-changed');
+    const gear = record.backpack.find(stack => stack.id === stackId);
+    if (!int(gear?.durability,0,resultDurability-1) ||
+        await reader.get(stackKey(stackId)) !== account || !revalidate())
+      return deny('repair-item-unavailable');
+    const state = { ...record, revision: revision+1,
+      backpack: record.backpack.map(stack => stack === gear ? { ...stack, durability: resultDurability } : stack) };
+    if (!validateRecord(state,account)) return deny('repair-storage-changed');
+    return {ok:true,key,state,revalidate,view:{revision:state.revision,durability:resultDurability}};
+  }
+
   // Private composition can validate an in-transaction record with the same catalog and limits as storage.
   function validateRecord(record, account) {
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, combatWeaponSnapshotInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }

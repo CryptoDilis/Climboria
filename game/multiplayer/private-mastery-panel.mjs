@@ -1,5 +1,5 @@
-// Private presentation only; no public transport, credit or session persistence.
-export function createPrivateMasteryPanel({container,readSnapshot,getScope}={}){
+// Renders owner-verified progression and optionally requests preference changes.
+export function createPrivateMasteryPanel({container,readSnapshot,getScope,onPreferenceChange}={}){
  const skills=[['climbing','Climbing'],['swimming','Swimming'],['fishing','Fishing'],['farming','Farming'],['combat','Combat'],['endurance','Endurance'],['survival','Survival'],['crafting','Crafting'],['treasure-hunting','Treasure hunting'],['weapon-handling','Weapon handling']];
  const ranks=new Set(['Novice','Apprentice','Skilled','Expert','Master']);
  const professions=[['angler','Angler'],['farmer','Farmer'],['miner','Miner'],['lumberjack','Lumberjack'],['scavenger','Scavenger'],['hunter','Hunter'],['explorer','Explorer'],['mountaineer','Mountaineer'],['tailor','Tailor'],['fabricator','Fabricator'],['mechanic','Mechanic'],['technician','Technician'],['jeweler','Jeweler'],['medic','Medic'],['chef','Chef'],['tracker','Tracker'],['bounty-hunter','Bounty Hunter'],['merchant','Merchant'],['treasure-hunter','Treasure Hunter (legacy)']];
@@ -47,9 +47,9 @@ export function createPrivateMasteryPanel({container,readSnapshot,getScope}={}){
    }
    rows.set(entry.id,{selected:entry.selected,related:[...related]});
   }
-  return {byId,professionRows:rows};
+  return {byId,professionRows:rows,revision:result.revision};
  }
- function render({byId,professionRows}){
+ function render({byId,professionRows,revision}){
   const title=node('h2','Skill mastery','mastery-title');
   const description=node('p','Independent activity ranks. No global character level.','mastery-description');
   const list=node('dl',undefined,'mastery-skills');
@@ -70,6 +70,13 @@ export function createPrivateMasteryPanel({container,readSnapshot,getScope}={}){
    const row=node('div',undefined,'mastery-row profession-row');
    const details=node('dd',undefined,'mastery-progress');
    details.append(node('span',entry.selected?'Selected':'Not selected'));
+   if(typeof onPreferenceChange==='function'){
+    const button=node('button',entry.selected?'Remove':'Select','profession-preference');
+    button.type='button';
+    button.setAttribute('aria-label',(entry.selected?'Remove ':'Select ')+label);
+    button.addEventListener('click',()=>onPreferenceChange({id,selected:!entry.selected,revision}));
+    details.append(button);
+   }
    const related=entry.related.map(skill=>labels.get(skill)+' — '+byId.get(skill).rank);
    details.append(node('p',related.length?related.join(' · '):'No related skill tracked','profession-affinities'));
    row.append(node('dt',label,'mastery-skill'),details);

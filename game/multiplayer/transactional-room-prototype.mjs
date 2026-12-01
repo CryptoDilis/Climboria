@@ -12,13 +12,19 @@
  * hibernation, exclusive room ownership and bounded scheduling review.
  */
 import {ServerGroundMovement} from './server-ground-movement.mjs';
+import {projectVerifiedWeaponDamage} from './private-weapon-combat-projection.mjs';
 import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false}={}){
+ if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
+  throw Error('Explicit registered combat storage required');
  const movement=new ServerGroundMovement({roomId,clock,spawn,sampleWalkableGround,collision});
- const lifecycle=new ServerHpLifecycle({movement,roomId,clock,collision});
+ let weaponDamage=null;
+ const lifecycle=new ServerHpLifecycle({movement,roomId,clock,collision,
+  trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
  const store=createCombatCheckpointStore({storage,roomId,clock});
  const sessions=new Map(),active=new Map(),revisions=new Map();
  let tail=Promise.resolve(),pending=0,quarantined=false;
@@ -33,7 +39,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   }).finally(()=>{pending--});
   tail=task.then(()=>{},()=>{});return task;
  }
- async function persist(accounts){
+ async function persist(accounts,checks){
   const batch=[];
   for(const accountId of new Set(accounts)){
    const checkpoint=lifecycle.exportAccountCheckpoint(accountId),revision=revisions.get(accountId);
@@ -41,7 +47,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    batch.push({accountId,expectedRevision:revision,checkpoint});
   }
   if(!batch.length)return true;
-  const saved=await store.saveBatch(batch);
+  const saved=await store.saveBatch(batch,checks);
   if(!saved.ok||batch.some(row=>saved.revisions?.[row.accountId]!==row.expectedRevision+1))return false;
   for(const row of batch)revisions.set(row.accountId,row.expectedRevision+1);
   return true;
@@ -80,10 +86,30 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   return enqueue(async()=>{
    const actor=sessions.get(sessionId),target=sessions.get(targetId);
    if(!actor||!target||actor===target)return deny('unknown-or-same-session');
-   const result=lifecycle.attack(sessionId,targetId);
+   let checks;
+   if(personalStorage){
+    const load=async tx=>{
+     const snapshot=await personalStorage.combatWeaponSnapshotInTransaction(tx,sessionId);
+     if(snapshot?.accountId!==actor)return null;
+     return projectVerifiedWeaponDamage(sessionId,snapshot);
+    };
+    const current=await storage.transaction(load);
+    if(!current)return deny('unverified-weapon-damage');
+    weaponDamage={sessionId,value:current.damageHundredths};
+    const verify=async tx=>{
+     const latest=await load(tx);
+     return latest?.revision===current.revision&&latest.weaponId===current.weaponId&&
+      latest.level===current.level&&latest.damageHundredths===current.damageHundredths;
+    };
+    checks={verify};
+    if(wearOnHit&&current.weaponId)
+     checks.effect=tx=>personalStorage.applyCombatWearInTransaction(tx,sessionId,current);
+   }
+   let result;
+   try{result=lifecycle.attack(sessionId,targetId)}finally{weaponDamage=null}
    // Failed attempts may update the server attempt throttle. Save both
    // account states as one batch even on denial, before returning anything.
-   if(!await persist([actor,target]))return fail();
+   if(!await persist([actor,target],result.ok?checks:undefined))return fail();
    return result;
   });
  }
