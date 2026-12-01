@@ -4,6 +4,7 @@
  * No public Worker route or production catalog/contact approval.
  */
 import {createServerFishingCast} from './server-fishing-cast.mjs';
+import {createRegisteredFishingMasteryCredit} from './private-mastery-ledger.mjs';
 
 const ROOM='jarrell-peak', STORAGE_ROOM='preview-personal-storage-fixture';
 const PREFIX='game:private:server-fishing:v1:account:';
@@ -13,10 +14,11 @@ const siteOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const deny=reason=>({ok:false,reason});
 const valid=(r,account)=>r?.version===1&&r.accountId===account&&idOk(r.completionId)&&
  itemOk(r.itemId)&&siteOk(r.siteId)&&['pending','settled'].includes(r.status);
-export function createServerFishingCompletion({storage,resolveOwner,selectItem,newId=()=>crypto.randomUUID(),...castOptions}={}){
+export function createServerFishingCompletion({storage,resolveOwner,selectItem,newId=()=>crypto.randomUUID(),masteryThresholds=null,...castOptions}={}){
  if(typeof storage?.transaction!=='function'||typeof resolveOwner!=='function'||
   typeof selectItem!=='function'||typeof newId!=='function')throw Error('Explicit durable fishing authority required');
  const cast=createServerFishingCast({...castOptions,resolveOwner});
+ const creditMastery=masteryThresholds===null?null:createRegisteredFishingMasteryCredit({thresholds:masteryThresholds,readProof,resolveOwner});
  function owner(session){
   if(!idOk(session))return null;
   const o=resolveOwner(session,ROOM);
@@ -83,6 +85,7 @@ export function createServerFishingCompletion({storage,resolveOwner,selectItem,n
   const key=PREFIX+proof.accountId,r=await tx.get(key);
   if(!valid(r,proof.accountId)||r.status!=='pending'||r.completionId!==completionId||
    r.itemId!==proof.itemId||owner(session)!==proof.accountId)return false;
+  if(creditMastery&&!(await creditMastery(tx,session,completionId)).ok)return false;
   await tx.put(key,{...r,status:'settled'});
   if(owner(session)!==proof.accountId)throw Error('Fishing owner changed during consumption');
   return true;
