@@ -46,21 +46,22 @@ export async function observeFirmQuoteWithFundedSimulation({
  rpcFetchImpl,reviewCandidate,signal
 }={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true||simulationAuthorized!==true||typeof reviewCandidate!=="function"||!address(taker))throw Error("Explicit quote and funded read-only authorization and trusted reviewer required");
- signal?.throwIfAborted?.();
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  const {intent,data,observation}=await readFirmQuote({authorized,taker,apiKey,fetchImpl,signal});
- signal?.throwIfAborted?.();
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  if(!observation.validEnvelope||observation.decoded===null||observation.allowanceHolderMatches!==true||observation.allowanceIssue!=="none"||observation.balanceIssue!=="none"||observation.simulationComplete!==true||observation.permit2Present!==false||typeof observation.reportedProviderBlock!=="string"||!/^[1-9][0-9]{0,19}$/.test(observation.reportedProviderBlock))throw Error("Provider observation not eligible for funded review");
  let snapshot;
  try{
   const reviewed=await reviewCandidate(structuredClone(observation),{signal});
   snapshot=structuredClone(reviewed);
- }catch{throw Error("Independent funded review unavailable");}
- signal?.throwIfAborted?.();
+ }catch{throw Error(signal?.aborted?"Firm quote cancelled or timed out":"Independent funded review unavailable");}
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  try{
   if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot)||Object.keys(snapshot).sort().join(",")!=="contractPolicy,minimumBuyAmount,referenceBlock,review,state")throw Error("Invalid review shape");
   const executionIntent=normalizeExecutionIntent({...intent,minimumBuyAmount:snapshot.minimumBuyAmount});
   const simulation=await observeFundedComposedSimulation(executionIntent,data,snapshot.contractPolicy,snapshot.review,snapshot.state,{authorized:true,referenceBlock:snapshot.referenceBlock,fetchImpl:rpcFetchImpl,signal});
+  if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
   if(simulation.executable!==false||simulation.executionReady!==false||simulation.twoHostsAgreed!==true)throw Error("Invalid simulation evidence");
   return Object.freeze({observation,simulation,samePrivateProviderResponse:true,independentReviewAuthenticated:false,actualQuoteVerified:false,executionReady:false,executable:false});
- }catch{throw Error("Reviewed funded simulation rejected");}
+ }catch{throw Error(signal?.aborted?"Firm quote cancelled or timed out":"Reviewed funded simulation rejected");}
 }
