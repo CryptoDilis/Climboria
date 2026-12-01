@@ -36,6 +36,7 @@ CONTRACTS = {
     "V4BurnAwareWitnessPolicyLocal.sol": ["V4BurnAwareWitnessPolicyLocal"],
     "V4BurnAwareWitnessPolicyFactoryLocal.sol": ["V4BurnAwareWitnessPolicyFactoryLocal"],
     "V4BurnAwareEpochWitnessVerifierLocal.sol": ["V4BurnAwareEpochWitnessVerifierLocal"],
+    "V4CanonicalSafeBootstrapLocal.sol": ["V4CanonicalSafeBootstrapLocal"],
     "V4AtomicSafeBootstrapLocal.sol": ["V4AtomicSafeBootstrapLocal"],
     "V4TransferGatedSafeLocal.sol": ["V4TransferGatedSafeLocal"],
     "V4TransferGatedModularBindingVerifierLocal.sol": ["V4TransferGatedModularBindingVerifierLocal"],
@@ -145,7 +146,7 @@ def capture():
             runtime = bytecode(artifact["deployedBytecode"])
             if creation["bytes"] > 49152 or runtime["bytes"] > 24576:
                 raise ValueError("size exceeded: " + name)
-            if name in ("V4TransferGatedSafeLocal", "V4AtomicSafeBootstrapLocal", "SafeProxy", "Safe", "V4LocalGuardBootstrap"):
+            if name in ("V4TransferGatedSafeLocal", "V4CanonicalSafeBootstrapLocal", "V4AtomicSafeBootstrapLocal", "SafeProxy", "Safe", "V4LocalGuardBootstrap"):
                 creation["keccak256"] = creation_keccak(artifact["bytecode"])
                 print("BOOTSTRAP_CREATION_PIN_CANDIDATE", name, creation["bytes"], creation["keccak256"])
             if name in ("SafeProxy", "Safe", "V4LocalGuardBootstrap"):
@@ -190,7 +191,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal", "V4TransferGatedModularGenesisLocal", "V4TransferGatedModularProvenanceLocal", "V4TransferGatedSafeLocal", "V4TransferGatedModularBindingVerifierLocal", "V4AtomicSafeBootstrapLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal", "V4TransferGatedModularGenesisLocal", "V4TransferGatedModularProvenanceLocal", "V4TransferGatedSafeLocal", "V4TransferGatedModularBindingVerifierLocal", "V4AtomicSafeBootstrapLocal", "V4CanonicalSafeBootstrapLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
@@ -200,6 +201,23 @@ def capture():
                 "sourceHashes": {k: v["keccak256"] for k, v in meta["sources"].items()},
                 "settings": settings,
             }
+    # Fail closed if either clean build disagrees with the installed bootstrap pins.
+    source = (ROOT / "src/V4CanonicalSafeBootstrapLocal.sol").read_text()
+    checks = {
+        "GUARD_CREATION_HASH": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["keccak256"],
+        "SINGLETON_RUNTIME_HASH": contracts["Safe.sol:Safe"]["runtimeTemplate"]["keccak256"],
+        "PROXY_RUNTIME_HASH": contracts["SafeProxy.sol:SafeProxy"]["runtimeTemplate"]["keccak256"],
+        "INSTALLER_RUNTIME_HASH": contracts["V4LocalEpochGuard.sol:V4LocalGuardBootstrap"]["runtimeTemplate"]["keccak256"],
+    }
+    for name, actual in checks.items():
+        if re.findall(r"bytes32 public constant " + name + r" = (0x[0-9a-f]{64});", source) != [actual]:
+            raise ValueError("canonical bootstrap pin mismatch: " + name)
+    for name, actual in {
+        "GUARD_CREATION_BYTES": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["bytes"],
+        "GUARD_ARGS_BYTES": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["initcodeBytesWithArgs"] - contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["bytes"],
+    }.items():
+        if re.findall(r"uint256 public constant " + name + r" = ([0-9]+);", source) != [str(actual)]:
+            raise ValueError("canonical bootstrap length mismatch: " + name)
     return {
         "schema": "climb-v4-local-artifacts-v1",
         "releaseStatus": "TESTNET_NO_GO_MAINNET_NO_GO",
