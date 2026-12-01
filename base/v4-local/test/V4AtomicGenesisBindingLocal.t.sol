@@ -23,6 +23,7 @@ import {V4TransferGatedModularProvenanceLocal} from "../src/V4TransferGatedModul
 import {IModularFactoryLocal,V4ModularStakeFactoryLocal,V4ModularDistributionFactoryLocal,V4ModularGovernanceFactoryLocal} from "../src/V4ModularFactoriesLocal.sol";
 import {V4ModularBurnAwareLegacyFactoryLocal} from "../src/V4ModularBurnAwareLegacyFactoryLocal.sol";
 import {V4AtomicGenesisBindingLocal} from "../src/V4AtomicGenesisBindingLocal.sol";
+import {V4StagedGenesisAdmissionLocal} from "../src/V4StagedGenesisAdmissionLocal.sol";
 interface VmAtomicGenesisBinding {
     function snapshotState() external returns(uint256);
     function revertToState(uint256) external returns(bool);
@@ -217,5 +218,71 @@ contract V4AtomicGenesisBindingLocalTest {
         for(uint256 i;i<11;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
         vm.prank(PAYEE);require(token.transferFrom(MARKETING,PAYEE,1));
         require(token.balanceOf(PAYEE)==1);
+    }
+    function observed() private view returns(V4StagedGenesisAdmissionLocal.Expected memory x){
+        x.controller=address(guard);x.controllerHash=address(guard).codehash;
+        x.wallet=address(wallet);x.ownersHash=keccak256(abi.encode(wallet.getOwners()));
+        x.nonce=wallet.nonce();x.epoch=guard.epoch();
+        x.stage=address(stage);x.plan=stage.expectedPlan();x.record=stage.record();
+        x.asset=predictedAsset;x.assetHash=predictedAsset.codehash;x.manifest=token.manifest();
+        x.marketing=MARKETING;x.team=TEAM;x.advisor=ADVISOR;x.legacyCommitment=cfg.legacyCommitment;
+        x.calendar=START;
+    }
+    function staged() private returns(V4StagedGenesisAdmissionLocal a){
+        require(stage.deploy(cfg,modules,hashes)==predictedAsset);
+        token=V4TransferGatedModularGenesisLocal(predictedAsset);
+        a=new V4StagedGenesisAdmissionLocal();
+    }
+    function testStagedAdmissionExactObservedStateAndDelayedBinding() public {
+        V4StagedGenesisAdmissionLocal a=staged();
+        V4StagedGenesisAdmissionLocal.Expected memory x=observed();
+        bytes32 h=a.inspect(x);require(h!=0);
+        vm.warp(START+2 days);
+        require(a.inspect(x)==h);
+        require(!token.burnEnabled()&&wallet.nonce()==0);
+        quorum(abi.encodeCall(guard.bindGenesis,(binding())));
+        require(token.burnEnabled()&&wallet.nonce()==1);
+        vm.expectRevert();a.inspect(x);
+    }
+    function testStagedAdmissionRejectsWrongRecordAndCalendar() public {
+        V4StagedGenesisAdmissionLocal a=staged();
+        V4StagedGenesisAdmissionLocal.Expected memory x=observed();
+        x.record=bytes32(uint256(1));vm.expectRevert();a.inspect(x);
+        x=observed();x.plan=bytes32(uint256(1));vm.expectRevert();a.inspect(x);
+        vm.warp(START+2 days);
+        x=observed();x.calendar=START+1;vm.expectRevert();a.inspect(x);
+        x=observed();x.manifest=bytes32(uint256(1));vm.expectRevert();a.inspect(x);
+        require(a.inspect(observed())!=0&&!token.burnEnabled());
+    }
+    function testStagedAdmissionRejectsChangedBeneficiariesAndLegacyTerms() public {
+        V4StagedGenesisAdmissionLocal a=staged();
+        V4StagedGenesisAdmissionLocal.Expected memory x=observed();
+        x.team=PAYEE;vm.expectRevert();a.inspect(x);
+        x=observed();x.advisor=PAYEE;vm.expectRevert();a.inspect(x);
+        x=observed();x.marketing=PAYEE;vm.expectRevert();a.inspect(x);
+        x=observed();x.legacyCommitment=bytes32(uint256(1));vm.expectRevert();a.inspect(x);
+        require(a.inspect(observed())!=0&&!token.burnEnabled());
+    }
+    function testStagedAdmissionRejectsStaleNonceEpochAndOwnerHash() public {
+        V4StagedGenesisAdmissionLocal a=staged();
+        V4StagedGenesisAdmissionLocal.Expected memory x=observed();
+        x.epoch+=1;vm.expectRevert();a.inspect(x);
+        x=observed();x.ownersHash=bytes32(uint256(1));vm.expectRevert();a.inspect(x);
+        x=observed();
+        quorum(abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),wallet.nonce())));
+        require(wallet.nonce()==1&&!token.burnEnabled());
+        vm.expectRevert();a.inspect(x);
+        require(a.inspect(observed())!=0);
+    }
+    function testStagedAdmissionRejectsCodeMutationAndPublicChains() public {
+        V4StagedGenesisAdmissionLocal a=staged();
+        V4StagedGenesisAdmissionLocal.Expected memory x=observed();
+        address reserve=token.reserves(4);
+        bytes memory original=reserve.code;
+        vm.etch(reserve,hex"60006000f3");vm.expectRevert();a.inspect(x);
+        vm.etch(reserve,original);
+        vm.chainId(8453);vm.expectRevert();a.inspect(x);
+        vm.chainId(84532);vm.expectRevert();a.inspect(x);
+        vm.chainId(31337);require(a.inspect(x)!=0&&!token.burnEnabled());
     }
 }
