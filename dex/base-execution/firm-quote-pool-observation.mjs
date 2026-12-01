@@ -17,7 +17,7 @@ export function matchesReviewedPoolDiagnostic(observation){
 export async function observeFirmQuoteAndPool({authorized=false,poolAuthorized=false,taker,apiKey,fetchImpl,rpcFetchImpl,signal}={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true||poolAuthorized!==true)throw Error("Explicit single quote and public pool observation authorization required");
  signal?.throwIfAborted?.();
- const observation=await observeFirmQuote({authorized,taker,apiKey,fetchImpl});
+ const observation=await observeFirmQuote({authorized,taker,apiKey,fetchImpl,signal});
  signal?.throwIfAborted?.();
  if(!matchesReviewedPoolDiagnostic(observation))return Object.freeze({observation,pool:null,poolObservationStatus:"unsupported-or-incomplete-route",actualQuotePoolVerified:false,executable:false});
  // No raw quote, taker or API key enters the pool RPC call.
