@@ -558,3 +558,18 @@ test("exact Base pool handoff labels matched and missing pools without substitut
   assert.equal(ids.baseMarketResults.children.length,3);
  }
 });
+
+test("watchlist keyboard disclosure restores desktop and mobile focus without trapping Tab",async()=>{
+ const {initWatchlistAccessibility}=await import("../../dex/watchlist-accessibility.mjs");
+ const make=()=>({handlers:{},attrs:{},hidden:false,isConnected:true,focusCount:0,addEventListener(k,fn){(this.handlers[k]??=[]).push(fn)},setAttribute(k,v){this.attrs[k]=v},focus(){this.focusCount++},click(){for(const fn of this.handlers.click||[])fn({target:this})},getClientRects(){return [1]}});
+ const panel=make(),trigger=make(),close=make(),mobile=make(),doc=make();panel.hidden=true;panel.contains=e=>e===close;
+ const ids={watchlistPopover:panel,watchlistTrigger:trigger,watchlistClose:close,dexMobileWatchlist:mobile};doc.getElementById=k=>ids[k];
+ trigger.addEventListener("click",()=>{panel.hidden=!panel.hidden});close.addEventListener("click",()=>{panel.hidden=true});
+ assert.equal(initWatchlistAccessibility({doc}).ready,true);
+ const key=(key,target)=>{let prevented=false;for(const fn of doc.handlers.keydown)fn({key,target,preventDefault(){prevented=true}});return prevented};
+ trigger.click();assert.equal(close.focusCount,1);assert.equal(trigger.attrs["aria-expanded"],"true");
+ assert.equal(key("Tab",close),false);assert.equal(key("Escape",close),true);assert.equal(panel.hidden,true);assert.equal(trigger.focusCount,1);
+ mobile.addEventListener("click",()=>trigger.click());mobile.click();assert.equal(mobile.attrs["aria-expanded"],"true");close.click();assert.equal(mobile.focusCount,1);
+ assert.equal(key("Escape",close),false);assert.equal(mobile.attrs["aria-expanded"],"false");
+ for(const file of ["../../dex/index.html","../../swap/index.html"]){const html=readFileSync(new URL(file,import.meta.url),"utf8");assert.ok(html.includes('/dex/watchlist-accessibility.mjs?v=1'));assert.ok(html.includes('aria-controls="watchlistPopover"'));assert.ok(html.includes('#watchlistPopover button,#watchlistPopover select{min-height:44px}'));}
+});
