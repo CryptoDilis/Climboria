@@ -41,7 +41,9 @@ async function probe(name,url,fetchImpl=fetch){
  const chunks=[];let size=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();throw Error("Response exceeds 4096 bytes");}chunks.push(value);}}finally{reader.releaseLock();}
  const j=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks)));
- return {endpoint:name,http:res.status,...classify(name,res.status,j)};
+ // A missing independent route must fail acceptance, not be interpreted as OFF.
+ if(name==="DEX provider"&&res.status===404&&j?.error==="Not found")return {endpoint:name,http:404,state:"independent DEX status route missing",verified:false};
+ return {endpoint:name,http:res.status,...classify(name,res.status,j),verified:true};
 }
 async function selfTest(){
  const h={service:"climboria-swap-proxy",execution:"disabled",ok:true,deployedGitSha:"a".repeat(40),configured:{executionEnabled:false,jupiterKey:true,rateLimiter:true,orderStore:true}};
@@ -58,6 +60,9 @@ async function selfTest(){
  assert.equal(result.sha,h.deployedGitSha);
  await assert.rejects(()=>probe(...checks[0],async()=>new Response(JSON.stringify(h),{headers:{...headers,"access-control-allow-origin":"*"}})));
  await assert.rejects(()=>probe(...checks[0],async()=>new Response("x".repeat(4097),{headers})));
+ const missing=await probe(...checks[2],async()=>new Response(JSON.stringify({error:"Not found"}),{status:404,headers}));
+ assert.deepEqual(missing,{endpoint:"DEX provider",http:404,state:"independent DEX status route missing",verified:false});
+ await assert.rejects(()=>probe(...checks[2],async()=>new Response(JSON.stringify({enabled:true}),{status:200,headers})));
  console.log("Offline status probe self-test PASS; no network requests.");
 }
 if(process.argv.includes("--self-test"))await selfTest();
@@ -65,7 +70,7 @@ else{
  let failures=0;
  console.log("Observed at "+new Date().toISOString()+"; GET-only status evidence, not trading acceptance.");
  for(const [name,url] of checks){
-  try{console.log(JSON.stringify(await probe(name,url)));}
+  try{const result=await probe(name,url);console.log(JSON.stringify(result));if(!result.verified)failures++;}
   catch{failures++;console.log(JSON.stringify({endpoint:name,state:"unverified: request, safety gate or response validation failed"}));}
  }
  if(failures)process.exitCode=1;
