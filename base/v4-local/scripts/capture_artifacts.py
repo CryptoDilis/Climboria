@@ -36,6 +36,8 @@ CONTRACTS = {
     "V4BurnAwareWitnessPolicyLocal.sol": ["V4BurnAwareWitnessPolicyLocal"],
     "V4BurnAwareWitnessPolicyFactoryLocal.sol": ["V4BurnAwareWitnessPolicyFactoryLocal"],
     "V4BurnAwareEpochWitnessVerifierLocal.sol": ["V4BurnAwareEpochWitnessVerifierLocal"],
+    "V4TransferGatedModularGenesisLocal.sol": ["V4TransferGatedModularGenesisLocal"],
+    "V4TransferGatedModularProvenanceLocal.sol": ["V4TransferGatedModularProvenanceLocal"],
     "V4BurnAwareModularGenesisLocal.sol": ["V4BurnAwareModularGenesisLocal"],
     "V4BurnAwareModularProvenanceLocal.sol": ["V4BurnAwareModularProvenanceLocal"],
     "V4BurnAwareLegacyReserveLocal.sol": ["V4BurnAwareLegacyReserveLocal"],
@@ -130,6 +132,9 @@ def capture():
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("BURN_AWARE_LEGACY_FACTORY_RUNTIME_HASH", runtime["keccak256"])
                 check_governed_factory_pin(runtime["keccak256"], (ROOT / "src/V4BurnAwareModularGenesisLocal.sol").read_text())
+            if name == "V4TransferGatedModularProvenanceLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                print("TRANSFER_GATED_PROVENANCE_RUNTIME_HASH", runtime["keccak256"])
             if name == "V4BurnAwareModularProvenanceLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("BURN_AWARE_PROVENANCE_RUNTIME_HASH", runtime["keccak256"])
@@ -159,7 +164,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal", "V4TransferGatedModularGenesisLocal", "V4TransferGatedModularProvenanceLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
