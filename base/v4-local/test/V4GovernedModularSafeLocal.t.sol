@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
+import {V4LegacyWitnessPolicyFactoryLocal} from "../src/V4LegacyWitnessPolicyFactoryLocal.sol";
 import {V4LegacyWitnessPolicyLocal} from "../src/V4LegacyWitnessPolicyLocal.sol";
 import {V4LegacyWitnessAttestationLocal} from "../src/V4LegacyWitnessAttestationLocal.sol";
 import {V4LegacyGovernedReserveLocal} from "../src/V4LegacyGovernedReserveLocal.sol";
@@ -460,6 +461,43 @@ contract V4GovernedModularSafeLocalTest {
         // not a security success: no attestation is bound, but the old activation can succeed.
         quorum(legacyData(false));vm.warp(START+2 days);quorum(legacyData(true));
         require(address(p.attestation())==address(0)&&V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+    }
+
+    function testWitnessPolicyFactoryBindsOnlyCallerAndExactCommitment() public {
+        V4LegacyWitnessPolicyFactoryLocal factory=new V4LegacyWitnessPolicyFactoryLocal();
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        bytes32 h=keccak256(abi.encode("CLIMB_V4_LOCAL_WITNESS_POLICY_V1",uint256(31337),address(guard),k,c));
+        V4LegacyWitnessPolicyLocal foreign=factory.create(h);
+        require(address(foreign.controller())==address(this)&&foreign.commitment(k,c)!=h);
+        vm.prank(address(guard));V4LegacyWitnessPolicyLocal p=factory.create(h);
+        require(address(p.controller())==address(guard)&&p.policyHash()==h&&p.commitment(k,c)==h);
+        vm.expectRevert();p.bind(k,c);
+        vm.prank(address(guard));p.bind(k,c);
+        V4LegacyWitnessAttestationLocal a=p.attestation();
+        require(p.verify(terms,witnessSignatures(a.digest(terms.sealId))));
+        require(address(foreign.attestation())==address(0));
+    }
+    function testWitnessPolicyFactoryRejectsZeroAndPublicChain() public {
+        V4LegacyWitnessPolicyFactoryLocal factory=new V4LegacyWitnessPolicyFactoryLocal();
+        vm.expectRevert();factory.create(bytes32(0));
+        vm.chainId(8453);
+        vm.expectRevert();factory.create(bytes32(uint256(1)));
+        vm.chainId(84532);
+        vm.expectRevert();factory.create(bytes32(uint256(1)));
+    }
+    function testWitnessPolicyFactoryCreatesDistinctVerifierDomains() public {
+        V4LegacyWitnessPolicyFactoryLocal factory=new V4LegacyWitnessPolicyFactoryLocal();
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        bytes32 h=keccak256(abi.encode("CLIMB_V4_LOCAL_WITNESS_POLICY_V1",uint256(31337),address(guard),k,c));
+        vm.prank(address(guard));V4LegacyWitnessPolicyLocal p=factory.create(h);
+        vm.prank(address(guard));V4LegacyWitnessPolicyLocal q=factory.create(h);
+        require(address(p)!=address(q)&&address(p).codehash==address(q).codehash);
+        vm.prank(address(guard));p.bind(k,c);
+        vm.prank(address(guard));q.bind(k,c);
+        V4LegacyWitnessAttestationLocal a=p.attestation();
+        bytes[3] memory sig=witnessSignatures(a.digest(terms.sealId));
+        require(p.verify(terms,sig));
+        vm.expectRevert();q.verify(terms,sig);
     }
 
 }

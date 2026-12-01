@@ -26,6 +26,7 @@ CONTRACTS = {
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
     "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
+    "V4LegacyWitnessPolicyFactoryLocal.sol": ["V4LegacyWitnessPolicyFactoryLocal"],
     "V4LegacyWitnessPolicyLocal.sol": ["V4LegacyWitnessPolicyLocal"],
     "V4LegacyWitnessAttestationLocal.sol": ["V4LegacyWitnessAttestationLocal"],
     "V4GovernedModularSafeLocal.sol": ["V4GovernedModularSafeLocal"],
@@ -103,6 +104,9 @@ def capture():
                 raise ValueError("size exceeded: " + name)
             if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+            if name == "V4LegacyWitnessPolicyFactoryLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                print("WITNESS_POLICY_FACTORY_RUNTIME_HASH", runtime["keccak256"])
             if name == "V4ModularGovernedLegacyFactoryLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 check_governed_factory_pin(runtime["keccak256"], (ROOT / "src/V4GovernedModularGenesisLocal.sol").read_text())
