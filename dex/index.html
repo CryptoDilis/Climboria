@@ -910,8 +910,18 @@ function compareBaseMetric(k,direction){
 // Per-query in-memory observations. A failed query never erases its last successful
 // dataset; a successful empty response does. Fresh duplicate pool data wins.
 const baseDiscoveryCache=new Map();
+let baseRefreshStartedAt=null;
+// Automatic refresh is limited to visible Base workspaces; explicit Refresh Base remains available.
+function shouldAutoRefreshBase(now,last,visible,mobile,baseHidden,busy){
+ return visible&&!busy&&(!mobile||!baseHidden)&&(last===null||now-last>=60000);
+}
+function refreshBaseIfDue(){
+ const mobile=window.matchMedia('(max-width:760px)').matches;
+ const baseHidden=document.body.classList.contains('mobile-solana-view')||document.body.classList.contains('mobile-token-view');
+ if(shouldAutoRefreshBase(Date.now(),baseRefreshStartedAt,document.visibilityState==='visible',mobile,baseHidden,baseBusy))return loadBaseMarkets();
+}
 async function loadBaseMarkets(){
- if(baseBusy)return;baseBusy=true;baseLoadError=null;basePartialFailures=0;$('baseCoverage').textContent='Loading Base ERC-20 markets…';
+ if(baseBusy)return;baseRefreshStartedAt=Date.now();baseBusy=true;baseLoadError=null;basePartialFailures=0;$('baseCoverage').textContent='Loading Base ERC-20 markets…';
  try{
   const queries=['WETH','USDC','AERO','cbBTC','VIRTUAL','BRETT','DEGEN','CLIMB'];
   const results=await Promise.all(queries.map(q=>get('/latest/dex/search?q='+encodeURIComponent(q)).then(data=>{if(!Array.isArray(data?.pairs))throw new Error('Invalid Base market discovery response');return {q,ok:true,pairs:data.pairs.slice(0,150).filter(validBaseMarketPair)}}).catch(()=>({q,ok:false}))));
@@ -1624,7 +1634,7 @@ $('search').addEventListener('input',e=>{
  if(query.length<2)return;
  dexSearchTimer=setTimeout(()=>discoverDexSearch(query,requestId),350);
 });$('sort').addEventListener('change',render);$('refresh').addEventListener('click',load);$('refreshBase').addEventListener('click',loadBaseMarkets);$('baseSearch').addEventListener('input',renderBaseMarkets);$('baseSort').addEventListener('change',renderBaseMarkets);$('baseTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-base-mode]');if(!b)return;baseMode=b.dataset.baseMode;document.querySelectorAll('#baseTabs [data-base-mode]').forEach(x=>x.classList.toggle('active',x===b));$('baseSort').value='mode';renderBaseMarkets()});$('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-mode]');if(!b)return;state.mode=b.dataset.mode;document.querySelectorAll('.tab[data-mode]').forEach(x=>x.classList.toggle('active',x===b));render()});
-load();loadBaseMarkets();const dp=new URLSearchParams(location.search),im=dp.get('token');if(im&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(im))openToken(im,{fromUrl:true});setInterval(load,60000);setInterval(loadBaseMarkets,60000);setInterval(()=>{if(activeDetailMint&&document.visibilityState==='visible')openToken(activeDetailMint,{refresh:true,fromUrl:true});},20000);
+load();refreshBaseIfDue();const dp=new URLSearchParams(location.search),im=dp.get('token');if(im&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(im))openToken(im,{fromUrl:true});setInterval(load,60000);setInterval(refreshBaseIfDue,60000);document.addEventListener('visibilitychange',refreshBaseIfDue);window.addEventListener('pageshow',refreshBaseIfDue);setInterval(()=>{if(activeDetailMint&&document.visibilityState==='visible')openToken(activeDetailMint,{refresh:true,fromUrl:true});},20000);
 
 const CLIMBORIA_WATCHLIST_KEY='climboria:dex:watchlist:v1';
 const CLIMBORIA_WATCHLIST_META_KEY='climboria:dex:watchlist-meta:v1';
@@ -1796,6 +1806,7 @@ function setDexMobileView(view){
   button.classList.toggle('active',active);
   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  });
+ if(view==='base')refreshBaseIfDue();
 }
 const dexMobileNav=$('dexMobileNav');
 if(dexMobileNav){

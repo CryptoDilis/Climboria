@@ -217,7 +217,7 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
     const fmt=price;
     const pairAge=n=>String(n);
     `+numberSource+baseSource+`
-    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
+    globalThis.api={loadBaseMarkets,renderBaseMarkets,validBaseMarketPair,baseMetric,compareBaseMetric,matchesBaseMarketSearch,shouldAutoRefreshBase,count:()=>basePairs.length,setRows:rows=>{basePairs=rows},setMode:mode=>{baseMode=mode}};
   `,ctx);
   const api=ctx.api;
   assert.equal(api.validBaseMarketPair(valid),true);
@@ -277,6 +277,16 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
   nodes.baseSort.value="mode";nodes.baseSearch.value=POOL_B;api.renderBaseMarkets();
   assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  // Automatic polling is limited to visible Base workspaces and spaced attempts.
+  const due=api.shouldAutoRefreshBase;
+  assert.equal(due(0,null,true,true,false,false),true);
+  assert.equal(due(60000,0,true,false,false,false),true);
+  assert.equal(due(59999,0,true,false,false,false),false);
+  assert.equal(due(60000,0,false,false,false,false),false);
+  assert.equal(due(60000,0,true,true,true,false),false);
+  assert.equal(due(60000,0,true,false,true,false),true);
+  assert.equal(due(60000,0,true,false,false,true),false);
+  assert.equal(due(0,60000,true,true,false,false),false);
   // Rebuild the cache with two disjoint successful queries, then fail one.
   nodes.baseSearch.value="";nodes.baseSort.value="mode";api.setMode("trending");
   queryResponses={WETH:[up],USDC:[down]};await api.loadBaseMarkets();assert.equal(api.count(),2);
@@ -438,4 +448,15 @@ test("versioned discovery import and entry script have identical browser module 
  assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=2"/g)||[]).length,1);
  assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=2"/);
  assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=3"/);
+});
+
+
+test("Base automatic polling uses visibility-aware scheduler and explicit refresh remains available",()=>{
+ const html=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
+ assert.ok(html.includes("setInterval(refreshBaseIfDue,60000)"));
+ assert.ok(!html.includes("setInterval(loadBaseMarkets,60000)"));
+ assert.ok(html.includes("document.addEventListener('visibilitychange',refreshBaseIfDue)"));
+ assert.ok(html.includes("window.addEventListener('pageshow',refreshBaseIfDue)"));
+ assert.ok(html.includes("if(view==='base')refreshBaseIfDue()"));
+ assert.ok(html.includes("$('refreshBase').addEventListener('click',loadBaseMarkets)"));
 });
