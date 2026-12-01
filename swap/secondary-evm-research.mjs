@@ -43,12 +43,12 @@ export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalTh
  scope.addEventListener?.("popstate",()=>scope.setTimeout(sync,0));
  sync();
  // Explicit research-only entry links never alter Swap network, prefill
- // a contract, request provider data, or connect a wallet.
+ // an unvalidated contract, request provider data, or connect a wallet.
  const params=new URLSearchParams(scope.location?.search||"");
  const requested=params.get("research");
  if(visible()&&params.get("chain")==="base"&&requested!==null&&Object.hasOwn(CHAINS,requested)){
-  chain.value=requested;input.value="";panel.open=true;
-  status.textContent="Enter an exact contract on the selected research network.";
+  chain.value=requested;input.value=canonicalBaseAddress(params.get("researchContract"))||"";panel.open=true;
+  status.textContent=input.value?"Saved research contract loaded. Select Find pools to request current data.":"Enter an exact contract on the selected research network.";
  }
  return {ready:true,sync};
 }
