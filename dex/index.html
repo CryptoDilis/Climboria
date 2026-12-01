@@ -2106,4 +2106,24 @@ dialog.querySelectorAll('a[href^="/"]').forEach(a=>a.addEventListener('click',hi
 @media(max-width:850px){.layout>.base-secondary-tools{order:2}.layout>#markets{order:3}.layout>.side{order:4}}
 @media(max-width:760px){body.mobile-base-view .base-secondary-tools{display:none!important}.base-primary-hero{margin:5px 0;padding:9px;max-width:none}.base-primary-hero strong{font-size:17px}.base-primary-hero small{font-size:11px}.base-primary-hero a{font-size:11px}.hero .dex-powered{display:none!important}.layout>#evmMarkets .panelhead h2{font-size:20px!important}.layout>#evmMarkets .panelhead h2:after{font-size:8px}.base-secondary-tools .execution-status{display:flex!important}}
  .hero .secondary-market-link{display:block;width:max-content;margin:4px auto 10px;color:#aab9cd;font-size:12px;text-decoration:underline}.base-secondary-tools{scroll-margin-top:85px}@media(max-width:760px){.hero .secondary-market-link{display:none!important}}
+
+/* Summit terminal polish: scoped visual layer, no layout or trading-state changes. */
+.layout>#evmMarkets{border-color:#5788d7!important;background:linear-gradient(145deg,#142b4b 0%,#101d31 45%,#0b1525 100%)!important;box-shadow:inset 0 1px #b6d0ff26,0 12px 32px #03091466!important}
+.layout>#evmMarkets .panelhead{padding-bottom:12px;border-bottom:1px solid #5278b24d}
+.layout>#evmMarkets .panelhead h2{font-family:Inter,system-ui,sans-serif;letter-spacing:-.035em;font-weight:750}
+.layout>#evmMarkets .source{color:#b8c9e0;font-size:12px;line-height:1.5}
+.layout>#evmMarkets th{color:#b0c1d9;letter-spacing:.035em}
+.layout>#evmMarkets td{font-variant-numeric:tabular-nums lining-nums}
+.layout>#evmMarkets .search,.layout>#evmMarkets .select{border-color:#47678f!important;background:#09172b!important}
+.layout>#evmMarkets .tab:not(:disabled):hover{border-color:#f5bf36!important}
+.layout>#evmMarkets :is(button,a,input,select):focus-visible,.base-primary-hero a:focus-visible{outline:2px solid #f5bf36!important;outline-offset:3px}
+.base-primary-hero{border-color:#5788d7;background:linear-gradient(135deg,#152f58,#0e1b30);box-shadow:inset 0 1px #b6d0ff22}
+.base-cross-swap-link{color:#f5bf36!important;border-color:#a77b3c;background:#14243a}
+.base-cross-swap-link:hover{border-color:#f5bf36;background:#1b304b}
+@media(max-width:760px){
+ #evmMarkets .mobile-market-card{border-color:#426796!important;background:linear-gradient(145deg,#172e4b,#101c2e)!important;box-shadow:inset 0 1px #b6d0ff13}
+ #evmMarkets .base-cross-swap-link{min-height:44px;font-size:12px}
+ #evmMarkets #refreshBase{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){#evmMarkets .tab,#evmMarkets .base-cross-swap-link,#evmMarkets .mobile-market-card{transition:none!important;animation:none!important}}
 </style></body></html>
