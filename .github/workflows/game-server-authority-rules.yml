@@ -30,6 +30,8 @@ on:
       - "game/multiplayer/private-fishing-catalog.test.mjs"
       - "game/multiplayer/private-fishing-session-runtime.mjs"
       - "game/multiplayer/private-fishing-session-runtime.test.mjs"
+      - "game/multiplayer/private-fishing-gateway.mjs"
+      - "game/multiplayer/private-fishing-gateway.test.mjs"
       - "game/multiplayer/server-ground-movement.mjs"
       - "game/multiplayer/server-ground-movement.test.mjs"
       - "game/multiplayer/server-fishing-cast.mjs"
