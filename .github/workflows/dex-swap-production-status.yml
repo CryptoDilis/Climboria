@@ -1,0 +1,25 @@
+name: DEX Swap Production Status (GET only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/scripts/dex-swap-production-status.mjs"
+      - ".github/workflows/dex-swap-production-status.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Offline safety checks
+        run: |
+          node --check .github/scripts/dex-swap-production-status.mjs
+          node .github/scripts/dex-swap-production-status.mjs --self-test
+      - name: Observe four public status endpoints without requesting quotes
+        run: node .github/scripts/dex-swap-production-status.mjs
