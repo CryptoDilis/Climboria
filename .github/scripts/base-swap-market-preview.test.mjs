@@ -202,8 +202,9 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   second.baseToken={...second.baseToken,symbol:42,name:{unexpected:true}};
   second.quoteToken={...second.quoteToken,symbol:["FAKE"]};
   second.dexId={unexpected:true};
-  let fail=false,malformedResponse=false;
-  const ctx={nodes,window:{matchMedia:()=>({matches:false})},get:async()=>{
+  let fail=false,malformedResponse=false,queryResponses=null;
+  const ctx={nodes,window:{matchMedia:()=>({matches:false})},get:async path=>{
+    if(queryResponses){const q=new URL(path,"https://example.invalid").searchParams.get("q");const response=queryResponses[q];if(response instanceof Error)throw response;return {pairs:response||[]};}
     if(fail)throw Error("offline");
     if(malformedResponse)return {pairs:{unexpected:true}};
     return {pairs:[valid,{...valid,pairAddress:"0x"+ "C".repeat(40)},second,pair({chainId:"ethereum"}),pair({pairAddress:"bad"}),pair({quoteToken:{address:"USDC"}}),pair({baseToken:{address:"invalid"}})]};
@@ -276,6 +277,21 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
   nodes.baseSort.value="mode";nodes.baseSearch.value=POOL_B;api.renderBaseMarkets();
   assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  // Rebuild the cache with two disjoint successful queries, then fail one.
+  nodes.baseSearch.value="";nodes.baseSort.value="mode";api.setMode("trending");
+  queryResponses={WETH:[up],USDC:[down]};await api.loadBaseMarkets();assert.equal(api.count(),2);
+  queryResponses={WETH:Error("unavailable"),USDC:[{...down,priceUsd:"2.75"}]};
+  await api.loadBaseMarkets();assert.equal(api.count(),2);
+  assert.match(nodes.baseCoverage.textContent,/retained data.*stale/i);
+  assert.match(nodes.baseMobileCards.innerHTML,/Retained results may be stale/);
+  assert.ok(nodes.baseRows.innerHTML.includes(POOL_A));assert.ok(nodes.baseRows.innerHTML.includes(POOL_B));
+  // Fresh duplicate takes precedence over a failed query's stale copy.
+  queryResponses={WETH:Error("unavailable"),USDC:[{...up,priceUsd:"3.75"}]};
+  await api.loadBaseMarkets();assert.equal(api.count(),1);assert.ok(nodes.baseRows.innerHTML.includes("$3.75"));
+  // A genuine successful empty result clears its previous observations.
+  queryResponses={WETH:[],USDC:[]};await api.loadBaseMarkets();assert.equal(api.count(),0);
+  assert.match(nodes.baseRows.innerHTML,/No Base pairs match/);
+  assert.ok(!/stale|failed/i.test(nodes.baseCoverage.textContent));
 });
 
 test("EVM market candidate enforces explicit numeric chain and isolates identical contract/pool addresses",()=>{
