@@ -287,3 +287,22 @@ export function authoredJarrellFreshwaterFishingSites(){
   return Object.freeze({id:body.id,x,y:groundAt(x,z),z});
  });
 }
+
+// Browser-authored coastal marker discovery. No new terrain or deck physics.
+function coastAt(z){
+ let wet=null;
+ for(let x=-700;x>-1250;x-=2){if(waterBodyAt(x,z)?.id==='open_sea'){wet=x;break}}
+ if(wet===null)return null;
+ const bank=wet+10;
+ if(heightAt(bank,z)<.15||waterBodyAt(bank,z))return null;
+ return {x:bank,z,waterX:wet};
+}
+export function authoredJarrellCoastalFishingSites(){
+ const rows=[];
+ for(const z of [-420,-300,-180,-60,60,180,300,420]){
+  const coast=coastAt(z);if(!coast)continue;
+  const x=coast.x+1;
+  rows.push(Object.freeze({id:'coastal_dock_'+(rows.length+1),x,y:groundAt(x,z),z,waterX:coast.waterX}));
+ }
+ return rows;
+}
