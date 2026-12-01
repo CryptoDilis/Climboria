@@ -34,6 +34,8 @@ on:
       - "game/multiplayer/private-fishing-gateway.test.mjs"
       - "game/multiplayer/private-fishing-socket-lifecycle.mjs"
       - "game/multiplayer/private-fishing-socket-lifecycle.test.mjs"
+      - "game/multiplayer/private-fishing-client-transport.mjs"
+      - "game/multiplayer/private-fishing-client-transport.test.mjs"
       - "game/multiplayer/server-ground-movement.mjs"
       - "game/multiplayer/server-ground-movement.test.mjs"
       - "game/multiplayer/server-fishing-cast.mjs"
