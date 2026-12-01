@@ -144,10 +144,10 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=3"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=4"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
-  assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.set('from'"));
+  assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.delete('pool');u.searchParams.set('from'"));
   assert.match(html,/u\.searchParams\.delete\('from'\);u\.searchParams\.delete\('to'\)/);
   assert.match(html,/walletButton\.disabled=isBase/);
   assert.match(html,/if\(selectedChain!=='solana'\)\{/);
@@ -180,8 +180,8 @@ test("DEX Base lists expose only exact-contract in-site inspect navigation", () 
   const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
   const swap=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   const css=readFileSync(new URL("../../dex/base-market-crosslink.css",import.meta.url),"utf8");
-  assert.ok(dex.includes("function baseSwapInspectUrl(contract)"));
-  assert.ok(dex.includes("/^0x[0-9a-fA-F]{40}$/.test(contract)"));
+  assert.ok(dex.includes("function baseSwapInspectUrl(contract,pool)"));
+  assert.ok(dex.includes("/^0x[0-9a-fA-F]{40}$/.test(value)"));
   assert.ok(dex.includes("'/swap/?chain=base&contract='"));
   assert.ok(dex.includes('class="base-cross-swap-link"'));
   assert.ok(dex.includes('class="base-market-card-stack"'));
@@ -445,9 +445,9 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=3"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=3"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=5"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=4"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=4"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=6"/);
 });
 
 
@@ -531,5 +531,24 @@ test("research bookmark entry prefills only validated contracts and never auto-f
  assert.equal(calls,0);assert.equal(ids.secondaryEvmContract.value,expected);assert.equal(ids.secondaryEvmResearch.open,opened);
  assert.equal(doc.documentElement.dataset.climboriaSwapNetwork,network);
  if(expected)assert.equal(ids.secondaryEvmChain.value,"56");
+ }
+});
+
+test("exact Base pool handoff labels matched and missing pools without substitution",async()=>{
+ for(const requested of [POOL_A,POOL_B]){
+  let calls=0;
+  const {ids}=fixture(async()=>{calls++;return new Response(JSON.stringify({pairs:[pair()]}),{headers:{"content-type":"application/json"}})},{network:"base",search:"?chain=base&contract="+BASE_TOKEN+"&pool="+requested});
+  assert.equal(calls,0);
+  await ids.baseMarketForm.emit("submit");
+  assert.equal(calls,1);
+  const [heading,note,card]=ids.baseMarketResults.children;
+  assert.match(heading.textContent,/DexScreener.*Retrieved.*provider update time unknown/);
+  assert.match(note.textContent,requested===POOL_A?/Requested pool matched/:/Requested pool unavailable.*no substitution/);
+  assert.ok(note.textContent.includes(requested));
+  assert.equal(card.children[3].href,"https://dexscreener.com/base/"+POOL_A);
+  assert.equal(card.children[0].textContent.includes("Requested pool"),requested===POOL_A);
+  ids.baseMarketContract.emit("input");
+  await ids.baseMarketForm.emit("submit");
+  assert.equal(ids.baseMarketResults.children.length,3);
  }
 });
