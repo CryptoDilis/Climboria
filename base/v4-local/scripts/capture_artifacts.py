@@ -26,6 +26,11 @@ CONTRACTS = {
     "V4ModularBindingVerifierLocal.sol": ["V4ModularBindingVerifierLocal"],
     "V4ModularSafeLocal.sol": ["V4ModularSafeLocal"],
     "V4ModularProvenanceLocal.sol": ["V4ModularProvenanceLocal"],
+    "V4BurnAwareModularBindingVerifierLocal.sol": ["V4BurnAwareModularBindingVerifierLocal"],
+    "V4BurnAwareWitnessAttestationLocal.sol": ["V4BurnAwareWitnessAttestationLocal"],
+    "V4BurnAwareWitnessPolicyLocal.sol": ["V4BurnAwareWitnessPolicyLocal"],
+    "V4BurnAwareWitnessPolicyFactoryLocal.sol": ["V4BurnAwareWitnessPolicyFactoryLocal"],
+    "V4BurnAwareEpochWitnessVerifierLocal.sol": ["V4BurnAwareEpochWitnessVerifierLocal"],
     "V4BurnAwareModularGenesisLocal.sol": ["V4BurnAwareModularGenesisLocal"],
     "V4BurnAwareModularProvenanceLocal.sol": ["V4BurnAwareModularProvenanceLocal"],
     "V4BurnAwareLegacyReserveLocal.sol": ["V4BurnAwareLegacyReserveLocal"],
@@ -123,6 +128,10 @@ def capture():
             if name == "V4BurnAwareModularProvenanceLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("BURN_AWARE_PROVENANCE_RUNTIME_HASH", runtime["keccak256"])
+                check_provenance_pin(runtime["keccak256"], (ROOT / "src/V4BurnAwareModularBindingVerifierLocal.sol").read_text())
+            if name == "V4BurnAwareWitnessPolicyFactoryLocal":
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                print("BURN_AWARE_WITNESS_FACTORY_RUNTIME_HASH", runtime["keccak256"])
             if name == "V4SeparatedWitnessPolicyFactoryLocal":
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
                 print("SEPARATED_WITNESS_FACTORY_RUNTIME_HASH", runtime["keccak256"])
@@ -144,7 +153,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
