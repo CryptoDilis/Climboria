@@ -17,6 +17,7 @@ CONTRACTS = {
     "V4BoundVestingLocal.sol": ["V4BoundVestingLocal"],
     "V4StakingLocal.sol": ["V4StakingPrincipalLocal", "V4StakingRewardsLocal"],
     "V4StakingSafeLocal.sol": ["V4StakingSafeLocal"],
+    "V4LiquidityLifecycleLocal.sol": ["V4LiquidityLifecycleLocal"],
     "V4LiquidityLockLocal.sol": ["V4LpLockLocal", "V4LpNoticeSafeLocal"],
     "V4LegacyDestinationLocal.sol": ["V4LegacyDestinationLocal"],
     "V4LegacyGovernedReserveLocal.sol": ["V4LegacyGovernedReserveLocal", "V4LegacyGovernedGenesisLocal"],
@@ -155,7 +156,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
