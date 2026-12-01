@@ -405,3 +405,62 @@ test('combat wear and crafted repair coexist on one registered storage record wi
  assert.deepEqual((await f.make().inspect(alice)).backpack.stacks,[{...weapon,durability:84}]);
  assert.equal((await f.make().inspect(alice)).revision,4);
 });
+
+function fishingFixture(backpack = []) {
+  const f=fixture(), completions=new Map();
+  f.catalog.set('fixture-fish',{id:'fixture-fish',weightGrams:500,stackLimit:3});
+  f.options.resolveFishingCatch=(_,id)=>completions.get(id);
+  f.seed('initialize_alpha',A,backpack);
+  f.seed('initialize_bravo',B,[]);
+  const allow=(id,overrides={})=>completions.set(id,{roomId,sessionId:alice,accountId:A,completionId:id,
+    itemId:'fixture-fish',quantity:1,source:'server-fishing',verified:true,...overrides});
+  return {...f,allow,completions};
+}
+test('one verified fishing completion adds one owned item and rejects concurrent replay across instances',async()=>{
+  const f=fishingFixture(), store=f.make(), id='fishing_completion_001';
+  await store.initialize('initialize_alpha');
+  f.allow(id);
+  const results=await Promise.all([store.settleFishingCatch(alice,id),f.make().settleFishingCatch(alice,id)]);
+  assert.equal(results.filter(x=>x.ok).length,1);
+  assert.equal(results.find(x=>!x.ok).reason,'fishing-completion-replay');
+  const view=await f.make().inspect(alice);
+  assert.equal(view.revision,1);assert.deepEqual(view.backpack.stacks,[{id,item:'fixture-fish',quantity:1}]);
+});
+test('fishing settlement stacks eligible items and enforces the stack limit',async()=>{
+  const f=fishingFixture(), store=f.make();await store.initialize('initialize_alpha');
+  for(let i=0;i<4;i++){const id='fishing_completion_00'+i;f.allow(id);assert.equal((await store.settleFishingCatch(alice,id)).ok,true)}
+  assert.deepEqual((await store.inspect(alice)).backpack.stacks.map(x=>x.quantity),[3,1]);
+});
+test('unknown, wrong-account, forged quantity and non-server catch proofs cannot award items',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');
+  await store.initialize('initialize_bravo');
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  f.allow(id);assert.equal((await store.settleFishingCatch(bob,id)).ok,false);
+  f.allow(id,{quantity:2});assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  f.allow(id,{source:'client'});assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  assert.equal((await store.inspect(alice)).backpack.occupied,0);
+  assert.equal((await store.inspect(bob)).backpack.occupied,0);
+});
+test('full backpack rejects catch without consuming completion; freeing space permits retry',async()=>{
+  const f=fishingFixture([stone,rope]),store=f.make(),id='fishing_completion_001';
+  await store.initialize('initialize_alpha');f.allow(id);
+  assert.equal((await store.settleFishingCatch(alice,id)).reason,'storage-destination-full');
+  assert.equal((await store.transfer(alice,f.permit(alice,'fishing_free_space',rope.id))).ok,true);
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,true);
+  assert.equal((await store.inspect(alice)).backpack.grams,24500);
+});
+test('revoked owner during fishing write rolls back item, revision and completion receipt',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');f.allow(id);
+  f.afterWrite(()=>f.owners.delete(alice));
+  assert.equal((await store.settleFishingCatch(alice,id)).reason,'personal-storage-unavailable');
+  f.afterWrite(null);f.owners.set(alice,A);
+  const reopened=f.make();assert.equal((await reopened.inspect(alice)).revision,0);
+  assert.equal((await reopened.inspect(alice)).backpack.occupied,0);
+  assert.equal((await reopened.settleFishingCatch(alice,id)).ok,true);
+});
+test('catch receipt survives session replacement and denies cross-session replay',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');f.allow(id);
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,true);
+  f.owners.delete(alice);f.owners.set(bob,A);f.allow(id,{sessionId:bob});
+  assert.equal((await f.make().settleFishingCatch(bob,id)).reason,'fishing-completion-replay');
+});

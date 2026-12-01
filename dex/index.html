@@ -863,7 +863,7 @@ body{background:radial-gradient(ellipse at 50% -24%,#2a3e58 0,#142238 25%,#080e1
 </aside></div>
 <footer class="footer">Climboria DEX · Quote-only. No wallet connection required to browse. Data by <a href="https://docs.dexscreener.com/api/reference" target="_blank" rel="noopener">DexScreener</a>; last refresh: <span id="footerLastRefresh">Waiting for market data</span>. Values are provider-reported; coverage and freshness vary. Verify token contract addresses, networks and pools independently. <span class="footer-verification">Verify on <a href="https://basescan.org/" target="_blank" rel="noopener">BaseScan</a> / <a href="https://solscan.io/" target="_blank" rel="noopener">Solscan (secondary)</a> / <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a>.</span> · <a href="/support/">Customer Support</a></footer>
 </main>
-<script src="/dex/swap-amount.js"></script>
+<script src="/dex/solana-watchlist.js?v=1"></script><script src="/dex/swap-amount.js"></script>
 <script src="/swap-config.js"></script>
 <script type="module" src="/dex/provider-managed-swap.mjs?v=10"></script>
 <script type="module" src="/dex/base-token-metadata.mjs?v=2"></script>
@@ -1048,7 +1048,7 @@ function renderTokenRoom(){
  room.scrollTop=room.scrollHeight;
 }
 function openTokenRoom(mint){activeCommunityMint=mint;renderTokenRoom();$('communityMessage').value='';$('communityCount').textContent='0 / 1000';$('openTokenExplorer').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);const watch=readWatchlist();$('watchToken').textContent=watch.includes(mint)?'★ In watchlist':'☆ Add to watchlist';$('watchTokenNote').textContent=watch.includes(mint)?'Saved to this browser watchlist.':'Watchlist is stored on this browser.'}
-function readWatchlist(){try{const a=JSON.parse(localStorage.getItem(WATCHLIST_KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+function readWatchlist(){return getClimboriaWatchlist()}
 function sendTokenMessage(text){
  if(!activeCommunityMint)return;
  const clean=String(text||'').trim();if(!clean)return;
@@ -1586,7 +1586,7 @@ $('communityForm').addEventListener('submit',e=>{e.preventDefault();const input=
 $('communityMessage').addEventListener('input',e=>{$('communityCount').textContent=e.target.value.length+' / 1000';});
 $('exportCommunity').addEventListener('click',exportTokenRoom);
 $('copyTokenMint').addEventListener('click',async()=>{if(!activeCommunityMint)return;try{await navigator.clipboard.writeText(activeCommunityMint);$('copyTokenMint').textContent='Copied';setTimeout(()=>{$('copyTokenMint').textContent='Copy token mint'},1500)}catch(e){$('copyTokenMint').textContent='Copy unavailable'}});
-$('watchToken').addEventListener('click',()=>{if(!activeCommunityMint)return;const list=readWatchlist();const i=list.indexOf(activeCommunityMint);if(i>=0)list.splice(i,1);else list.push(activeCommunityMint);try{localStorage.setItem(WATCHLIST_KEY,JSON.stringify(list));openTokenRoom(activeCommunityMint)}catch(e){$('watchTokenNote').textContent='Browser storage unavailable.'}});
+$('watchToken').addEventListener('click',()=>{if(!activeCommunityMint)return;try{ClimboriaSolanaWatchlist.change(localStorage,activeCommunityMint,readWatchlist().includes(activeCommunityMint)?'remove':'add');openTokenRoom(activeCommunityMint);renderClimboriaWatchlist()}catch(e){$('watchTokenNote').textContent=e.message==='Watchlist full'?'Watchlist full. Remove a token first.':'Invalid mint or storage unavailable.'}});
 function closeDexTokenDetail(event){
  event?.preventDefault?.();event?.stopPropagation?.();event?.stopImmediatePropagation?.();
  detailRequestId++;activeDetailMint=null;activeDetailPairs=[];invalidateSelectedIntel();
@@ -1641,14 +1641,14 @@ const CLIMBORIA_WATCHLIST_META_KEY='climboria:dex:watchlist-meta:v1';
 function getClimboriaWatchlistMeta(){try{const value=JSON.parse(localStorage.getItem(CLIMBORIA_WATCHLIST_META_KEY)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{}}catch(e){return {}}}
 function rememberClimboriaTokenMeta(mint,symbol,name){if(!mint||!symbol)return;try{const meta=getClimboriaWatchlistMeta();meta[mint]={symbol:String(symbol).trim().slice(0,32),name:String(name||'').trim().slice(0,80)};localStorage.setItem(CLIMBORIA_WATCHLIST_META_KEY,JSON.stringify(meta));if(getClimboriaWatchlist().includes(mint))renderClimboriaWatchlist()}catch(e){}}
 function climboriaWatchlistLabel(mint){const meta=getClimboriaWatchlistMeta()[mint];return meta?.symbol?meta.symbol+' · '+(meta.name||'Token'):mint.slice(0,7)+'…'+mint.slice(-5)}
-function getClimboriaWatchlist(){try{const v=JSON.parse(localStorage.getItem(CLIMBORIA_WATCHLIST_KEY)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch(e){return []}}
+function getClimboriaWatchlist(){try{return ClimboriaSolanaWatchlist.read(localStorage)}catch(e){return []}}
 function renderClimboriaWatchlist(){const list=getClimboriaWatchlist(),box=$('watchlistItems');$('watchlistCount').textContent=String(list.length);box.innerHTML=list.length?list.map(m=>'<div class="watchlist-item"><a href="/dex/?token='+encodeURIComponent(m)+'" title="'+esc((getClimboriaWatchlistMeta()[m]?.name||'Token')+' · '+m)+'">'+esc(climboriaWatchlistLabel(m))+'</a><button type="button" data-watch-remove="'+esc(m)+'" aria-label="Remove token">×</button></div>').join(''):'<div class="watchlist-empty">No saved tokens yet. Add a selected token to start tracking.</div>'; }
-function addClimboriaWatch(mint){if(!mint)return;const list=getClimboriaWatchlist();if(!list.includes(mint))list.unshift(mint);try{localStorage.setItem(CLIMBORIA_WATCHLIST_KEY,JSON.stringify(list.slice(0,100)));renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='✓ Added to watchlist';}catch(e){$('watchlistAddCurrent').textContent='Storage unavailable';}}
+function addClimboriaWatch(mint){try{ClimboriaSolanaWatchlist.change(localStorage,mint,'add');renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='✓ Added to watchlist';}catch(e){$('watchlistAddCurrent').textContent=e.message==='Watchlist full'?'Watchlist full':'Invalid mint or storage unavailable';}}
 $('watchlistTrigger').addEventListener('click',()=>{const panel=$('watchlistPopover'),open=panel.hidden;panel.hidden=!open;$('watchlistTrigger').setAttribute('aria-expanded',String(open));renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='＋ Add selected token';$('watchlistCurrentLabel').textContent=activeDetailMint?'Selected: '+climboriaWatchlistLabel(activeDetailMint):'No token selected yet';$('watchlistAddCurrent').disabled=!activeDetailMint;});
 $('watchlistClose').addEventListener('click',()=>{$('watchlistPopover').hidden=true;$('watchlistTrigger').setAttribute('aria-expanded','false')});
 $('watchlistAddCurrent').addEventListener('click',()=>addClimboriaWatch(activeDetailMint));
-$('watchlistItems').addEventListener('click',e=>{const b=e.target.closest('[data-watch-remove]');if(!b)return;const list=getClimboriaWatchlist().filter(m=>m!==b.dataset.watchRemove);localStorage.setItem(CLIMBORIA_WATCHLIST_KEY,JSON.stringify(list));renderClimboriaWatchlist()});
-window.addEventListener('storage',e=>{if(e.key===CLIMBORIA_WATCHLIST_KEY)renderClimboriaWatchlist()});renderClimboriaWatchlist();
+$('watchlistItems').addEventListener('click',e=>{const b=e.target.closest('[data-watch-remove]');if(!b)return;try{ClimboriaSolanaWatchlist.change(localStorage,b.dataset.watchRemove,'remove');renderClimboriaWatchlist()}catch(e){$('watchlistAddCurrent').textContent='Storage unavailable';}});
+window.addEventListener('storage',e=>{if(e.key===CLIMBORIA_WATCHLIST_KEY||e.key===null)renderClimboriaWatchlist()});renderClimboriaWatchlist();
 
 
 
