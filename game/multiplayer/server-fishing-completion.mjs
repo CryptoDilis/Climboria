@@ -90,6 +90,6 @@ export function createServerFishingCompletion({storage,resolveOwner,selectItem,n
   if(owner(session)!==proof.accountId)throw Error('Fishing owner changed during consumption');
   return true;
  }
- return Object.freeze({begin,reel,pending,tick:cast.tick,cancel:cast.cancel,
+ return Object.freeze({begin,reel,pending,tick:cast.tick,status:cast.status,cancel:cast.cancel,
   settlement:Object.freeze({readProof,markSettled})});
 }
