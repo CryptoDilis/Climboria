@@ -41,13 +41,14 @@ function loadProfile(occupied, slots, grams, capacityGrams) {
 }
 
 export function createPrivatePersonalStorage({
-  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null,
+  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null, durableFishing = null,
   clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
   capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
       [resolveUpgrade, resolveRepair, resolveCombatWear, resolveFishingCatch].some(fn => fn !== null && typeof fn !== 'function') ||
+      (durableFishing !== null && (resolveFishingCatch !== null || typeof durableFishing.readProof !== 'function' || typeof durableFishing.markSettled !== 'function')) ||
       typeof clock !== 'function' ||
       [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
       !int(capacityGrams, 1, 10_000_000) ||
@@ -190,19 +191,20 @@ export function createPrivatePersonalStorage({
   // Private nonfinancial settlement. Only an independently trusted durable
   // completion resolver may authorize a single fish. No public route is wired.
   async function settleFishingCatch(session, completionId) {
-    if (!resolveFishingCatch || !idOk(session) || !idOk(completionId)) return deny('fishing-settlement-denied');
+    if ((!resolveFishingCatch && !durableFishing) || !idOk(session) || !idOk(completionId)) return deny('fishing-settlement-denied');
     return transaction(async tx => {
       const account = owner(session);
       if (!account) return deny('storage-owner-unverified');
-      const proof = resolveFishingCatch(session, completionId, ROOM);
+      const readProof = () => durableFishing ? durableFishing.readProof(tx,session,completionId,ROOM) : resolveFishingCatch(session,completionId,ROOM);
+      const proof = await readProof();
       const itemId = proof?.itemId;
-      const revalidate = () => {
-        const p = resolveFishingCatch(session, completionId, ROOM);
+      const revalidate = async () => {
+        const p = await readProof();
         return owner(session) === account && p?.roomId === ROOM && p.sessionId === session &&
           p.accountId === account && p.completionId === completionId && p.itemId === itemId &&
           p.verified === true && p.source === 'server-fishing' && p.quantity === 1;
       };
-      if (!itemOk(itemId) || !revalidate()) return deny('fishing-settlement-denied');
+      if (!itemOk(itemId) || !(await revalidate())) return deny('fishing-settlement-denied');
       const item = resolveItem(itemId, ROOM);
       if (item?.id !== itemId || item.slot != null || !int(item.weightGrams, 1, 100_000) ||
           !int(item.stackLimit, 1, 10_000)) return deny('fishing-item-unavailable');
@@ -211,7 +213,7 @@ export function createPrivatePersonalStorage({
       const key = PREFIX + 'account:' + account;
       const record = await tx.get(key);
       if (!profile(record, account) || record.deadBy !== undefined ||
-          record.revision === Number.MAX_SAFE_INTEGER || !revalidate()) return deny('fishing-storage-denied');
+          record.revision === Number.MAX_SAFE_INTEGER || !(await revalidate())) return deny('fishing-storage-denied');
       const existing = record.backpack.find(stack => stack.item === itemId && stack.quantity < item.stackLimit &&
         !Object.hasOwn(stack, 'durability') && !Object.hasOwn(stack, 'enhancementLevel') &&
         !Object.hasOwn(stack, 'enhancementHistory'));
@@ -224,11 +226,14 @@ export function createPrivatePersonalStorage({
       const next = {...record, revision:record.revision+1, backpack};
       const view = profile(next, account);
       if (!view || view.backpack.grams > view.backpack.capacityGrams) return deny('storage-destination-full');
-      if (!revalidate()) return deny('fishing-settlement-denied');
+      if (!(await revalidate())) return deny('fishing-settlement-denied');
       await tx.put(key,next);
       if (!existing) await tx.put(stackKey(id),account);
       await tx.put(receipt,{version:1,completionId,accountId:account,itemId,stackId:id,revision:next.revision});
-      if (!revalidate()) throw Error('Fishing completion authority changed during settlement');
+      if (!(await revalidate())) throw Error('Fishing completion authority changed during settlement');
+      if (durableFishing && (await durableFishing.markSettled(tx,session,completionId,ROOM)) !== true)
+        throw Error('Fishing completion could not be consumed atomically');
+      if (owner(session) !== account) throw Error('Fishing owner changed during settlement');
       return {ok:true,completionId,itemId,quantity:1,revision:next.revision};
     });
   }
