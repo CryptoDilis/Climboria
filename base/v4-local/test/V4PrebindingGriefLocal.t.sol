@@ -96,6 +96,12 @@ contract V4PrebindingGriefLocalTest {
     }
     function quorum(bytes memory data) private {require(exec(data,sigs(data,3)));}
     function reject(bytes memory data,uint256 n) private {bytes memory signatures=sigs(data,n);vm.expectRevert();exec(data,signatures);}
+    function witnessKeys() private returns(address[3] memory){
+        return [vm.addr(0x45678),vm.addr(0x56789),vm.addr(0x67890)];
+    }
+    function witnessContext() private pure returns(bytes32[4] memory){
+        return [bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+    }
     function assertUnbound() private view {
         require(!token.burnEnabled()&&token.totalBurned()==0&&address(guard.token())==address(0));
         require(address(guard.witnessPolicy().attestation())==address(0)&&wallet.nonce()==0);
