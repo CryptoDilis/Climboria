@@ -955,3 +955,35 @@ test('authenticated registered Profile returns persisted weapon enhancement and 
   assert.equal((await read()).status,503);
  }finally{globalThis.fetch=oldFetch}
 });
+
+test('registered profession preferences survive room restart and stay scoped to the verified bearer',async()=>{
+ const rows=new Map();
+ const storage={transaction:fn=>fn({get:key=>rows.get(key),put:(key,value)=>rows.set(key,structuredClone(value))})};
+ const flags={GAME_MASTERY_PROFILE_ENABLED:'true',GAME_MASTERY_RANK_THRESHOLDS:'2,3,4,5'};
+ let bindings={...env(new JarrellRoom({storage},flags)),...flags};
+ const auth={id:uid,is_anonymous:false};
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json(auth);
+ const headers={Authorization:'Bearer '+token};
+ const profile=()=>gateway.fetch(mkRequest('/cp/profile',{headers}),bindings);
+ const select=revision=>gateway.fetch(mkRequest('/mastery/profession',{
+  method:'POST',headers:{...headers,'Content-Type':'application/json'},
+  body:JSON.stringify({id:'angler',selected:true,revision,accountId:uid2,validatedActivities:99})
+ }),bindings);
+ try{
+  assert.equal((await gateway.fetch(mkRequest('/cp/profile',{headers}),{...bindings,GAME_MASTERY_RANK_THRESHOLDS:'2,2,4,5'})).status,404);
+  assert.equal((await select(0)).status,200);
+  assert.equal((await select(0)).status,409);
+  bindings={...env(new JarrellRoom({storage},flags)),...flags};
+  const {mastery}=await (await profile()).json();
+  assert.equal(mastery.revision,1);
+  assert.equal(mastery.professions.find(entry=>entry.id==='angler').selected,true);
+  assert.ok(mastery.skills.every(skill=>skill.validatedActivities===0));
+  auth.id=uid2;
+  const second=await (await profile()).json();
+  assert.equal(second.mastery.revision,0);
+  assert.ok(second.mastery.professions.every(entry=>!entry.selected));
+  auth.is_anonymous=true;
+  assert.equal((await select(0)).status,401);
+ }finally{globalThis.fetch=originalFetch}
+});

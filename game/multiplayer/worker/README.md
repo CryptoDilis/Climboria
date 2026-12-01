@@ -135,3 +135,9 @@ Protected staging can enable `GAME_STORAGE_MOVEMENT_ENABLED=true` alongside `GAM
 Protected staging can enable `GAME_STORAGE_UPGRADES_ENABLED=true` together with the CP and storage Profile flags. A real ledger-backed Profile exposes server quotes. `POST /storage/upgrade` accepts purpose, storage revision and a unique UUID. The existing atomic CP and storage services determine the price, apply the tier, and return spent CP to the reserve. The request never supplies price, balance or the affected account. Enrollment, CP earning and storage transfer permissions remain separate.
 
 `GAME_STORAGE_DEATH_HISTORY_ENABLED=true` allows the authenticated storage Profile to show a committed death record. The feature reports tracked events from the death transaction onward. The read includes cause, timestamp and drop count only.
+
+### Registered mastery and profession preferences
+
+The protected Game Worker can include mastery and profession preferences in the existing `GET /cp/profile` response. The same registered bearer and approved Game origin are required for `POST /mastery/profession`. Its body accepts a profession `id`, a boolean `selected`, and the Profile `revision`. The account is resolved by the Worker and stale revisions return 409.
+
+Keep `GAME_MASTERY_PROFILE_ENABLED` unset until protected acceptance. The feature also requires `GAME_MASTERY_RANK_THRESHOLDS`, four strictly ascending positive integer activity counts separated by commas. Configure only reviewed thresholds. Preference writes affect the selected roster only. The registered Profile currently has no activity-credit writer.
