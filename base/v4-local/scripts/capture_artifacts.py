@@ -36,6 +36,7 @@ CONTRACTS = {
     "V4BurnAwareWitnessPolicyLocal.sol": ["V4BurnAwareWitnessPolicyLocal"],
     "V4BurnAwareWitnessPolicyFactoryLocal.sol": ["V4BurnAwareWitnessPolicyFactoryLocal"],
     "V4BurnAwareEpochWitnessVerifierLocal.sol": ["V4BurnAwareEpochWitnessVerifierLocal"],
+    "V4OwnerConsentBootstrapLocal.sol": ["V4OwnerConsentBootstrapLocal"],
     "V4CanonicalSafeBootstrapLocal.sol": ["V4CanonicalSafeBootstrapLocal"],
     "V4AtomicSafeBootstrapLocal.sol": ["V4AtomicSafeBootstrapLocal"],
     "V4TransferGatedSafeLocal.sol": ["V4TransferGatedSafeLocal"],
@@ -191,7 +192,7 @@ def capture():
                 check_provenance_pin(runtime["keccak256"],
                     (ROOT / "src/V4ModularBindingVerifierLocal.sol").read_text())
             # EIP-3860 covers creation bytecode plus ABI-encoded constructor arguments.
-            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal", "V4TransferGatedModularGenesisLocal", "V4TransferGatedModularProvenanceLocal", "V4TransferGatedSafeLocal", "V4TransferGatedModularBindingVerifierLocal", "V4AtomicSafeBootstrapLocal", "V4CanonicalSafeBootstrapLocal"):
+            if name in ("V4ModularSafeLocal", "V4ModularExactProvenanceLocal", "V4ModularGenesisLocal", "V4GovernedModularGenesisLocal", "V4LegacyActivationSafeLocal", "V4LegacyGovernedGenesisLocal", "V4LegacyGovernedReserveLocal", "V4GovernedModularProvenanceLocal", "V4GovernedModularSafeLocal", "V4LegacyWitnessAttestationLocal", "V4LegacyWitnessPolicyLocal", "V4WitnessEnforcedSafeLocal", "V4EpochWitnessSafeLocal", "V4EpochWitnessVerifierLocal", "V4SeparatedWitnessPolicyFactoryLocal", "V4SeparatedWitnessPolicyLocal", "V4SeparatedWitnessAttestationLocal", "V4SeparatedWitnessSafeLocal", "V4SeparatedEpochWitnessVerifierLocal", "V4BurnAwareLegacyReserveLocal", "V4ModularBurnAwareLegacyFactoryLocal", "V4BurnAwareModularGenesisLocal", "V4BurnAwareModularProvenanceLocal", "V4BurnAwareModularBindingVerifierLocal", "V4BurnAwareWitnessAttestationLocal", "V4BurnAwareWitnessPolicyLocal", "V4BurnAwareWitnessPolicyFactoryLocal", "V4BurnAwareEpochWitnessVerifierLocal", "V4BurnAwareSafeLocal", "V4LiquidityLifecycleLocal", "V4ReviewedAtomicLiquiditySafeLocal", "V4DonationAwareLiquiditySafeLocal", "V4RevocableLiquiditySafeLocal", "V4TransferGatedModularGenesisLocal", "V4TransferGatedModularProvenanceLocal", "V4TransferGatedSafeLocal", "V4TransferGatedModularBindingVerifierLocal", "V4AtomicSafeBootstrapLocal", "V4CanonicalSafeBootstrapLocal", "V4OwnerConsentBootstrapLocal"):
                 creation["initcodeBytesWithArgs"] = check_initcode(name, creation["bytes"])
             contracts[source + ":" + name] = {
                 "creation": creation, "runtimeTemplate": runtime,
@@ -203,6 +204,7 @@ def capture():
             }
     # Fail closed if either clean build disagrees with the installed bootstrap pins.
     source = (ROOT / "src/V4CanonicalSafeBootstrapLocal.sol").read_text()
+    consent_source = (ROOT / "src/V4OwnerConsentBootstrapLocal.sol").read_text()
     checks = {
         "GUARD_CREATION_HASH": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["keccak256"],
         "SINGLETON_RUNTIME_HASH": contracts["Safe.sol:Safe"]["runtimeTemplate"]["keccak256"],
@@ -210,13 +212,13 @@ def capture():
         "INSTALLER_RUNTIME_HASH": contracts["V4LocalEpochGuard.sol:V4LocalGuardBootstrap"]["runtimeTemplate"]["keccak256"],
     }
     for name, actual in checks.items():
-        if re.findall(r"bytes32 public constant " + name + r" = (0x[0-9a-f]{64});", source) != [actual]:
+        if re.findall(r"bytes32 public constant " + name + r" = (0x[0-9a-f]{64});", source) != [actual] or re.findall(r"bytes32 public constant " + name + r" = (0x[0-9a-f]{64});", consent_source) != [actual]:
             raise ValueError("canonical bootstrap pin mismatch: " + name)
     for name, actual in {
         "GUARD_CREATION_BYTES": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["bytes"],
         "GUARD_ARGS_BYTES": contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["initcodeBytesWithArgs"] - contracts["V4TransferGatedSafeLocal.sol:V4TransferGatedSafeLocal"]["creation"]["bytes"],
     }.items():
-        if re.findall(r"uint256 public constant " + name + r" = ([0-9]+);", source) != [str(actual)]:
+        if re.findall(r"uint256 public constant " + name + r" = ([0-9]+);", source) != [str(actual)] or re.findall(r"uint256 public constant " + name + r" = ([0-9]+);", consent_source) != [str(actual)]:
             raise ValueError("canonical bootstrap length mismatch: " + name)
     return {
         "schema": "climb-v4-local-artifacts-v1",
