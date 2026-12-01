@@ -4248,3 +4248,12 @@ The existing registered Player Profile reads per-stack weapon levels from storag
 - **Reconciliation checkpoint:** #1283 original head `28ab092f0252f773e922d300ef8f2a6021cd95f9` passed all 14 returned hosted workflows, including [gameplay smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46481766906), [Worker runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46481766970), and [authenticated gateway](https://github.com/CryptoDilis/Climboria/actions/runs/46481766908). Main advanced seven commits, including Game play and documentation changes. Reconciled exact nonoverlapping patch hunks into current main; fresh combined CI required. No production activation. Next: server-ticked fishing proof and durable one-time completion; preserve release gates.
 
 - **Reconciliation update:** the prior registered profile head `24e13fe08e2b97730eb562f12ef9449ffb0ba1c5` passed all 14 hosted workflows, including [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46546001765) and [NPC Focused Browser](https://github.com/CryptoDilis/Climboria/actions/runs/46546001823). Main now includes verified #1252, #1253, and #1254. #1254 exact head `7764d366d41cd8b48095ab9890508ca79b41964b` passed all six workflows and merged at `ebdaaadbd214d0ca076329626fcfcf156a438bb1`. Combined CI required. No production activation.
+
+
+## Playable repair workbench inspection — 2026-11-29 PHT
+
+- The workshop bench mesh and interaction now share one position. Grounded use within range opens a condition panel showing the registered gear with persisted durability. Equipment changes and repair purchases are unavailable from this panel.
+- Playable Chromium and the local Workerd SQLite Profile verified keyboard and landscape touch inspection, out-of-range and airborne denial, persisted condition and clearing on sign-out. Production repair rules and workbench authority remain pending.
+
+
+- **Reconciliation — 2026-12-01 PHT:** #1256 original head `cb9d7e523515a0f3d034223cbbcdb789f455d1b5` passed 10 returned hosted workflows. Reapplied each exact workshop patch hunk (verified against original base and head) onto registered mastery profile #1283 head `8606ce9a0f71825913b4906888886d28e0f3fea0`, preserving all concurrent Game records and source. Combined verification required; do not merge ahead of #1283 unless combined changes are explicitly accepted. Inspection only; repairs remain gated. Next: actual protected station settlement after approved policy; continue body temperature, fatigue and audio candidates.
