@@ -68,8 +68,10 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
  }
  const check=doc.getElementById("basePriceAvailability");
  const healthMode=healthGated===true&&Boolean(check);
- let healthReady=false,healthChecking=false,current;
- const available=()=>Boolean(url)&&(!healthMode||healthReady);
+ let healthReady=false,healthCheck=null,current;
+ // DEX has no Swap network selector; the shared preview remains available there.
+ const active=()=>{const chain=doc.documentElement?.dataset?.climboriaSwapNetwork;return chain===undefined||chain==="base";};
+ const available=()=>active()&&Boolean(url)&&(!healthMode||healthReady);
  const health=async signal=>{
   const response=await fetchImpl(BASE_PRICE_HEALTH_ENDPOINT,{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(5000)])});
   if(!response.ok){try{await response.body?.cancel();}catch{}return false;}
@@ -80,26 +82,35 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
   return isPublicPricingReady(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
  };
  if(healthMode)url=new URL(VERIFIED_BASE_PRICE_ENDPOINT);
- const clear=()=>{current?.abort();current=null;result.replaceChildren();button.disabled=!available()||healthChecking;status.textContent=available()?"Indicative estimates only. No wallet required.":"Pricing preview is not active. Live provider configuration is pending.";};
+ const clear=()=>{current?.abort();current=null;result.replaceChildren();button.disabled=!available()||Boolean(healthCheck);status.textContent=available()?"Indicative estimates only. No wallet required.":"Pricing preview is not active. Live provider configuration is pending.";};
+ let wasActive=active();
+ function syncNetwork(){
+  const selected=active();
+  if(!selected){healthCheck?.abort();healthCheck=null;healthReady=false;clear();if(check)check.disabled=true;}
+  else if(!wasActive){healthReady=false;clear();if(check)check.disabled=false;if(healthMode)status.textContent="Check availability to see whether public pricing is active.";}
+  wasActive=selected;
+ }
+ doc.addEventListener?.("climboria:managed-provider-pair-change",syncNetwork);
  direction.addEventListener("change",()=>{amount.value="";clear();});
- amount.addEventListener("input",clear);clear();
+ amount.addEventListener("input",()=>{if(!active())syncNetwork();else clear();});clear();syncNetwork();
  if(healthMode){
-  status.textContent="Check availability to see whether public pricing is active.";
+  if(active())status.textContent="Check availability to see whether public pricing is active.";
   check.addEventListener("click",async()=>{
-   if(healthChecking||current)return;
-   healthChecking=true;healthReady=false;clear();check.disabled=true;status.textContent="Checking public pricing availability…";
-   try{healthReady=await health(new AbortController().signal);}catch{healthReady=false;}
-   finally{healthChecking=false;check.disabled=false;button.disabled=!available();status.textContent=healthReady?"Public indicative estimates available. No wallet required.":"Public pricing is not currently available. No price request was sent.";}
+   if(!active()||healthCheck||current)return;
+   const controller=new AbortController();healthCheck=controller;healthReady=false;clear();check.disabled=true;status.textContent="Checking public pricing availability…";
+   let ready=false;try{ready=await health(controller.signal);}catch{}
+   if(healthCheck!==controller||controller.signal.aborted||!active())return;
+   healthCheck=null;healthReady=ready;check.disabled=false;button.disabled=!available();status.textContent=healthReady?"Public indicative estimates available. No wallet required.":"Public pricing is not currently available. No price request was sent.";
   });
  }
  form.addEventListener("submit",async event=>{
-  event.preventDefault();if(current||healthChecking||!available())return;clear();
+  event.preventDefault();if(current||healthCheck||!available())return;clear();
   let intent;try{intent=previewIntent(direction.value,amount.value.trim());}catch(error){status.textContent=error.message;return;}
   const controller=new AbortController();current=controller;button.disabled=true;status.textContent="Requesting indicative estimate…";
   try{
    if(healthMode){
     let ready=false;try{ready=await health(controller.signal);}catch{}
-    if(current!==controller||controller.signal.aborted)return;
+    if(current!==controller||controller.signal.aborted||!active())return;
     healthReady=ready;
     if(!ready){status.textContent="Public pricing is not currently available. No price request was sent.";return;}
    }
@@ -120,7 +131,7 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768){await reader.cancel();throw Error("Price response too large");}chunks.push(value);}}finally{reader.releaseLock();}
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
    const rows=previewLabels(intent,JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
-   if(current!==controller||controller.signal.aborted)return;
+   if(current!==controller||controller.signal.aborted||!active())return;
    for(const [label,value] of rows){const row=doc.createElement("p");row.textContent=label+": "+value;result.append(row);}
    status.textContent="Indicative provider estimate only. Not a firm quote, approval or trade.";
   }catch{if(current===controller&&!controller.signal.aborted)status.textContent="Indicative pricing unavailable. No transaction prepared.";}

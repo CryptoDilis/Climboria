@@ -13,7 +13,7 @@ test("indicative response identifies exact tokens, raw input, fees, output and n
  for(const bad of [{chainId:1},{executable:true},{buyToken:intent.sellToken},{requestedSellAmount:"1"},{reportedSellAmount:"99849"},{providerMinBuyAmount:"9999999999999999"},{fees:{zeroExFee:null,integratorFee:null,gasFee:null}},{fees:{...response.fees,integratorFee:{amount:"1",token:intent.sellToken}}}])assert.throws(()=>previewLabels(intent,{...response,...bad}));
 });
 class El{constructor(){this.handlers={};this.value="";this.children=[];this.textContent="";this.disabled=false;}addEventListener(k,f){this.handlers[k]=f;}replaceChildren(){this.children=[];}append(n){this.children.push(n);}}
-function fixture(options){const nodes=Object.fromEntries(["Form","Direction","Amount","Status","Result","Submit","Availability"].map(x=>["basePrice"+x,new El()]));const doc={getElementById:id=>nodes[id],createElement:()=>new El()};nodes.basePriceDirection.value="buy";initBasePricePreview(doc,options);return nodes;}
+function fixture(options,network){const nodes=Object.fromEntries(["Form","Direction","Amount","Status","Result","Submit","Availability"].map(x=>["basePrice"+x,new El()]));const handlers={};const doc={getElementById:id=>nodes[id],createElement:()=>new El(),documentElement:{dataset:network===undefined?{}:{climboriaSwapNetwork:network}},addEventListener:(name,fn)=>{handlers[name]=fn;}};nodes.basePriceDirection.value="buy";initBasePricePreview(doc,options);nodes.switchNetwork=chain=>{doc.documentElement.dataset.climboriaSwapNetwork=chain;handlers["climboria:managed-provider-pair-change"]?.();};return nodes;}
 test("source defaults off and rejects unsafe endpoints",async()=>{
  assert.equal(BASE_PRICE_PREVIEW_ENABLED,false);assert.equal(BASE_PRICE_PREVIEW_ENDPOINT,null);
  let calls=0;for(const options of [{},{enabled:true,endpoint:"https://evil.example/v1/base/indicative-price"},{enabled:true,endpoint:"https://fakeclimboria.fun/v1/base/indicative-price"},{enabled:true,endpoint:"https://candidate.climboria.fun/v1/base/indicative-price"}]){
@@ -82,4 +82,31 @@ test("health transport failure or malformed response never activates pricing",as
   const n=fixture({healthGated:true,fetchImpl});
   await n.basePriceAvailability.handlers.click();assert.equal(n.basePriceSubmit.disabled,true);assert.equal(n.basePriceResult.children.length,0);
  }
+});
+
+test("leaving Base cancels pending availability and requires fresh explicit check on return",async()=>{
+ let resume,signal;const calls=[];
+ const n=fixture({healthGated:true,fetchImpl:async(url,opts)=>{calls.push(url);signal=opts.signal;return new Promise(r=>resume=r);}},"base");
+ const pending=n.basePriceAvailability.handlers.click();
+ n.switchNetwork("solana");assert.equal(signal.aborted,true);assert.equal(n.basePriceAvailability.disabled,true);
+ await n.basePriceAvailability.handlers.click();await n.basePriceForm.handlers.submit({preventDefault(){}});
+ assert.deepEqual(calls,[BASE_PRICE_HEALTH_ENDPOINT]);
+ n.switchNetwork("base");assert.equal(n.basePriceSubmit.disabled,true);assert.equal(n.basePriceAvailability.disabled,false);
+ const stale=resume;const current=n.basePriceAvailability.handlers.click();const latest=resume;
+ stale(new Response(JSON.stringify(readyHealth)));await pending;
+ assert.equal(n.basePriceSubmit.disabled,true);assert.equal(n.basePriceAvailability.disabled,true);
+ latest(new Response(JSON.stringify(readyHealth)));await current;assert.equal(n.basePriceSubmit.disabled,false);
+ n.switchNetwork("solana");n.switchNetwork("base");assert.equal(n.basePriceSubmit.disabled,true);
+});
+test("leaving Base fences a pending pricing request and blocks hidden requests",async()=>{
+ let resume,signal;const calls=[];
+ const n=fixture({healthGated:true,fetchImpl:async(url,opts)=>{calls.push(url);signal=opts.signal;if(url===BASE_PRICE_HEALTH_ENDPOINT)return new Response(JSON.stringify(readyHealth));return new Promise(r=>resume=r);}},"base");
+ await n.basePriceAvailability.handlers.click();n.basePriceAmount.value="0.1";
+ const pending=n.basePriceForm.handlers.submit({preventDefault(){}});
+ for(let i=0;i<10&&!resume;i++)await new Promise(r=>setImmediate(r));
+ assert.equal(typeof resume,"function");n.switchNetwork("solana");assert.equal(signal.aborted,true);
+ resume(new Response(JSON.stringify(response)));await pending;
+ assert.equal(n.basePriceResult.children.length,0);assert.equal(n.basePriceSubmit.disabled,true);
+ await n.basePriceForm.handlers.submit({preventDefault(){}});assert.equal(calls.length,3);
+ n.switchNetwork("base");assert.equal(n.basePriceSubmit.disabled,true);
 });
