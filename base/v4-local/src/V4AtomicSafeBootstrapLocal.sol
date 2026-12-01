@@ -34,13 +34,7 @@ contract V4AtomicSafeBootstrapLocal {
         external returns(address w,address g){
         if(block.chainid!=31337||wallet!=address(0)||record!=0||singleton.code.length==0||singleton.codehash!=singletonHash||
            initcode.length==0||initcode.length>49152||digest(singleton,singletonHash,intended,keccak256(initcode))!=plan)revert Denied();
-        address[] memory owners=new address[](5);
-        for(uint256 i;i<5;++i){
-            address a=intended[i];
-            if(uint160(a)<=0xffff||a.code.length!=0||a==expectedWallet||a==expectedGuard||a==address(this)||a==singleton)revert Denied();
-            for(uint256 j;j<i;++j)if(a==intended[j])revert Denied();
-            owners[i]=a;
-        }
+        address[] memory owners=_owners(singleton,intended);
         w=address(new SafeProxy(singleton));
         if(w!=expectedWallet)revert Denied();
         // Set before untrusted constructor execution to block reentrant deployment;
@@ -49,6 +43,21 @@ contract V4AtomicSafeBootstrapLocal {
         bytes memory code=initcode;
         assembly { g := create(0,add(code,32),mload(code)) }
         if(g!=expectedGuard||g.code.length==0)revert Denied();
+        _initialize(w,g,singleton,owners);
+        guard=g;
+        record=_record(singletonHash,intended);
+        emit Bootstrapped(w,g,record);
+    }
+    function _owners(address singleton,address[5] calldata intended) private view returns(address[] memory owners){
+        owners=new address[](5);
+        for(uint256 i;i<5;++i){
+            address a=intended[i];
+            if(uint160(a)<=0xffff||a.code.length!=0||a==expectedWallet||a==expectedGuard||a==address(this)||a==singleton)revert Denied();
+            for(uint256 j;j<i;++j)if(a==intended[j])revert Denied();
+            owners[i]=a;
+        }
+    }
+    function _initialize(address w,address g,address singleton,address[] memory owners) private {
         V4TransferGatedSafeLocal control=V4TransferGatedSafeLocal(g);
         if(address(control.wallet())!=w||control.singleton()!=singleton||control.epoch()!=1||
            address(control.token())!=address(0))revert Denied();
@@ -58,9 +67,9 @@ contract V4AtomicSafeBootstrapLocal {
         control.validateConfig();
         address[] memory actual=account.getOwners();
         if(actual.length!=5||account.nonce()!=0||account.getThreshold()!=3)revert Denied();
-        for(uint256 i;i<5;++i)if(actual[i]!=intended[i]||!account.isOwner(intended[i]))revert Denied();
-        guard=g;
-        record=keccak256(abi.encode("CLIMB_V4_LOCAL_ATOMIC_SAFE_RECORD_V1",plan,w,w.codehash,g,g.codehash,singletonHash,intended));
-        emit Bootstrapped(w,g,record);
+        for(uint256 i;i<5;++i)if(actual[i]!=owners[i]||!account.isOwner(owners[i]))revert Denied();
+    }
+    function _record(bytes32 singletonHash,address[5] calldata intended) private view returns(bytes32){
+        return keccak256(abi.encode("CLIMB_V4_LOCAL_ATOMIC_SAFE_RECORD_V1",plan,wallet,wallet.codehash,guard,guard.codehash,singletonHash,intended));
     }
 }

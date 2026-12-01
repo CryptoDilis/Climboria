@@ -104,6 +104,22 @@ def bytecode(part):
             "immutableReferences": part.get("immutableReferences", {})}
 
 
+def creation_keccak(part):
+    # EIP-3860 permits more bytes than the runtime limit; do not reuse the
+    # runtime-only hash helper. Exact unlinked compiler creation code only.
+    obj = part["object"]
+    if not isinstance(obj, str) or not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+", obj):
+        raise ValueError("invalid creation bytecode")
+    if part.get("linkReferences") or part.get("immutableReferences"):
+        raise ValueError("unresolved creation bytecode")
+    if not 0 < (len(obj)-2)//2 <= 49152:
+        raise ValueError("creation bytecode size")
+    h = command("cast", "keccak", obj)
+    if not re.fullmatch(r"0x[0-9a-f]{64}", h) or h == "0x"+"0"*64:
+        raise ValueError("invalid creation Keccak")
+    return h
+
+
 def capture():
     deps = {}
     for name, expected in PINS.items():
@@ -129,6 +145,12 @@ def capture():
             runtime = bytecode(artifact["deployedBytecode"])
             if creation["bytes"] > 49152 or runtime["bytes"] > 24576:
                 raise ValueError("size exceeded: " + name)
+            if name in ("V4TransferGatedSafeLocal", "V4AtomicSafeBootstrapLocal", "SafeProxy", "Safe", "V4LocalGuardBootstrap"):
+                creation["keccak256"] = creation_keccak(artifact["bytecode"])
+                print("BOOTSTRAP_CREATION_PIN_CANDIDATE", name, creation["bytes"], creation["keccak256"])
+            if name in ("SafeProxy", "Safe", "V4LocalGuardBootstrap"):
+                runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
+                print("BOOTSTRAP_RUNTIME_PIN_CANDIDATE", name, runtime["bytes"], runtime["keccak256"])
             if source == "V4ModularFactoriesLocal.sol" and name in FACTORIES:
                 runtime["keccak256"] = factory_runtime_hash(artifact["deployedBytecode"])
             if name == "V4ModularBurnAwareLegacyFactoryLocal":
