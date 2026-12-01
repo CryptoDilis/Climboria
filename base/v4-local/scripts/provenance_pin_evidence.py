@@ -4,7 +4,7 @@ import re
 ARGS_BYTES = {"V4ModularSafeLocal":128, "V4ModularExactProvenanceLocal":32,
               "V4ModularGenesisLocal":512, "V4GovernedModularGenesisLocal":512,
               "V4LegacyActivationSafeLocal":64, "V4LegacyGovernedGenesisLocal":64,
-              "V4LegacyGovernedReserveLocal":64, "V4GovernedModularProvenanceLocal":32, "V4GovernedModularSafeLocal":128, "V4LegacyWitnessAttestationLocal":256, "V4LegacyWitnessPolicyLocal":64}
+              "V4LegacyGovernedReserveLocal":64, "V4GovernedModularProvenanceLocal":32, "V4GovernedModularSafeLocal":128, "V4LegacyWitnessAttestationLocal":256, "V4LegacyWitnessPolicyLocal":64, "V4WitnessEnforcedSafeLocal":384}
 
 
 def check_provenance_pin(actual, source):
@@ -27,4 +27,11 @@ def check_governed_factory_pin(actual, source):
     pins = re.findall(r"bytes32 public constant governedFactoryHash = (0x[0-9a-f]{64});", source)
     if len(pins)!=1 or pins[0]!=actual:
         raise ValueError("fixed governed factory runtime mismatch")
+    return actual
+
+
+def check_witness_factory_pin(actual, source):
+    pins = re.findall(r"bytes32 public constant WITNESS_FACTORY_RUNTIME_HASH = (0x[0-9a-f]{64});", source)
+    if len(pins)!=1 or pins[0]!=actual:
+        raise ValueError("fixed witness factory runtime mismatch")
     return actual
