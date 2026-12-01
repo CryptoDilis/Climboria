@@ -21,22 +21,31 @@ contract V4EpochWitnessVerifierLocal {
         if(block.chainid!=31337||msg.sender!=address(c)||address(c).codehash!=p.controllerHash()||
            address(a)==address(0)||address(a).codehash!=p.attestationHash()||address(a.controller())!=address(c)||
            a.controllerHash()!=address(c).codehash)revert Denied();
+        _validateTerms(c,a,t);
+        bytes32 d=_scheduledDigest(c,a,t.sealId,from,until);
+        _verifySignatures(c,a,d,packed);
+        return true;
+    }
+    function _validateTerms(V4GovernedModularSafeLocal c,V4LegacyWitnessAttestationLocal a,V4LegacyGovernedReserveLocal.Terms calldata t) private view {
         c.validateConfig();
         if(!c.transactionActive())revert Denied();
-        (uint256 epoch,uint256 ready,uint8 state)=c.legacySchedule();
-        if(state!=1||epoch!=c.epoch()||from<ready||from>block.timestamp||until<=block.timestamp||
-           until<=from||until-from>c.MAX_AUTHORIZATION_WINDOW()||until>ready+c.WINDOW())revert Denied();
         V4LegacyGovernedReserveLocal reserve=a.reserve();
         address asset=a.asset();
         if(asset.codehash!=a.assetHash()||address(reserve).codehash!=a.reserveHash()||
            address(c.token())!=asset||c.tokenHash()!=a.assetHash()||c.reserveAddress(10)!=address(reserve)||
            c.reserveHash(10)!=a.reserveHash()||reserve.commitment()!=a.commitment())revert Denied();
         reserve.checkTerms(t);
-        bytes32 d=digest(a,t.sealId,epoch,ready,from,until);
+    }
+    function _scheduledDigest(V4GovernedModularSafeLocal c,V4LegacyWitnessAttestationLocal a,bytes32 seal,uint256 from,uint256 until) private view returns(bytes32){
+        (uint256 epoch,uint256 ready,uint8 state)=c.legacySchedule();
+        if(state!=1||epoch!=c.epoch()||from<ready||from>block.timestamp||until<=block.timestamp||
+           until<=from||until-from>c.MAX_AUTHORIZATION_WINDOW()||until>ready+c.WINDOW())revert Denied();
+        return digest(a,seal,epoch,ready,from,until);
+    }
+    function _verifySignatures(V4GovernedModularSafeLocal c,V4LegacyWitnessAttestationLocal a,bytes32 d,bytes32[9] calldata packed) private view {
         for(uint256 i;i<3;++i){
             address w=a.witnesses(i);uint256 v=uint256(packed[i*3+2]);
             if((v!=27&&v!=28)||!c.recipientAllowed(w)||ECDSA.recover(d,uint8(v),packed[i*3],packed[i*3+1])!=w)revert Denied();
         }
-        return true;
     }
 }
