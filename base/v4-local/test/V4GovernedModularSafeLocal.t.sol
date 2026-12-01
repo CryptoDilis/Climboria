@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Safe} from "safe-contracts/Safe.sol";
+import {V4LegacyWitnessPolicyLocal} from "../src/V4LegacyWitnessPolicyLocal.sol";
 import {V4LegacyWitnessAttestationLocal} from "../src/V4LegacyWitnessAttestationLocal.sol";
 import {V4LegacyGovernedReserveLocal} from "../src/V4LegacyGovernedReserveLocal.sol";
 import {V4LegacyClaimLocal} from "../src/V4LegacyClaimLocal.sol";
@@ -408,4 +409,57 @@ contract V4GovernedModularSafeLocalTest {
         require(wallet.execTransaction(address(wallet),0,swap,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigsTo(address(wallet),swap,3)));
         vm.expectRevert();gate.verify(terms,sig);
     }
+    function pinnedPolicy(address[3] memory k,bytes32[4] memory c) private returns(V4LegacyWitnessPolicyLocal){
+        bytes32 h=keccak256(abi.encode("CLIMB_V4_LOCAL_WITNESS_POLICY_V1",uint256(31337),address(guard),k,c));
+        return new V4LegacyWitnessPolicyLocal(guard,h);
+    }
+    function testWitnessPolicyOneShotExactCommitmentAndCaller() public {
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        V4LegacyWitnessPolicyLocal p=pinnedPolicy(k,c);
+        bytes[3] memory empty;
+        vm.expectRevert();p.verify(terms,empty);
+        vm.expectRevert();p.bind(k,c);
+        c[3]=bytes32(uint256(99));
+        vm.prank(address(guard));vm.expectRevert();p.bind(k,c);
+        require(address(p.attestation())==address(0)&&p.attestationHash()==0);
+        c=witnessContext();(k[0],k[1])=(k[1],k[0]);
+        vm.prank(address(guard));vm.expectRevert();p.bind(k,c);
+        k=witnessKeys();vm.prank(address(guard));p.bind(k,c);
+        V4LegacyWitnessAttestationLocal a=p.attestation();
+        require(p.policyHash()==p.commitment(k,c)&&p.attestationHash()==address(a).codehash&&p.controllerHash()==address(guard).codehash);
+        require(p.verify(terms,witnessSignatures(a.digest(terms.sealId))));
+        vm.prank(address(guard));vm.expectRevert();p.bind(k,c);
+    }
+    function testWitnessPolicyFailedRoleAdmissionLeavesUnbound() public {
+        address[3] memory k=witnessKeys();k[2]=REVIEWER;
+        bytes32[4] memory c=witnessContext();
+        V4LegacyWitnessPolicyLocal p=pinnedPolicy(k,c);
+        vm.prank(address(guard));vm.expectRevert();p.bind(k,c);
+        require(address(p.attestation())==address(0)&&p.attestationHash()==0&&p.controllerHash()==0);
+    }
+    function testWitnessPolicyRejectsLookalikeSignaturesMutationAndPublicChain() public {
+        address[3] memory k=witnessKeys();bytes32[4] memory c=witnessContext();
+        V4LegacyWitnessPolicyLocal p=pinnedPolicy(k,c);
+        vm.prank(address(guard));p.bind(k,c);
+        V4LegacyWitnessAttestationLocal a=p.attestation();
+        V4LegacyWitnessAttestationLocal other=witnessGate();
+        bytes[3] memory sig=witnessSignatures(other.digest(terms.sealId));
+        vm.expectRevert();p.verify(terms,sig);
+        sig=witnessSignatures(a.digest(terms.sealId));
+        bytes memory original=address(a).code;
+        vm.etch(address(a),hex"600160005260206000f3");vm.expectRevert();p.verify(terms,sig);
+        vm.etch(address(a),original);
+        require(p.verify(terms,sig));
+        vm.chainId(84532);vm.expectRevert();p.verify(terms,sig);
+        bytes32 expected=p.policyHash();
+        vm.expectRevert();new V4LegacyWitnessPolicyLocal(guard,expected);
+    }
+    function testExistingSafeActivationStillBypassesStandaloneWitnessPolicy() public {
+        V4LegacyWitnessPolicyLocal p=pinnedPolicy(witnessKeys(),witnessContext());
+        // A separate policy does not constrain the old controller. This is a blocker regression,
+        // not a security success: no attestation is bound, but the old activation can succeed.
+        quorum(legacyData(false));vm.warp(START+2 days);quorum(legacyData(true));
+        require(address(p.attestation())==address(0)&&V4LegacyGovernedReserveLocal(token.reserves(10)).active());
+    }
+
 }
