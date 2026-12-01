@@ -75,6 +75,14 @@ contract V4OwnerConsentBootstrapLocalTest {
         bytes[5] memory sigs=signatures(START,START+1 hours);
         bytes32 h=address(singleton).codehash;address[5] memory o=intended;bytes memory code=initcode;
         vm.prank(address(0x200099));(address w,address g)=factory.deploy(address(singleton),h,o,code,START,START+1 hours,sigs);
+        assertBootstrapped(w,g);
+        rejectReplay(sigs);
+    }
+    function rejectReplay(bytes[5] memory sigs) private {
+        bytes32 h=address(singleton).codehash;
+        vm.expectRevert();factory.deploy(address(singleton),h,intended,initcode,START,START+1 hours,sigs);
+    }
+    function assertBootstrapped(address w,address g) private view {
         V4TransferGatedSafeLocal control=V4TransferGatedSafeLocal(g);control.validateConfig();
         Safe account=Safe(payable(w));address[] memory actual=account.getOwners();
         require(w==factory.expectedWallet()&&g==factory.expectedGuard()&&factory.record()!=0);
@@ -83,7 +91,6 @@ contract V4OwnerConsentBootstrapLocalTest {
         V4VoteSourceLocal source=factory.voteSource();
         require(address(control.source())==address(source)&&address(source).codehash==factory.voteSourceHash());
         require(source.totalWeight()==3&&source.quorum()==2&&source.duration()==1 days&&source.weight(address(0x100004))==1&&source.weight(address(0x100005))==2);
-        vm.expectRevert();factory.deploy(address(singleton),h,o,code,START,START+1 hours,sigs);
     }
     function testOwnerConsentExactUnanimousPlanAndElectorate() public {bootstrap();}
     function testOwnerConsentMissingAndSwappedSignaturesDenied() public {
