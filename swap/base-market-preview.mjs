@@ -114,7 +114,7 @@ export async function readEvmMarketResponse(response, signal) {
 }
 
 const usd = value => value === null
-  ? "—" : new Intl.NumberFormat("en-US", {
+  ? "Unavailable" : new Intl.NumberFormat("en-US", {
       style:"currency", currency:"USD", maximumFractionDigits:value < 1 ? 8 : 2
     }).format(value);
 
@@ -126,6 +126,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   const results = doc.getElementById("baseMarketResults");
   if (!panel || !form || !input || !status || !results || typeof fetchImpl !== "function") return { ready:false };
   let sequence = 0, activeController = null;
+  let linkedPool = null, linkedContractIdentity = null;
   const baseSelected = () => doc.documentElement?.dataset?.climboriaSwapNetwork === "base";
   const reset = (message) => {
     ++sequence;
@@ -137,15 +138,15 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   const sync = () => {
     const onBase = baseSelected();
     panel.hidden = !onBase;
-    if (!onBase) { input.value=""; reset("Select Base to inspect ERC-20 pool data."); }
+    if (!onBase) { input.value=""; linkedPool=null; linkedContractIdentity=null; reset("Select Base to inspect ERC-20 pool data."); }
     else if (!activeController && !results.childElementCount) status.textContent =
       "Enter an exact Base ERC-20 contract address (0x + 40 hex characters).";
   };
-  const render = (pairs, contract) => {
+  const render = (pairs, contract, requestedPool = null) => {
     results.replaceChildren();
     const heading = doc.createElement("p");
     heading.className = "base-market-proof";
-    heading.textContent = "Chain: Base (8453) · Exact contract match: " + contract + " · Market data only";
+    heading.textContent = "Chain: Base (8453) · Exact contract match: " + contract + " · DexScreener market data only · Retrieved " + new Date().toISOString() + " (provider update time unknown)";
     const save = doc.createElement("button");
     save.type = "button";
     save.className = "base-market-save";
@@ -153,11 +154,18 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     save.textContent = "Save Base token";
     heading.appendChild(save);
     results.appendChild(heading);
+    if (requestedPool) {
+      const note = doc.createElement("p");
+      const found = pairs.some(pair => pair.pairAddress === requestedPool);
+      note.className = "base-market-note";
+      note.textContent = found ? "Requested pool matched: " + requestedPool : "Requested pool unavailable in returned observations: " + requestedPool + ". Other pools are listed separately; no substitution.";
+      results.appendChild(note);
+    }
     for (const pair of pairs) {
       const card = doc.createElement("article");
       card.className = "base-market-pair";
       const name = doc.createElement("h4");
-      name.textContent = pair.symbol + " / " + pair.quoteSymbol + " · " + pair.venue;
+      name.textContent = pair.symbol + " / " + pair.quoteSymbol + " · " + pair.venue + (pair.pairAddress === requestedPool ? " · Requested pool" : "");
       card.appendChild(name);
       const address = doc.createElement("p");
       address.className = "base-market-contract";
@@ -193,7 +201,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     explorer.textContent = "Inspect the exact ERC-20 contract on BaseScan";
     results.appendChild(explorer);
   };
-  input.addEventListener("input", () => reset("Contract changed. Select Find Base pools to load current data."));
+  input.addEventListener("input", () => { linkedPool = null; linkedContractIdentity = null; reset("Contract changed. Select Find Base pools to load current data."); });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!baseSelected()) { reset("Base is not selected. No Base request sent."); return; }
@@ -221,7 +229,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
         status.textContent = "No Base pools with matching contract and positive reported liquidity. No price was inferred.";
         return;
       }
-      render(pairs, contract);
+      const requestedPool = linkedContractIdentity === contract ? linkedPool : null;
+      render(pairs, contract, requestedPool);
       status.textContent = "Found " + pairs.length + " Base pool(s). These are third-party market observations, NOT executable quotes, approved assets or wallet transactions.";
     } catch (error) {
       if (current()) {
@@ -245,6 +254,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     const linkedContract = canonicalBaseAddress(params.get("contract"));
     if (linkedContract) {
       input.value = linkedContract;
+      linkedContractIdentity = linkedContract;
+      linkedPool = canonicalBaseAddress(params.get("pool"));
       status.textContent = "Base contract prefilled from the DEX link. Select Find Base pools to load current provider data; no swap is prepared.";
     }
   }
