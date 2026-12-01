@@ -33,14 +33,24 @@ export function initBaseWatchlist({doc=globalThis.document,scope=globalThis.wind
    row.appendChild(link);row.appendChild(remove);list.appendChild(row);
   }
  }
- form.addEventListener("submit",event=>{
-  event.preventDefault();
-  const address=canonicalWatchContract(input.value);
+ function save(raw){
+  const address=canonicalWatchContract(raw);
   if(!address){status.textContent="Enter an exact Base ERC-20 contract (0x + 40 hex characters).";return;}
   try{const rows=read();if(rows.includes(address)){status.textContent="Base contract already saved.";return;}
    if(rows.length>=MAX){status.textContent="Base watchlist is full. Remove a contract before adding another.";return;}
-   store().setItem(BASE_WATCHLIST_KEY,JSON.stringify([address,...rows]));input.value="";status.textContent="Base contract saved on this browser.";render();
+   store().setItem(BASE_WATCHLIST_KEY,JSON.stringify([address,...rows]));status.textContent="Base contract saved on this browser.";render();return true;
   }catch{status.textContent="Base watchlist storage unavailable.";}
+  return false;
+ }
+ form.addEventListener("submit",event=>{event.preventDefault();if(save(input.value))input.value="";});
+ // Delegation works for refreshed desktop rows and dynamically rendered mobile cards.
+ doc.addEventListener?.("click",event=>{
+  const button=event.target?.closest?.("button[data-save-base-contract]");
+  if(!button)return;
+  event.preventDefault();
+  const panel=get("watchlistPopover");
+  if(panel?.hidden)get("watchlistTrigger")?.click();
+  save(button.dataset.saveBaseContract);
  });
  scope?.addEventListener?.("storage",event=>{if(event.key===BASE_WATCHLIST_KEY||event.key===null)render();});
  render();return {ready:true,render};

@@ -146,6 +146,12 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     const heading = doc.createElement("p");
     heading.className = "base-market-proof";
     heading.textContent = "Chain: Base (8453) · Exact contract match: " + contract + " · Market data only";
+    const save = doc.createElement("button");
+    save.type = "button";
+    save.className = "base-market-save";
+    save.dataset.saveBaseContract = contract;
+    save.textContent = "Save Base token";
+    heading.appendChild(save);
     results.appendChild(heading);
     for (const pair of pairs) {
       const card = doc.createElement("article");
