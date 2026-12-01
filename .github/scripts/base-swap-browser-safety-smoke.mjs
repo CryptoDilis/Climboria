@@ -147,6 +147,51 @@ try{
  }
 
 
+
+ // Delayed public health responses must never resurrect pricing across networks.
+ // All traffic is intercepted or local; no real price requests or wallet prompts.
+ for(const width of [1365,390]){
+  const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:"block"});
+  let count=0,priceAttempts=0,releaseFirst,firstSeen;
+  const firstArrived=new Promise(resolve=>{firstSeen=resolve;});
+  const firstGate=new Promise(resolve=>{releaseFirst=resolve;});
+  const ready={service:"climboria-base-price-preview",deployedGitSha:"a".repeat(40),pricingDisabled:false,publicPricingReady:true,bindingsReady:true,execution:"unsupported"};
+  try{
+   await page.route("**/*",async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin===new URL(site).origin)return route.continue();
+    if(url.origin!=="https://base-price.climboria.fun")return route.abort();
+    if(url.pathname!=="/health"){priceAttempts++;return route.abort();}
+    assert.equal(route.request().method(),"GET");
+    const number=++count;
+    if(number===1){firstSeen();await firstGate;}
+    try{await route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","cache-control":"no-store"},body:JSON.stringify(ready)});}
+    catch(error){if(number!==1)throw error;/* browser already aborted the obsolete fetch */}
+   });
+   await page.goto(mainUrl,{waitUntil:"domcontentloaded"});
+   const check=page.locator("#basePriceAvailability"),submit=page.locator("#basePriceSubmit");
+   await check.waitFor({state:"visible"});
+   await check.click();
+   await Promise.race([firstArrived,new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error("No first mocked health request")),5000);t.unref();})]);
+   await page.locator("#chainSolana").click();
+   await page.waitForFunction(()=>document.getElementById("baseSwapWorkspace").hidden);
+   assert.equal(await submit.isDisabled(),true);
+   await page.locator("#chainBase").click();
+   await page.waitForFunction(()=>!document.getElementById("baseSwapWorkspace").hidden);
+   releaseFirst();
+   assert.equal(await submit.isDisabled(),true);
+   await check.click();
+   await page.waitForFunction(()=>!document.getElementById("basePriceSubmit").disabled);
+   assert.equal(count,2);
+   await page.locator("#chainSolana").click();
+   await page.locator("#chainBase").click();
+   assert.equal(await submit.isDisabled(),true);
+   assert.equal(await page.locator("#basePriceResult > *").count(),0);
+   assert.equal(priceAttempts,0);
+   console.log("PASS delayed Base availability isolation in Chromium at "+width+"px; zero price requests");
+  }finally{releaseFirst();await page.close();}
+ }
+
  // Secondary wallet: simulated EIP-1193 only; explicit clicks, no signing or writes.
  for(const width of [1365,390]){
   const page=await browser.newPage({viewport:{width,height:900}});
