@@ -37,6 +37,7 @@ interface VmAtomicGenesisBinding {
     function computeCreateAddress(address,uint256) external pure returns(address);
 }
 contract V4AtomicGenesisBindingLocalTest {
+    event log_named_uint(string key,uint256 val);
     VmAtomicGenesisBinding constant vm=VmAtomicGenesisBinding(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 constant START=100 days;
     address constant MARKETING=address(0x100001);
@@ -163,5 +164,58 @@ contract V4AtomicGenesisBindingLocalTest {
         vm.prank(MARKETING);vm.expectRevert();token.transfer(PAYEE,1);
         require(exec(abi.encodeCall(guard.bindGenesis,(x)),signed));
         require(token.burnEnabled()&&wallet.nonce()==1);
+    }
+    // Measure call-frame gas deltas, excluding the preview, signing, test setup
+    // and subsequent assertions. These are not top-level transaction receipts.
+    function testMeasureAtomicGenesisCallGas() public {
+        V4TransferGatedSafeLocal.GenesisBinding memory x=preview();
+        bytes memory signed=sigs(abi.encodeCall(guard.bindGenesis,(x)),3);
+        uint256 beforeGas=gasleft();
+        address asset=relayer.execute(x,cfg,modules,hashes,signed);
+        uint256 used=beforeGas-gasleft();
+        require(asset==predictedAsset&&address(guard.token())==asset&&wallet.nonce()==1);
+        require(V4TransferGatedModularGenesisLocal(asset).burnEnabled()&&used>0);
+        emit log_named_uint("V4_ATOMIC_GENESIS_CALL_GAS",used);
+    }
+    function testMeasureStagedGenesisAndBindingCallGas() public {
+        uint256 beforeGas=gasleft();
+        address asset=stage.deploy(cfg,modules,hashes);
+        uint256 constructionGas=beforeGas-gasleft();
+        require(asset==predictedAsset&&constructionGas>0);
+        token=V4TransferGatedModularGenesisLocal(asset);
+        require(!token.burnEnabled()&&wallet.nonce()==0);
+        V4TransferGatedSafeLocal.GenesisBinding memory x=binding();
+        bytes memory data=abi.encodeCall(guard.bindGenesis,(x));
+        bytes memory signed=sigs(data,3);
+        beforeGas=gasleft();
+        bool ok=exec(data,signed);
+        uint256 bindingGas=beforeGas-gasleft();
+        require(ok&&token.burnEnabled()&&wallet.nonce()==1&&bindingGas>0);
+        emit log_named_uint("V4_STAGED_CONSTRUCTION_CALL_GAS",constructionGas);
+        emit log_named_uint("V4_STAGED_BINDING_CALL_GAS",bindingGas);
+    }
+    function testStagedBindingAfterRecordObservationAndExpiredAuthorization() public {
+        require(stage.deploy(cfg,modules,hashes)==predictedAsset);
+        token=V4TransferGatedModularGenesisLocal(predictedAsset);
+        V4TransferGatedSafeLocal.GenesisBinding memory old=binding();
+        bytes memory oldData=abi.encodeCall(guard.bindGenesis,(old));
+        bytes memory oldSignatures=sigs(oldData,3);
+        uint256 start=V4BoundVestingLocal(token.reserves(7)).start();
+        require(start==START);
+        vm.warp(START+2 days);
+        vm.expectRevert();wallet.execTransaction(address(guard),0,oldData,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),oldSignatures);
+        require(!token.burnEnabled()&&wallet.nonce()==0&&address(guard.token())==address(0));
+        vm.prank(MARKETING);vm.expectRevert();token.transfer(PAYEE,1);
+        vm.prank(MARKETING);token.approve(PAYEE,1);
+        vm.prank(PAYEE);vm.expectRevert();token.transferFrom(MARKETING,PAYEE,1);
+        require(token.allowance(MARKETING,PAYEE)==1);
+        V4TransferGatedSafeLocal.GenesisBinding memory fresh=binding();
+        require(fresh.record==old.record&&fresh.plan==old.plan&&fresh.from!=old.from);
+        quorum(abi.encodeCall(guard.bindGenesis,(fresh)));
+        require(token.burnEnabled()&&wallet.nonce()==1&&V4BoundVestingLocal(token.reserves(7)).start()==start);
+        require(token.totalSupply()==888888888000000&&token.totalBurned()==0);
+        for(uint256 i;i<11;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
+        vm.prank(PAYEE);require(token.transferFrom(MARKETING,PAYEE,1));
+        require(token.balanceOf(PAYEE)==1);
     }
 }
