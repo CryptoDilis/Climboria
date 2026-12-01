@@ -1,17 +1,6 @@
 // Secondary EVM research only. Never switches wallet or Swap network.
-import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs} from "./base-market-preview.mjs";
+import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse} from "./base-market-preview.mjs?v=2";
 const CHAINS=Object.freeze({"1":{id:1,name:"Ethereum",provider:"ethereum"},"56":{id:56,name:"BNB Chain",provider:"bsc"}});
-const LIMIT=450000;
-async function readBounded(response){
- if(!response.body)throw Error("Missing provider body");
- const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,raw="";
- try{
-  for(;;){const {done,value}=await reader.read();if(done)break;
-   size+=value.byteLength;if(size>LIMIT)throw Error("Oversized provider response");
-   raw+=decoder.decode(value,{stream:true});}
-  return JSON.parse(raw+decoder.decode());
- }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
-}
 export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalThis.window,fetchImpl=scope?.fetch?.bind(scope)}={}){
  const get=id=>doc?.getElementById(id);
  const panel=get("secondaryEvmResearch"),form=get("secondaryEvmForm"),chain=get("secondaryEvmChain"),input=get("secondaryEvmContract"),status=get("secondaryEvmStatus"),results=get("secondaryEvmResults");
@@ -32,9 +21,8 @@ export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalTh
   const current=()=>request===seq&&visible()&&selected()===network&&canonicalBaseAddress(input.value)===contract;
   const timer=scope.setTimeout(()=>controller.abort(),10000);
   try{
-   const response=await fetchImpl(baseMarketUrl(contract),{method:"GET",redirect:"error",cache:"no-store",headers:{accept:"application/json"},signal:controller.signal});
-   if(!response.ok||!/application\/json/i.test(response.headers.get("content-type")||""))throw Error("Provider unavailable");
-   const data=await readBounded(response);
+   const response=await fetchImpl(baseMarketUrl(contract),{method:"GET",redirect:"error",credentials:"omit",cache:"no-store",headers:{accept:"application/json"},signal:controller.signal});
+   const data=await readEvmMarketResponse(response,controller.signal);
    if(!current())return;
    if(controller.signal.aborted)throw Error("Provider lookup timed out");
    if(!Array.isArray(data?.pairs))throw Error("Invalid provider schema");
