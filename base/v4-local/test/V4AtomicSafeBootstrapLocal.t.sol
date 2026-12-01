@@ -116,4 +116,23 @@ contract V4AtomicSafeBootstrapLocalTest {
         vm.chainId(8453);vm.expectRevert();factory.deploy(address(singleton),h,intended,initcode);
         vm.chainId(31337);assertAbsent();bootstrap();
     }
+    function testAtomicBootstrapRejectsSingletonHashSubstitution() public {
+        bytes32 h=address(singleton).codehash;
+        vm.expectRevert();factory.deploy(address(singleton),bytes32(uint256(1)),intended,initcode);
+        Safe alternate=new Safe();
+        vm.expectRevert();factory.deploy(address(alternate),h,intended,initcode);
+        assertAbsent();bootstrap();
+    }
+    function testAtomicBootstrapRejectsDuplicateCommittedOwners() public {
+        intended[4]=intended[3];makeFactory(false);
+        bytes32 h=address(singleton).codehash;
+        vm.expectRevert();factory.deploy(address(singleton),h,intended,initcode);
+        assertAbsent();
+    }
+    function testAtomicBootstrapRejectsOwnerCodeMutation() public {
+        address owner=intended[4];vm.etch(owner,hex"60006000f3");
+        bytes32 h=address(singleton).codehash;
+        vm.expectRevert();factory.deploy(address(singleton),h,intended,initcode);
+        assertAbsent();vm.etch(owner,hex"");bootstrap();
+    }
 }
