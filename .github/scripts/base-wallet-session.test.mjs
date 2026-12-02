@@ -40,3 +40,22 @@ test("account and chain validation fail closed",async()=>{
  const denied=fixture({requestHook:method=>{if(method==="eth_chainId")return "0x2105";throw Error("private provider detail");}});
  await denied.connect();assert.equal(denied.nodes.baseWalletAddress.textContent,"");assert.ok(!denied.nodes.baseWalletStatus.textContent.includes("private provider detail"));
 });
+
+test("synchronous provider invalidation during listener registration never requests accounts or leaks listeners",async()=>{
+ for(const event of ["accountsChanged","chainChanged","disconnect"]){
+  const nodes=Object.fromEntries(["Connect","Disconnect","Status","Address"].map(k=>["baseWallet"+k,new El()]));
+  const listeners=new Map(),calls=[];
+  const provider={on(name,fn){if(name===event)fn();listeners.set(name,fn)},removeListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name)},async request({method}){calls.push(method);throw Error("Unexpected RPC")}};
+  initBaseWallet({getElementById:id=>nodes[id]},{getProvider:()=>provider});
+  await nodes.baseWalletConnect.handlers.click();
+  assert.deepEqual(calls,[]);assert.equal(listeners.size,0);assert.equal(nodes.baseWalletAddress.textContent,"");assert.equal(nodes.baseWalletConnect.disabled,false);
+ }
+});
+test("pagehide invalidates pending wallet access and ignores late account response",async()=>{
+ const nodes=Object.fromEntries(["Connect","Disconnect","Status","Address"].map(k=>["baseWallet"+k,new El()]));
+ const listeners=new Map(),events={},calls=[];let resolve,started;const ready=new Promise(r=>started=r);
+ const provider={on(name,fn){listeners.set(name,fn)},removeListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name)},async request({method}){calls.push(method);if(method==="eth_chainId")return "0x2105";return new Promise(r=>{resolve=r;started()})}};
+ initBaseWallet({getElementById:id=>nodes[id],defaultView:{addEventListener(name,fn){events[name]=fn}}},{getProvider:()=>provider});
+ const pending=nodes.baseWalletConnect.handlers.click();await ready;events.pagehide();resolve([account]);await pending;
+ assert.deepEqual(calls,["eth_chainId","eth_requestAccounts"]);assert.equal(listeners.size,0);assert.equal(nodes.baseWalletAddress.textContent,"");assert.equal(nodes.baseWalletConnect.disabled,false);
+});
