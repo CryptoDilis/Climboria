@@ -1,0 +1,77 @@
+// Offline historical review of LOCAL synthetic evidence. No network or release authority.
+// External expected manifest, reviewer keys, source SHA and bundle digest are mandatory.
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
+import {manifestId,verifyStagedManifest} from './staged_manifest_auth.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const fail=s=>{throw new Error(s);};
+const check=(b,s)=>{if(!b)fail(s);};
+const hex=(s,n)=>typeof s==='string'&&s.length===n*2&&/^[0-9a-f]+$/.test(s)&&!/^0+$/.test(s);
+const word=n=>BigInt(n).toString(16).padStart(64,'0');
+const addr=a=>'0'.repeat(24)+a;
+const hash=h=>execFileSync('cast',['keccak','0x'+h],{encoding:'utf8',timeout:10000,maxBuffer:1024}).trim().slice(2);
+const NAMES=['build-a.json','build-b.json','factory-pin-candidate.json','observed-manifest.json','admission-runtime.hex'];
+const PINS={'openzeppelin-contracts':'dc44c9f1a4c3b10af99492eed84f83ed244203f6','safe-contracts':'bf943f80fec5ac647159d26161446ac5d716a294'};
+// JSON is parsed as data; duplicate keys are denied by the canonical byte check.
+// Producers must emit the exact supported compact or two-space representation.
+function parse(raw,pretty=false){
+ check(Buffer.isBuffer(raw)&&raw.length>0&&raw.length<=16*1024*1024,'EVIDENCE_SIZE');
+ const x=JSON.parse(raw.toString('utf8'));
+ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?
+  Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+ const bytes=Buffer.from(JSON.stringify(pretty?x:canonical(x),null,pretty?2:undefined)+'\n');
+ check(bytes.equals(raw),'NONCANONICAL_JSON');return x;
+}
+export function verifyReviewBundle(dir,trust){
+ check(trust&&trust.schema==='climb-v4-local-review-trust-v1'&&
+  hex(trust.sourceCommit,20)&&hex(trust.compilerEvidenceSha256,32)&&hex(trust.manifestId,32)&&
+  typeof trust.verifiedAt==='string','EXTERNAL_TRUST_REQUIRED');
+ const raw=Object.fromEntries(NAMES.map(n=>[n,readFileSync(join(dir,n))]));
+ const checksum=readFileSync(join(dir,'SHA256SUMS'),'utf8');
+ const expectedChecksums=NAMES.map(n=>sha(raw[n])+'  '+n+'\n').join('');
+ check(checksum===expectedChecksums,'CHECKSUM_MISMATCH');
+ check(raw[NAMES[0]].equals(raw[NAMES[1]]),'BUILD_MISMATCH');
+ check(sha(raw[NAMES[0]])===trust.compilerEvidenceSha256,'EXTERNAL_BUILD_MISMATCH');
+ const a=parse(raw[NAMES[0]]),pins=parse(raw[NAMES[2]]),e=parse(raw[NAMES[3]],true);
+ check(a.schema==='climb-v4-local-artifacts-v1'&&a.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&
+  a.commit===trust.sourceCommit&&isDeepStrictEqual(a.dependencies,PINS)&&Object.keys(a.contracts).length===80,
+  'BUILD_DOMAIN_MISMATCH');
+ check(pins.schema==='climb-v4-factory-pin-candidate-v1'&&pins.status==='LOCAL_REPRODUCIBLE_EVIDENCE_ONLY_NO_GO'&&
+  pins.authorization===false&&pins.commit===a.commit&&pins.compilerEvidenceSha256===sha(raw[NAMES[0]].subarray(0,-1)),
+  'FACTORY_EVIDENCE_MISMATCH');
+ check(e.schema==='climb-v4-local-observed-manifest-evidence-v1'&&e.authorization===false&&
+  e.status==='SYNTHETIC_EVIDENCE_ONLY_NO_GO'&&e.observationKind==='FORGE_SYNTHETIC_NOT_CHAIN_HEADER'&&
+  e.compilerEvidenceKind==='EXACT_BUILD_A_FILE_SHA256','ENVELOPE_DOMAIN_MISMATCH');
+ const x=e.manifest;
+ check(e.manifestId===trust.manifestId&&e.verifiedAt===trust.verifiedAt&&
+  manifestId(x)===trust.manifestId&&x.sourceCommit===trust.sourceCommit&&
+  x.compilerEvidenceSha256===trust.compilerEvidenceSha256,'EXTERNAL_MANIFEST_MISMATCH');
+ check(isDeepStrictEqual([...e.reviewerPublicKeys].sort(),[...trust.reviewerPublicKeys].sort()),'REVIEWER_MISMATCH');
+ const result=verifyStagedManifest(x,e.signatures,trust.manifest,trust.reviewerPublicKeys,trust.manifestId,trust.verifiedAt);
+ check(isDeepStrictEqual(result,e.result),'REPORTED_RESULT_MISMATCH');
+ const entry=a.contracts['V4StagedGenesisAdmissionLocal.sol:V4StagedGenesisAdmissionLocal'];
+ const runtime=raw[NAMES[4]].toString('ascii');
+ check(/^0x(?:[0-9a-f]{2})+\n$/.test(runtime),'INVALID_RUNTIME');
+ const bytes=Buffer.from(runtime.slice(2,-1),'hex');
+ check(entry.compiler.startsWith('0.8.19+')&&entry.settings.evmVersion==='london'&&
+  isDeepStrictEqual(entry.settings.optimizer,{enabled:true,runs:200})&&
+  isDeepStrictEqual(entry.runtimeTemplate.immutableReferences,{})&&isDeepStrictEqual(entry.runtimeTemplate.linkReferences,{})&&
+  bytes.length===entry.runtimeTemplate.bytes&&bytes.length<=24576&&sha(bytes)===entry.runtimeTemplate.sha256&&
+  hash(bytes.toString('hex'))===x.admissionHash,'ADMISSION_RUNTIME_MISMATCH');
+ const abi=[addr(x.controller),x.controllerHash,addr(x.wallet),x.ownersHash,word(x.nonce),word(x.epoch),addr(x.stage),
+  x.plan,x.record,addr(x.asset),x.assetHash,x.manifest,addr(x.marketing),addr(x.team),addr(x.advisor),
+  x.legacyCommitment,word(x.calendar)].join('');
+ const domain=Buffer.from('CLIMB_V4_LOCAL_STAGED_ADMISSION_EVIDENCE_V1','ascii');
+ const tail=word(domain.length)+domain.toString('hex').padEnd(Math.ceil(domain.length/32)*64,'0');
+ check(hash(word(640)+word(31337)+addr(x.admission)+abi+tail)===x.admissionEvidence,'ADMISSION_DIGEST_MISMATCH');
+ const meta=[addr(x.bootstrap),x.bootstrapRecord,addr(x.admission),x.admissionHash,x.admissionEvidence,
+  word(x.observationBlock),word(x.observationTimestamp)].join('');
+ check(sha(Buffer.from('CLIMB_V4_SYNTHETIC_FORGE_OBSERVATION_V1\0'+abi+meta,'ascii'))===x.observationHash,
+  'OBSERVATION_DIGEST_MISMATCH');
+ return Object.freeze({schema:'climb-v4-local-review-result-v1',status:'HISTORICAL_SYNTHETIC_EVIDENCE_ONLY_NO_GO',
+  authorization:false,sourceCommit:x.sourceCommit,manifestId:e.manifestId,compilerEvidenceSha256:x.compilerEvidenceSha256,
+  admissionEvidence:x.admissionEvidence,verifiedAt:trust.verifiedAt});
+}
