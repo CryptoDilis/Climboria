@@ -1,5 +1,5 @@
 // Secondary EVM research only. Never switches wallet or Swap network.
-import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse} from "./base-market-preview.mjs?v=5";
+import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse,marketCooldownSeconds,noteMarketRateLimit,marketCooldownMessage} from "./base-market-preview.mjs?v=6";
 const CHAINS=Object.freeze({"1":{id:1,name:"Ethereum",provider:"ethereum"},"56":{id:56,name:"BNB Chain",provider:"bsc"}});
 export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalThis.window,fetchImpl=scope?.fetch?.bind(scope)}={}){
  const get=id=>doc?.getElementById(id);
@@ -19,11 +19,13 @@ export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalTh
   if(visible()&&key&&active&&activeKey===key)return;
   clear("Checking provider market data…");
   if(!visible()||!network||!contract){status.textContent="Select an available research network and enter its exact 0x-prefixed contract.";return;}
+  const cooldown=marketCooldownSeconds(scope);if(cooldown){status.textContent=marketCooldownMessage(cooldown);return;}
   const request=seq,controller=new AbortController();active=controller;activeKey=key;
   const current=()=>request===seq&&visible()&&selected()===network&&canonicalBaseAddress(input.value)===contract;
   const timer=scope.setTimeout(()=>controller.abort(),10000);
   try{
    const response=await fetchImpl(baseMarketUrl(contract),{method:"GET",redirect:"error",credentials:"omit",cache:"no-store",headers:{accept:"application/json"},signal:controller.signal});
+   if(current()&&!controller.signal.aborted)noteMarketRateLimit(scope,response);
    const data=await readEvmMarketResponse(response,controller.signal);
    if(!current())return;
    if(controller.signal.aborted)throw Error("Provider lookup timed out");
@@ -38,10 +40,11 @@ export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalTh
     const link=doc.createElement("a");link.href="https://dexscreener.com/"+network.provider+"/"+row.pairAddress;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.textContent="Inspect exact pool on DexScreener";card.appendChild(link);results.appendChild(card);
    }
    status.textContent=rows.length?"Found "+rows.length+" "+network.name+" pool(s). Provider observations only; no quote or trade.":"No matching liquid pools on "+network.name+". No price inferred.";
-  }catch{if(current()){results.replaceChildren();status.textContent=network.name+" market data unavailable. No quote or trade prepared.";}}
+  }catch{if(current()){results.replaceChildren();const cooldown=marketCooldownSeconds(scope);status.textContent=cooldown?marketCooldownMessage(cooldown):network.name+" market data unavailable. No quote or trade prepared.";}}
   finally{scope.clearTimeout(timer);if(request===seq){active=null;activeKey=null;}}
  });
  doc.addEventListener?.("climboria:managed-provider-pair-change",sync);
+ scope.addEventListener?.("pagehide",()=>{if(active)clear("Market lookup canceled. Select Find pools to request current data.");});
  scope.addEventListener?.("popstate",()=>scope.setTimeout(sync,0));
  sync();
  // Explicit research-only entry links never alter Swap network, prefill
