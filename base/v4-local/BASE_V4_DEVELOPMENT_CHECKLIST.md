@@ -34,8 +34,11 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [x] Frozen staged release adversarial review packet prepared for #1355; independent approval not obtained.
 - [x] Exact two-clean-build compiler bundle linkage and exported signed synthetic evidence verified: #1358 CI 46788033837.
 - [x] Standalone historical review bundle verifier, runtime export and seven regressions verified: #1360 CI 46798975563.
-- [ ] Prebinding custody recovery drill #1363: fixture compile failure repaired; corrected CI pending.
-- [ ] Postbinding custody recovery, stale authorization rejection and reserve conservation: two tests committed; CI pending.
+- [x] Prebinding custody recovery drill verified: corrected #1363 CI 46827898636.
+- [x] Postbinding recovery, stale authorization rejection and reserve conservation verified: #1365 CI 46828100494.
+- [x] Frozen custody recovery review packet prepared for #1365; independent review not obtained.
+- [ ] Full canonical owner-consent settlement recovery integration extended; fresh CI pending.
+- [ ] Replacement-owner proof of possession/consent is not enforced on-chain; operational checks and any contract-policy change require separate approval and review.
 - [ ] Independently authenticate actual source announcement/cutoff, finalized history, holder entitlement, destination ownership, claims and appeals. No actual holder data or signatures collected.
 - [ ] Independent owner/witness custody, signer loss/recovery, conflict/beneficial ownership and journal durability; real approvals not established by distinct fixture keys.
 - [ ] Fresh independent adversarial review of exact final candidate; separate testnet/mainnet decision, no bypass.
@@ -60,10 +63,10 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
 ## Latest checkpoint and exact next tasks
-Last verified #1360 CI 46798975563: 567 counted cases and 80 artifacts. #1363 initial compiler failure repaired; fresh CI pending. Postbinding recovery candidate targets 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 and 80 entries; fresh CI pending.
-1. Verify corrected #1363 and postbinding exact-head CI; repair any regression.
-2. Freeze updated verified custody and staged release review packet.
-3. Obtain real independent custody/recovery approval, current Base transaction constraints, actual holder eligibility, independent review and liquidity evidence.
+#1363 and #1365 CI SUCCESS. Last verified #1365 exact head 79fd66c6be4f4b67bc0ca30e33748d7ea7a11615 CI 46828100494: 572 counted cases, 80 artifacts. Composed canonical settlement recovery extension retains same count; fresh CI pending.
+1. Verify exact-head composed source settlement recovery and compiler evidence.
+2. Review frozen custody packet, replacement consent risk and proposed operational policy; no unapproved changes to quorum or recovery authority.
+3. Obtain actual independent custody, current Base transaction constraints, holder eligibility, independent review and liquidity evidence.
 4. No public deployment, funds, merge or unrelated work.
 
 ### Adversarial transfer regressions and CI recovery — 2026-12-01 PHT
@@ -143,3 +146,6 @@ Initial head `6ef50561e0b70930797b6e59def72e70c44a7232`, [CI 46603248348](https:
 
 ### Postbinding custody recovery candidate — 2026-12-02 PHT
 #1363 original head 459d14d5a86a19f32118ab00b898b7ed5fca3ee0, CI 46800545577 job 143185566643 FAILED during Forge compilation: stack too deep in test/V4OwnerConsentBootstrapLocal.t.sol:132. No new tests ran. Isolated transaction digest helper in 7dc67012cf0380341aa8be6e956b001d823beaea; corrected parent head ee57b72d6d92447bf734f6ead42c4c677b4bbce7, fresh CI pending. Last fully verified #1360 CI 46798975563 (567 counted cases, 80 entries). New postbinding candidate adds two tests to V4TransferGatedSafeLocal.t.sol: sequential replacement of two unavailable fixture owners with surviving quorum after binding, unchanged eleven reserve balances and 13 raw holder burns, rejection of previous-epoch witness schedule and stale signed nonce, denial below quorum, fresh quorum with replacement keys and new witnessed activation. Tests use existing transfer-gated Safe fixture (not full owner-consent bootstrap composition); no new contract authority or approved production policy. Target 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 fuzz, 80 compiler entries; fresh CI pending. Next verify repaired #1363 and current exact head, resolve any fixture regressions and freeze review of exact verified candidate. Real independent custody/recovery, actual Base constraints, holder eligibility and liquidity remain external blockers. No funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+### Composed owner-consent settlement recovery candidate — 2026-12-02 PHT
+Corrected #1363 exact head ee57b72d6d92447bf734f6ead42c4c677b4bbce7, CI 46827898636 job 143277432718 SUCCESS (570 counted). #1365 exact head 79fd66c6be4f4b67bc0ca30e33748d7ea7a11615, [CI 46828100494](https://github.com/CryptoDilis/Climboria/actions/runs/46828100494), job 143278112605 SUCCESS: 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 fuzz, 80 compiler entries twice. Artifacts 15579321961 / 15578682078. All five pre/postbinding recovery regressions passed. New extension to existing integration/V4OwnerConsentWitnessExecution.t.sol (0db846a0f747cc51824d6234477e0f55226cd678) composes canonical five-owner consent, exact gated genesis, unanimous fenced witness settlement and two owner replacements after both claims. Tests stale Safe nonce, restored quorum using replacement keys, below-quorum rejection, preserved 100 raw paid/63 raw burned, consumed claim replay denial, all sibling balances and witness role separation. Same test count 572 and 80 compiler entries; fresh CI pending. Frozen CUSTODY_RECOVERY_ADVERSARIAL_REVIEW_PACKET.md records #1365 only and flags missing on-chain replacement proof of possession/consent, below-quorum recovery absence, immutable witness-loss risks, actual independent custody and chain constraints. No new contract authority or production policy. Next verify composed CI; evaluate replacement consent with separate security review and explicit policy approval, resolve external release gates. No funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
