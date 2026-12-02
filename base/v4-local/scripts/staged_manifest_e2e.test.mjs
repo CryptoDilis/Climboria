@@ -5,7 +5,7 @@ import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {join} from 'node:path';
+import {join,dirname} from 'node:path';
 import {manifestBytes,manifestId,verifyStagedManifest} from './staged_manifest_auth.mjs';
 const cwd=fileURLToPath(new URL('..',import.meta.url));
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -86,6 +86,11 @@ test('actual local staged admission ABI is recomputed and unanimously authentica
  const changedBuild={...x,compilerEvidenceSha256:sha(Buffer.from('different compiler evidence'))};
  assert.throws(()=>verifyStagedManifest(changedBuild,signed(changedBuild),expected,pinned,id,now),/EXTERNAL_MANIFEST_MISMATCH/);
  // Export only fixture public keys and signatures. Never export private keys.
+ writeFileSync(join(dirname(process.env.V4_OBSERVED_MANIFEST_OUTPUT),'admission-runtime.hex'),'0x'+raw.toString('hex')+'\n',{flag:'wx'});
+ // Fixture trust is deliberately outside the evidence bundle, not an independent approval.
+ writeFileSync(process.env.V4_SYNTHETIC_REVIEW_TRUST,JSON.stringify({schema:'climb-v4-local-review-trust-v1',
+  sourceCommit,compilerEvidenceSha256,manifestId:id,verifiedAt:now,reviewerPublicKeys:pinned,manifest:expected
+ },null,2)+'\n',{flag:'wx'});
  writeFileSync(process.env.V4_OBSERVED_MANIFEST_OUTPUT,JSON.stringify({
   schema:'climb-v4-local-observed-manifest-evidence-v1',status:'SYNTHETIC_EVIDENCE_ONLY_NO_GO',
   authorization:false,observationKind:'FORGE_SYNTHETIC_NOT_CHAIN_HEADER',compilerEvidenceKind:'EXACT_BUILD_A_FILE_SHA256',
