@@ -21,3 +21,7 @@ The protected server runtime in `game/multiplayer/private-forest-gathering-runti
 ### Rice Terraces crop activity
 
 [#1369](https://github.com/CryptoDilis/Climboria/pull/1369) extends the same server authority to the Rice Terraces plot at (552, 322). An admitted plot session can plant, harvest or clear after remaining within reach across server ticks. The forest and terraces share a persisted world clock and a single owner-scoped backpack authority. The protected test covers planting, premature harvest denial, timed ripening and one fiber award when harvesting the ripe crop. Forest-only hosts can omit the terrace spawn. Production recipe review and authenticated gameplay controls remain pending. The forest-only predecessor `ac5c75e26e66cf23add855f2c986d53bf1dbbff2` passed [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46830013748) and 612 local Game and Worker tests.
+
+### Protected settlement merged — 2026-12-03 PHT
+
+[#1366](https://github.com/CryptoDilis/Climboria/pull/1366) passed all eight checks at `5c7353e3732afa142be8003d09d60ef84bab0452` and merged at `14f58a43142dbcfb2f4e1a88bad86aace11f460c`. [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46829690811) and [Workerd](https://github.com/CryptoDilis/Climboria/actions/runs/46829690763) both passed. [#1369](https://github.com/CryptoDilis/Climboria/pull/1369) now targets main for fresh integration checks. Protected route activation and deployment remain unverified.
