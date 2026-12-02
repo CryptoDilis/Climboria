@@ -369,10 +369,10 @@ contract V4TransferGatedSafeLocalTest {
         bytes32[9] memory empty;
         quorum(legacy(false,empty));
         vm.prank(MARKETING);token.burn(13);
-        vm.warp(START+2 days);
-        bytes32[9] memory old=packedSignatures();
         recoveryRotate(address(0x104),vm.addr(0x89012));
         recoveryRotate(address(0x105),vm.addr(0x90123));
+        // Sign the old schedule at the current timestamp to isolate epoch rejection.
+        bytes32[9] memory old=packedSignatures();
         require(guard.epoch()==3&&wallet.getThreshold()==3);
         assertRecoveryBalances(13);
         reject(legacy(true,old),3);
