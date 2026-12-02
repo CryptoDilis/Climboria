@@ -1,0 +1,20 @@
+# Isolated, disabled fishing preview only. No automatic deployment or public route.
+name = "climboria-game-fishing-preview"
+main = "./fishing-preview-worker.mjs"
+compatibility_date = "2026-11-15"
+workers_dev = false
+preview_urls = false
+
+[vars]
+FISHING_PREVIEW_ENABLED = "false"
+
+# Operator-provided configuration (never commit live values):
+# FISHING_PREVIEW_ACCOUNT_ALLOWLIST, FISHING_PREVIEW_CONFIGURATION,
+# SUPABASE_PUBLISHABLE_KEY. No production storage binding.
+[[durable_objects.bindings]]
+name = "FISHING_PREVIEW_ROOMS"
+class_name = "FishingPreviewRoom"
+
+[[migrations]]
+tag = "fishing-preview-v1"
+new_sqlite_classes = ["FishingPreviewRoom"]

@@ -278,3 +278,31 @@ export function sampleJarrellDryTerrainFootprint(x,z,{radius=.4,maxGrade=1}={}){
  const y=groundAt(x,z);
  return Number.isFinite(y)?y:null;
 }
+
+// Browser facilities place freshwater fishing interaction markers 2.5m
+// beyond the eastern basin radius. This is a marker, NOT a walkable spawn.
+export function authoredJarrellFreshwaterFishingSites(){
+ return WATER_BODIES.filter(body=>body.kind==='freshwater').map(body=>{
+  const x=body.x+body.radius+2.5,z=body.z;
+  return Object.freeze({id:body.id,x,y:groundAt(x,z),z});
+ });
+}
+
+// Browser-authored coastal marker discovery. No new terrain or deck physics.
+function coastAt(z){
+ let wet=null;
+ for(let x=-700;x>-1250;x-=2){if(waterBodyAt(x,z)?.id==='open_sea'){wet=x;break}}
+ if(wet===null)return null;
+ const bank=wet+10;
+ if(heightAt(bank,z)<.15||waterBodyAt(bank,z))return null;
+ return {x:bank,z,waterX:wet};
+}
+export function authoredJarrellCoastalFishingSites(){
+ const rows=[];
+ for(const z of [-420,-300,-180,-60,60,180,300,420]){
+  const coast=coastAt(z);if(!coast)continue;
+  const x=coast.x+1;
+  rows.push(Object.freeze({id:'coastal_dock_'+(rows.length+1),x,y:groundAt(x,z),z,waterX:coast.waterX}));
+ }
+ return rows;
+}

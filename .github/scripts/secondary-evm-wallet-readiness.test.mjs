@@ -92,3 +92,27 @@ test("a newer chain connection supersedes a pending account permission response"
  assert.deepEqual(old.calls,["eth_chainId","eth_requestAccounts"]);
  assert.deepEqual(fresh.calls,["eth_chainId","eth_requestAccounts","eth_chainId"]);
 });
+
+test("secondary wallet UI clears pending and connected sessions on workspace transition and chain mismatch",async()=>{
+ const {initSecondaryEvmWalletUi}=await import("../../swap/secondary-evm-wallet-ui.mjs");
+ const el=()=>({handlers:new Map(),textContent:"",disabled:false,addEventListener(name,fn){this.handlers.set(name,fn)},emit(name){return this.handlers.get(name)?.()},querySelector(){return null}});
+ const ids=Object.fromEntries(["secondaryEvmResearch","secondaryEvmChain","secondaryWalletConnect","secondaryWalletDisconnect","secondaryWalletStatus","secondaryWalletAddress","baseWalletConnect","baseWalletDisconnect"].map(id=>[id,el()]));
+ const panel=ids.secondaryEvmResearch,chain=ids.secondaryEvmChain;
+ panel.open=true;panel.hidden=false;chain.value="1";ids.baseWalletDisconnect.disabled=true;
+ let trust=false;const workspace={classList:{contains:name=>name==="mobile-workspace-trust"&&trust}};
+ const doc=Object.assign(el(),{getElementById:id=>ids[id],querySelector:()=>workspace,documentElement:{dataset:{climboriaSwapNetwork:"base"}}});
+ const m=mock(),original=m.provider.request;
+ let release,started;const waiting=new Promise(r=>started=r);
+ m.provider.request=async args=>{if(args.method!=="eth_requestAccounts")return original(args);m.calls.push(args.method);return new Promise(r=>{release=r;started()})};
+ const scope=Object.assign(el(),{ethereum:m.provider,matchMedia:()=>Object.assign(el(),{matches:true})});
+ assert.equal(initSecondaryEvmWalletUi({doc,scope}).ready,true);
+ ids.secondaryWalletConnect.emit("click");await waiting;
+ trust=true;doc.emit("climboria:swap-workspace-change");trust=false;doc.emit("climboria:swap-workspace-change");
+ release([account]);await new Promise(r=>setImmediate(r));
+ assert.deepEqual(m.calls,["eth_chainId","eth_requestAccounts"]);assert.equal(ids.secondaryWalletAddress.textContent,"");assert.ok([...m.listeners.values()].every(set=>set.size===0));
+ m.provider.request=original;ids.secondaryWalletConnect.emit("click");await new Promise(r=>setImmediate(r));
+ assert.equal(ids.secondaryWalletAddress.textContent,account);
+ chain.value="56";doc.emit("climboria:swap-workspace-change");
+ assert.equal(ids.secondaryWalletAddress.textContent,"");assert.ok([...m.listeners.values()].every(set=>set.size===0));
+ assert.equal(ids.secondaryWalletConnect.disabled,false);
+});

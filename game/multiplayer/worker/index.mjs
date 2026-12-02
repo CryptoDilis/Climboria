@@ -11,12 +11,22 @@ import {PresenceRoom} from '../presence-room.mjs';
 import {modernItem,quoteWeaponEnhancement,weaponEnhancementStats} from '../../modern-gear.mjs';
 import {createPrivatePersonalStorage} from '../private-personal-storage.mjs';
 import {createPrivateCpEconomy} from '../private-cp-economy.mjs';
+import {createRegisteredMasteryProfile} from '../private-mastery-ledger.mjs';
 import {ServerCombatState} from '../server-combat-state.mjs';
 
 const ROOM='jarrell-peak';
 const CP_OBJECT='climboria-global-cp-v1',CP_AUTHORITY='preview-cp-economy-fixture';
 const STORAGE_AUTHORITY='preview-personal-storage-fixture';
-const profileEnabled=env=>env?.GAME_CP_PROFILE_ENABLED==='true'||env?.GAME_STORAGE_PROFILE_ENABLED==='true';
+function masteryThresholds(env){
+ const raw=env?.GAME_MASTERY_RANK_THRESHOLDS;
+ if(env?.GAME_MASTERY_PROFILE_ENABLED!=='true'||typeof raw!=='string'||!/^\d+,\d+,\d+,\d+$/.test(raw))return null;
+ const values=raw.split(',').map(Number);
+ return values.every((value,index)=>Number.isSafeInteger(value)&&value>(values[index-1]??0))?values:null;
+}
+function registeredMastery(storage,accountId,thresholds){
+ return createRegisteredMasteryProfile({storage,thresholds,resolveOwner:registeredOwner(accountId)});
+}
+const profileEnabled=env=>masteryThresholds(env)!==null||env?.GAME_CP_PROFILE_ENABLED==='true'||env?.GAME_STORAGE_PROFILE_ENABLED==='true';
 const storageMovementEnabled=env=>env?.GAME_STORAGE_MOVEMENT_ENABLED==='true'&&env?.GAME_STORAGE_PROFILE_ENABLED==='true';
 function approvedCpProvisioning(body,env){
  return typeof env?.GAME_CP_PROVISIONING_QUEUE==='string'&&env.GAME_CP_PROVISIONING_QUEUE.length>0&&
@@ -228,10 +238,11 @@ export const gateway={
    },origin);
   }
   if(!validOrigin(req))return response(403,{error:'origin-not-allowed'},origin);
-  if(url.pathname==='/cp/profile'||url.pathname==='/storage/equipment'||url.pathname==='/storage/upgrade'){
+  if(url.pathname==='/cp/profile'||url.pathname==='/storage/equipment'||url.pathname==='/storage/upgrade'||url.pathname==='/mastery/profession'){
    const equipmentWrite=url.pathname==='/storage/equipment',upgradeWrite=url.pathname==='/storage/upgrade';
-   const mutation=equipmentWrite||upgradeWrite;
-   const enabled=equipmentWrite?storageEquipmentEnabled(env):upgradeWrite?storageUpgradeEnabled(env):profileEnabled(env);
+   const professionWrite=url.pathname==='/mastery/profession';
+   const mutation=equipmentWrite||upgradeWrite||professionWrite;
+   const enabled=professionWrite?masteryThresholds(env)!==null:equipmentWrite?storageEquipmentEnabled(env):upgradeWrite?storageUpgradeEnabled(env):profileEnabled(env);
    if(!enabled)return response(404,{error:'not-found'},origin);
    if(req.method==='OPTIONS')
     return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
@@ -251,10 +262,11 @@ export const gateway={
     const intent=await readBoundedJSON(req);
     if(!intent||typeof intent!=='object')return response(400,{error:'invalid-request'},origin);
     if(equipmentWrite)Object.assign(payload,{slot:intent.slot,index:intent.index,revision:intent.revision});
+    else if(professionWrite)Object.assign(payload,{id:intent.id,selected:intent.selected,revision:intent.revision});
     else Object.assign(payload,{purpose:intent.purpose,id:intent.id,revision:intent.revision});
    }
    try{
-    const path=equipmentWrite?'/_storage-equipment':upgradeWrite?'/_storage-upgrade':'/_cp-profile';
+    const path=professionWrite?'/_mastery-profession':equipmentWrite?'/_storage-equipment':upgradeWrite?'/_storage-upgrade':'/_cp-profile';
     const result=await withGatewayDeadline(async signal=>{
      const cp=env.ROOMS.get(env.ROOMS.idFromName(CP_OBJECT));
      const reply=await cp.fetch(new Request('https://room.internal'+path,{
@@ -263,9 +275,9 @@ export const gateway={
      return {status:reply.status,body:reply.ok?await reply.json():null};
     },TICKET_ISSUE_DEADLINE_MS);
     if(result.body?.ok===true)return response(200,result.body,origin);
-    if(mutation&&result.status===409)return response(409,{error:equipmentWrite?'equipment-changed':'upgrade-unavailable'},origin);
+    if(mutation&&result.status===409)return response(409,{error:professionWrite?'profession-changed':equipmentWrite?'equipment-changed':'upgrade-unavailable'},origin);
    }catch{}
-   return response(503,{error:mutation?'storage-unavailable':'cp-unavailable'},origin);
+   return response(503,{error:professionWrite?'mastery-unavailable':mutation?'storage-unavailable':'cp-unavailable'},origin);
   }
   if(url.pathname==='/ticket'&&req.method==='OPTIONS')
    return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'vary':'Origin',
@@ -410,6 +422,17 @@ export class JarrellRoom {
    if(result.reason==='cp-storage-unavailable')return response(503,{error:'upgrade-unavailable'});
    return response(409,{error:'upgrade-unavailable'});
   }
+  if(url.pathname==='/_mastery-profession'&&req.method==='POST'){
+   const thresholds=masteryThresholds(this.env);
+   if(!thresholds)return response(404,{error:'not-found'});
+   const intent=await readBoundedJSON(req);
+   if(typeof intent?.accountId!=='string'||!uuid.test(intent.accountId))return response(400,{error:'invalid-account'});
+   const {accountId,id,selected,revision}=intent;
+   const result=await registeredMastery(this.state.storage,accountId,thresholds).setProfession(accountId,id,selected,revision);
+   if(result.ok)return response(200,{ok:true});
+   if(result.reason==='mastery-storage-unavailable')return response(503,{error:'mastery-unavailable'});
+   return response(409,{error:'profession-changed'});
+  }
   if(url.pathname==='/_cp-profile'&&req.method==='POST'){
    if(!profileEnabled(this.env))return response(404,{error:'not-found'});
    const data=await readBoundedJSON(req);
@@ -420,6 +443,11 @@ export class JarrellRoom {
     const profile=await this.state.storage.transaction(async tx=>{
      const storage={transaction:read=>read(tx)};
      const fields={};
+     const thresholds=masteryThresholds(this.env);
+     if(thresholds){
+      const mastery=await registeredMastery(storage,accountId,thresholds).inspectProfile(accountId);
+      if(mastery.ok)fields.mastery=mastery;
+     }
      if(this.env.GAME_CP_PROFILE_ENABLED==='true'){
       const cp=createPrivateCpEconomy({roomId:CP_AUTHORITY,storage,resolveOwner,
        resolveEarn:()=>null,resolveSpend:()=>null,resolveInitialization:()=>false});

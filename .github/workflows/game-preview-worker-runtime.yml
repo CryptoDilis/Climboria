@@ -11,6 +11,7 @@ on:
       - ".github/scripts/game-authored-local-worker.mjs"
       - ".github/scripts/game-authored-workerd-smoke.mjs"
       - ".github/scripts/game-authored-pilot-workerd-smoke.mjs"
+      - ".github/scripts/game-fishing-preview-workerd-smoke.mjs"
       - ".github/scripts/game-authored-pilot-expiry-smoke.mjs"
       - ".github/scripts/game-preview-operation-budget.test.mjs"
       - ".github/workflows/game-preview-worker-runtime.yml"
@@ -33,6 +34,24 @@ jobs:
         run: node --check game/multiplayer/worker/preview-staging-qa.mjs
       - name: Test durable preview budget prototype
         run: node --test .github/scripts/game-preview-operation-budget.test.mjs
+      - name: Require disabled isolated fishing preview deployment configuration
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          p = Path("game/multiplayer/worker/wrangler.fishing-preview.toml")
+          c = tomllib.loads(p.read_text())
+          assert set(c) == {"name","main","compatibility_date","workers_dev","preview_urls","vars","durable_objects","migrations"}
+          assert c["name"] == "climboria-game-fishing-preview"
+          assert c["main"] == "./fishing-preview-worker.mjs"
+          assert c["compatibility_date"] == "2026-11-15"
+          assert c["workers_dev"] is False and c["preview_urls"] is False
+          assert c["vars"] == {"FISHING_PREVIEW_ENABLED":"false"}
+          assert c["durable_objects"] == {"bindings":[{"name":"FISHING_PREVIEW_ROOMS","class_name":"FishingPreviewRoom"}]}
+          assert c["migrations"] == [{"tag":"fishing-preview-v1","new_sqlite_classes":["FishingPreviewRoom"]}]
+          assert (p.parent / c["main"]).is_file()
+          print("PASS: disabled separate fishing Worker, no routes or shared production bindings")
+          PY
       - name: Install local workerd runtime
         run: |
           node --input-type=module - <<'NODE'
@@ -41,13 +60,13 @@ jobs:
           const canonical=o=>Array.isArray(o)?o.map(canonical):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canonical(o[k])])):o;
           const lock=JSON.parse(readFileSync('.github/game-preview-runtime/package-lock.json','utf8'));
           const hash=createHash('sha256').update(JSON.stringify(canonical(lock))).digest('hex');
-          if(hash!=='e3ce35ff8518b75b6279ccf4cbecdac56f409f4e8f6372acd1965c60d42e4784')throw Error('Lock differs from reviewed CI artifact');
+          if(hash!=='326f6f5a4517d37b8ac3d721f09ebf8cf4ad1662ad490e7b98b6a22a7dd67a16')throw Error('Lock differs from reviewed CI artifact');
           NODE
           npm ci --prefix .github/game-preview-runtime
           ln -s game-preview-runtime/node_modules .github/node_modules
       - name: Record local runtime dependency and advisory evidence
         run: |
-          npm --prefix .github/game-preview-runtime ls miniflare workerd sharp undici --all
+          npm --prefix .github/game-preview-runtime ls miniflare workerd sharp undici ws --all
           npm --prefix .github/game-preview-runtime audit --json > "${RUNNER_TEMP}/game-preview-npm-audit.json" || audit_status=$?
           node --input-type=module -e '
             import {readFileSync} from "node:fs";
@@ -71,6 +90,9 @@ jobs:
       - name: Verify private Game state across a local SQLite Durable Object restart
         timeout-minutes: 2
         run: node .github/scripts/game-private-state-workerd-smoke.mjs
+      - name: Verify isolated fishing Worker with real local WebSockets and SQLite DO
+        timeout-minutes: 2
+        run: node .github/scripts/game-fishing-preview-workerd-smoke.mjs
       - name: Require no high or critical local dependency advisories
         run: npm --prefix .github/game-preview-runtime audit --audit-level=high
       - name: Capture verified dependency lock and audit

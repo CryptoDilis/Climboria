@@ -41,13 +41,14 @@ function loadProfile(occupied, slots, grams, capacityGrams) {
 }
 
 export function createPrivatePersonalStorage({
-  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null,
+  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null, durableFishing = null,
   clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
   capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
-      resolveUpgrade !== null && typeof resolveUpgrade !== 'function' ||
+      [resolveUpgrade, resolveRepair, resolveCombatWear, resolveFishingCatch].some(fn => fn !== null && typeof fn !== 'function') ||
+      (durableFishing !== null && (resolveFishingCatch !== null || typeof durableFishing.readProof !== 'function' || typeof durableFishing.markSettled !== 'function')) ||
       typeof clock !== 'function' ||
       [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
       !int(capacityGrams, 1, 10_000_000) ||
@@ -187,6 +188,56 @@ export function createPrivatePersonalStorage({
     });
   }
 
+  // Private nonfinancial settlement. Only an independently trusted durable
+  // completion resolver may authorize a single fish. No public route is wired.
+  async function settleFishingCatch(session, completionId) {
+    if ((!resolveFishingCatch && !durableFishing) || !idOk(session) || !idOk(completionId)) return deny('fishing-settlement-denied');
+    return transaction(async tx => {
+      const account = owner(session);
+      if (!account) return deny('storage-owner-unverified');
+      const readProof = () => durableFishing ? durableFishing.readProof(tx,session,completionId,ROOM) : resolveFishingCatch(session,completionId,ROOM);
+      const proof = await readProof();
+      const itemId = proof?.itemId;
+      const revalidate = async () => {
+        const p = await readProof();
+        return owner(session) === account && p?.roomId === ROOM && p.sessionId === session &&
+          p.accountId === account && p.completionId === completionId && p.itemId === itemId &&
+          p.verified === true && p.source === 'server-fishing' && p.quantity === 1;
+      };
+      if (!itemOk(itemId) || !(await revalidate())) return deny('fishing-settlement-denied');
+      const item = resolveItem(itemId, ROOM);
+      if (item?.id !== itemId || item.slot != null || !int(item.weightGrams, 1, 100_000) ||
+          !int(item.stackLimit, 1, 10_000)) return deny('fishing-item-unavailable');
+      const receipt = PREFIX + 'fishing-receipt:' + completionId;
+      if (await tx.get(receipt) !== undefined) return deny('fishing-completion-replay');
+      const key = PREFIX + 'account:' + account;
+      const record = await tx.get(key);
+      if (!profile(record, account) || record.deadBy !== undefined ||
+          record.revision === Number.MAX_SAFE_INTEGER || !(await revalidate())) return deny('fishing-storage-denied');
+      const existing = record.backpack.find(stack => stack.item === itemId && stack.quantity < item.stackLimit &&
+        !Object.hasOwn(stack, 'durability') && !Object.hasOwn(stack, 'enhancementLevel') &&
+        !Object.hasOwn(stack, 'enhancementHistory'));
+      const id = existing?.id ?? completionId;
+      const priorOwner = await tx.get(stackKey(id));
+      if (existing ? priorOwner !== account : priorOwner !== undefined) return deny('fishing-stack-ownership-denied');
+      const backpack = existing
+        ? record.backpack.map(stack => stack.id === id ? {...stack, quantity:stack.quantity+1} : stack)
+        : [...record.backpack, {id, item:itemId, quantity:1}];
+      const next = {...record, revision:record.revision+1, backpack};
+      const view = profile(next, account);
+      if (!view || view.backpack.grams > view.backpack.capacityGrams) return deny('storage-destination-full');
+      if (!(await revalidate())) return deny('fishing-settlement-denied');
+      await tx.put(key,next);
+      if (!existing) await tx.put(stackKey(id),account);
+      await tx.put(receipt,{version:1,completionId,accountId:account,itemId,stackId:id,revision:next.revision});
+      if (!(await revalidate())) throw Error('Fishing completion authority changed during settlement');
+      if (durableFishing && (await durableFishing.markSettled(tx,session,completionId,ROOM)) !== true)
+        throw Error('Fishing completion could not be consumed atomically');
+      if (owner(session) !== account) throw Error('Fishing owner changed during settlement');
+      return {ok:true,completionId,itemId,quantity:1,revision:next.revision};
+    });
+  }
+
   // Trusted combat callers read this in the same transaction as the resulting hit.
   async function combatWeaponSnapshotInTransaction(tx, session) {
     if (unavailable || !idOk(session)) return null;
@@ -199,6 +250,32 @@ export function createPrivatePersonalStorage({
     if ((stackId !== undefined && stackOwner !== account) || owner(session) !== account) return null;
     return { sessionId: session, accountId: account, registered: true, verified: true,
       actorType: 'player', revision: record.revision, record, stackId, stackOwner };
+  }
+
+  // Called only by the protected hit writer inside its checkpoint transaction.
+  async function applyCombatWearInTransaction(tx, session, expected) {
+    if (!resolveCombatWear || !expected?.weaponId) return false;
+    const snapshot = await combatWeaponSnapshotInTransaction(tx,session);
+    if (!snapshot || snapshot.revision !== expected.revision) return false;
+    const {accountId,stackId,record}=snapshot;
+    const weapon = record.backpack.find(stack => stack.id === stackId);
+    if (weapon?.item !== expected.weaponId) return false;
+    const before=weapon.durability??100;
+    const proof=resolveCombatWear(session,ROOM);
+    const nextDurability=proof?.resultDurability;
+    const validProof = () => {
+      const latest=resolveCombatWear(session,ROOM);
+      return owner(session) === accountId && latest?.roomId === ROOM && latest.sessionId === session &&
+        latest.accountId === accountId && latest.stackId === stackId && latest.revision === expected.revision &&
+        latest.approved === true && latest.resultDurability === nextDurability;
+    };
+    if (!int(nextDurability,0,before-1) || !int(expected.revision,0,Number.MAX_SAFE_INTEGER-1) || !validProof()) return false;
+    const next = { ...record, revision: expected.revision+1,
+      backpack: record.backpack.map(stack => stack === weapon ? { ...stack, durability: nextDurability } : stack) };
+    if (!validateRecord(next,accountId)) return false;
+    await tx.put(PREFIX + 'account:' + accountId,next);
+    if (!validProof()) throw Error('Combat wear authority changed during write');
+    return true;
   }
 
   async function setEquipment(session, { slot, index, revision } = {}) {
@@ -421,11 +498,41 @@ export function createPrivatePersonalStorage({
     return { ok: true, revalidate, service: { tier: tier + 1, revision: next.revision } };
   }
 
+  // The crafting ledger supplies a reader and atomically consumes its crafted kit.
+  async function planCraftedRepairInTransaction(reader, session, account, revision) {
+    if (unavailable || !resolveRepair || !idOk(session) || !idOk(account) || !int(revision,0,Number.MAX_SAFE_INTEGER-1))
+      return deny('repair-unavailable');
+    const repair = resolveRepair(session, ROOM);
+    if (repair?.roomId !== ROOM || repair.sessionId !== session || repair.accountId !== account ||
+        repair.approved !== true || repair.revision !== revision || !idOk(repair.stackId) ||
+        !int(repair.resultDurability,1,100)) return deny('repair-proof-denied');
+    const {stackId,resultDurability}=repair;
+    const revalidate = () => {
+      const latest = resolveRepair(session, ROOM);
+      return owner(session) === account && latest?.roomId === ROOM && latest.sessionId === session &&
+        latest.accountId === account && latest.approved === true && latest.revision === revision &&
+        latest.stackId === stackId && latest.resultDurability === resultDurability;
+    };
+    if (!revalidate()) return deny('repair-proof-denied');
+    const key = PREFIX + 'account:' + account;
+    const record = await reader.get(key);
+    if (!validateRecord(record,account) || record.deadBy !== undefined || record.revision !== revision)
+      return deny('repair-storage-changed');
+    const gear = record.backpack.find(stack => stack.id === stackId);
+    if (!int(gear?.durability,0,resultDurability-1) ||
+        await reader.get(stackKey(stackId)) !== account || !revalidate())
+      return deny('repair-item-unavailable');
+    const state = { ...record, revision: revision+1,
+      backpack: record.backpack.map(stack => stack === gear ? { ...stack, durability: resultDurability } : stack) };
+    if (!validateRecord(state,account)) return deny('repair-storage-changed');
+    return {ok:true,key,state,revalidate,view:{revision:state.revision,durability:resultDurability}};
+  }
+
   // Private composition can validate an in-transaction record with the same catalog and limits as storage.
   function validateRecord(record, account) {
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, validateRecord, combatWeaponSnapshotInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, validateRecord, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }

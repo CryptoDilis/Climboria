@@ -30,7 +30,7 @@ jobs:
           node --test .github/scripts/base-wallet-session.test.mjs
           grep -Fq 'id="baseWalletConnect"' dex/index.html
           grep -Fq 'id="baseWalletDisconnect"' dex/index.html
-          grep -Fq '/dex/base-wallet-session.mjs?v=1' dex/index.html
+          grep -Fq '/dex/base-wallet-session.mjs?v=2' dex/index.html
           grep -Fqx 'export const BASE_PRICE_PREVIEW_ENABLED=false;' dex/base-price-preview.mjs
           grep -Fqx 'const SIGNABLE_ORDER_SECURITY_REVIEW_COMPLETE = false;' dex/swap-proxy/src/index.mjs
           grep -Fqx 'const EXECUTION_SECURITY_REVIEW_COMPLETE = false;' dex/swap-proxy/src/index.mjs

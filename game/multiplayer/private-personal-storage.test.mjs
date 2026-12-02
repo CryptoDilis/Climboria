@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createPrivateCraftingLedger } from './private-crafting-ledger.mjs';
 import { projectVerifiedWeaponDamage } from './private-weapon-combat-projection.mjs';
 import { createPrivatePersonalStorage } from './private-personal-storage.mjs';
 import { createPrivatePersonalStorageAccess } from './private-personal-storage-access.mjs';
@@ -295,6 +296,43 @@ test('enhancement metadata survives vault, authoritative death, and recovery by 
   assert.equal((await f.make().inspect(alice)).backpack.occupied,0);
 });
 
+test('crafted repair kit changes registered durability atomically and preserves the enhancement', async () => {
+  const f=fixture(), craftingRoom='preview-crafting-fixture';
+  const weapon={id:'stack_repair_baseball',item:'baseball-bat',quantity:1,enhancementLevel:15,durability:0};
+  f.catalog.set(weapon.item,{id:weapon.item,weightGrams:1100,stackLimit:1,slot:'main-hand'});
+  const permit={roomId,sessionId:alice,accountId:A,approved:true,revision:0,stackId:weapon.id,resultDurability:85};
+  let near=true;
+  f.options.resolveRepair=session=>session===alice?permit:null;
+  const inventory=f.make();
+  f.seed('initialize_alpha',A,[weapon]);
+  assert.equal((await inventory.initialize('initialize_alpha')).ok,true);
+  const openCrafting=()=>createPrivateCraftingLedger({roomId:craftingRoom,storage:f.options.storage,
+    resolveOwner:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId)}),
+    resolveStation:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId),station:'workbench',inRange:near}),
+    applyRepairKit:inventory.planCraftedRepairInTransaction});
+  const crafting=openCrafting();
+  assert.equal((await crafting.provision(A,{fiber:2,wood:1,'raw-fish':0,'repair-kit':0,'cooked-fish':0})).ok,true);
+  assert.equal((await crafting.craft(alice,'repair-kit',0)).stock['repair-kit'],1);
+  near=false;
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'crafting-station-unavailable');
+  near=true;
+  permit.approved=false;
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'repair-proof-denied');
+  permit.approved=true;
+  const repairWrite='game:private:personal-storage:v1:account:'+A;
+  f.afterWrite(key=>{if(key===repairWrite)throw Error('injected repair write failure')});
+  assert.equal((await crafting.consumeRepairKit(alice,1,0)).reason,'crafting-storage-unavailable');
+  f.afterWrite(null);
+  const restarted=openCrafting();
+  assert.equal((await restarted.inspect(alice)).stock['repair-kit'],1);
+  assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[weapon]);
+  const results=await Promise.all([restarted.consumeRepairKit(alice,1,0),openCrafting().consumeRepairKit(alice,1,0)]);
+  assert.equal(results.filter(result=>result.ok).length,1);
+  assert.equal(results.find(result=>result.ok).stock['repair-kit'],0);
+  assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[{...weapon,durability:85}]);
+  assert.deepEqual((await inventory.setEquipment(alice,{slot:'main-hand',index:0,revision:1})).equipment,{'main-hand':weapon.id});
+});
+
 test('combat projection reads current registered weapon, independently checks ownership, and rejects broken equipment', async () => {
   const f = fixture(), storage = f.make();
   const weapon = {id:'stack_enhanced_baseball',item:'baseball-bat',quantity:1,enhancementLevel:15,durability:70};
@@ -326,4 +364,103 @@ test('combat projection reads current registered weapon, independently checks ow
   assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:3})).reason,'equipment-item-unavailable');
   f.owners.delete(alice);
   assert.equal(await snapshot(alice),null);
+});
+
+
+test('combat wear and crafted repair coexist on one registered storage record without stale proof reuse', async () => {
+ const f=fixture(),craftingRoom='preview-crafting-fixture';
+ const weapon={id:'stack_wear_repair_bat',item:'baseball-bat',quantity:1,enhancementLevel:15,durability:1};
+ f.catalog.set(weapon.item,{id:weapon.item,weightGrams:1100,stackLimit:1,slot:'main-hand'});
+ const wear={roomId,sessionId:alice,accountId:A,stackId:weapon.id,revision:1,approved:true,resultDurability:0};
+ const repair={roomId,sessionId:alice,accountId:A,stackId:weapon.id,revision:2,approved:true,resultDurability:85};
+ f.options.resolveCombatWear=session=>session===alice?wear:null;
+ f.options.resolveRepair=session=>session===alice?repair:null;
+ const inventory=f.make();
+ f.seed('initialize_alpha',A,[weapon]);
+ assert.equal((await inventory.initialize('initialize_alpha')).ok,true);
+ assert.equal((await inventory.setEquipment(alice,{slot:'main-hand',index:0,revision:0})).ok,true);
+ const damage=async()=>projectVerifiedWeaponDamage(alice,await f.options.storage.transaction(tx=>inventory.combatWeaponSnapshotInTransaction(tx,alice)));
+ const first=await damage();
+ assert.equal(first.damageHundredths,8325);
+ assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,first)),true);
+ assert.equal(await damage(),null);
+ const crafting=createPrivateCraftingLedger({roomId:craftingRoom,storage:f.options.storage,
+  resolveOwner:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId)}),
+  resolveStation:sessionId=>({roomId:craftingRoom,sessionId,accountId:f.owners.get(sessionId),station:'workbench',inRange:true}),
+  applyRepairKit:inventory.planCraftedRepairInTransaction});
+ assert.equal((await crafting.provision(A,{fiber:2,wood:1,'raw-fish':0,'repair-kit':0,'cooked-fish':0})).ok,true);
+ assert.equal((await crafting.craft(alice,'repair-kit',0)).stock['repair-kit'],1);
+ const repaired=await crafting.consumeRepairKit(alice,1,2);
+ assert.equal(repaired.ok,true);
+ assert.equal(repaired.stock['repair-kit'],0);
+ assert.equal((await f.make().inspect(alice)).revision,3);
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[{...weapon,durability:85}]);
+ assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,first)),false);
+ const next=await damage();
+ assert.equal(next.damageHundredths,8325);
+ assert.equal(next.revision,3);
+ assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,next)),false);
+ wear.revision=3;wear.resultDurability=84;
+ assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,next)),true);
+ assert.deepEqual((await f.make().inspect(alice)).backpack.stacks,[{...weapon,durability:84}]);
+ assert.equal((await f.make().inspect(alice)).revision,4);
+});
+
+function fishingFixture(backpack = []) {
+  const f=fixture(), completions=new Map();
+  f.catalog.set('fixture-fish',{id:'fixture-fish',weightGrams:500,stackLimit:3});
+  f.options.resolveFishingCatch=(_,id)=>completions.get(id);
+  f.seed('initialize_alpha',A,backpack);
+  f.seed('initialize_bravo',B,[]);
+  const allow=(id,overrides={})=>completions.set(id,{roomId,sessionId:alice,accountId:A,completionId:id,
+    itemId:'fixture-fish',quantity:1,source:'server-fishing',verified:true,...overrides});
+  return {...f,allow,completions};
+}
+test('one verified fishing completion adds one owned item and rejects concurrent replay across instances',async()=>{
+  const f=fishingFixture(), store=f.make(), id='fishing_completion_001';
+  await store.initialize('initialize_alpha');
+  f.allow(id);
+  const results=await Promise.all([store.settleFishingCatch(alice,id),f.make().settleFishingCatch(alice,id)]);
+  assert.equal(results.filter(x=>x.ok).length,1);
+  assert.equal(results.find(x=>!x.ok).reason,'fishing-completion-replay');
+  const view=await f.make().inspect(alice);
+  assert.equal(view.revision,1);assert.deepEqual(view.backpack.stacks,[{id,item:'fixture-fish',quantity:1}]);
+});
+test('fishing settlement stacks eligible items and enforces the stack limit',async()=>{
+  const f=fishingFixture(), store=f.make();await store.initialize('initialize_alpha');
+  for(let i=0;i<4;i++){const id='fishing_completion_00'+i;f.allow(id);assert.equal((await store.settleFishingCatch(alice,id)).ok,true)}
+  assert.deepEqual((await store.inspect(alice)).backpack.stacks.map(x=>x.quantity),[3,1]);
+});
+test('unknown, wrong-account, forged quantity and non-server catch proofs cannot award items',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');
+  await store.initialize('initialize_bravo');
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  f.allow(id);assert.equal((await store.settleFishingCatch(bob,id)).ok,false);
+  f.allow(id,{quantity:2});assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  f.allow(id,{source:'client'});assert.equal((await store.settleFishingCatch(alice,id)).ok,false);
+  assert.equal((await store.inspect(alice)).backpack.occupied,0);
+  assert.equal((await store.inspect(bob)).backpack.occupied,0);
+});
+test('full backpack rejects catch without consuming completion; freeing space permits retry',async()=>{
+  const f=fishingFixture([stone,rope]),store=f.make(),id='fishing_completion_001';
+  await store.initialize('initialize_alpha');f.allow(id);
+  assert.equal((await store.settleFishingCatch(alice,id)).reason,'storage-destination-full');
+  assert.equal((await store.transfer(alice,f.permit(alice,'fishing_free_space',rope.id))).ok,true);
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,true);
+  assert.equal((await store.inspect(alice)).backpack.grams,24500);
+});
+test('revoked owner during fishing write rolls back item, revision and completion receipt',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');f.allow(id);
+  f.afterWrite(()=>f.owners.delete(alice));
+  assert.equal((await store.settleFishingCatch(alice,id)).reason,'personal-storage-unavailable');
+  f.afterWrite(null);f.owners.set(alice,A);
+  const reopened=f.make();assert.equal((await reopened.inspect(alice)).revision,0);
+  assert.equal((await reopened.inspect(alice)).backpack.occupied,0);
+  assert.equal((await reopened.settleFishingCatch(alice,id)).ok,true);
+});
+test('catch receipt survives session replacement and denies cross-session replay',async()=>{
+  const f=fishingFixture(),store=f.make(),id='fishing_completion_001';await store.initialize('initialize_alpha');f.allow(id);
+  assert.equal((await store.settleFishingCatch(alice,id)).ok,true);
+  f.owners.delete(alice);f.owners.set(bob,A);f.allow(id,{sessionId:bob});
+  assert.equal((await f.make().settleFishingCatch(bob,id)).reason,'fishing-completion-replay');
 });

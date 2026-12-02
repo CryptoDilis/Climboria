@@ -748,12 +748,12 @@ body{background:radial-gradient(ellipse at 50% -24%,#2a3e58 0,#142238 25%,#080e1
 <a class="dex-climbx-nav" href="/dex/climbx/#bot-settings">CLIMBX <span>BETA</span></a>
 <a class="dex-markets-nav" href="#evmMarkets">Markets</a>
 <a class="dex-nav-icon" href="/support/" aria-label="Support" title="Support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2Zm16 0h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2ZM19 19a4 4 0 0 1-4 3h-3"/></svg></a>
-<button class="watchlist-trigger dex-nav-icon" id="watchlistTrigger" type="button" aria-label="Open watchlist" aria-expanded="false" title="Watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 14.7 8.7l6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3.2Z"/></svg><i id="watchlistCount">0</i></button>
+<button class="watchlist-trigger dex-nav-icon" id="watchlistTrigger" type="button" aria-controls="watchlistPopover" aria-label="Open watchlist" aria-expanded="false" title="Watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 14.7 8.7l6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3.2Z"/></svg><i id="watchlistCount" aria-label="Saved Solana token count">0</i></button>
 
 
 <button class="dex-account-trigger" id="dexAccountTrigger" type="button" aria-haspopup="dialog" aria-controls="dexAccountPanel" aria-expanded="false" title="Your Climboria profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg><span>PROFILE</span></button>
 <button type="button" class="header-icon dex-nav-icon" data-panel="notifications" aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-controls="climboriaPanelBackdrop" aria-expanded="false"><svg class="climboria-icon notification-bell" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button><a class="dex-social-x dex-nav-icon" href="https://x.com/ClimboriaHQ" target="_blank" rel="noopener noreferrer" aria-label="Climboria on X" title="Climboria on X"><svg class="climboria-x-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933ZM17.61 20.644h2.039L6.488 3.24H4.3l13.31 17.404Z"/></svg></a>
-</nav></div><section class="watchlist-popover" id="watchlistPopover" hidden aria-label="Climboria watchlist"><div class="watchlist-head"><div><small>SUMMIT FINANCE</small><b>Your watchlist</b></div><button type="button" id="watchlistClose" aria-label="Close watchlist">×</button></div><p>Track tokens across Climboria DEX and Swap on this browser.</p><div class="watchlist-current"><span id="watchlistCurrentLabel">Selected token</span><button type="button" id="watchlistAddCurrent">＋ Add selected token</button></div><div id="watchlistItems" class="watchlist-items"></div></section></header>
+</nav></div><section class="watchlist-popover" id="watchlistPopover" hidden aria-label="Climboria watchlist"><div class="watchlist-head"><div><small>SUMMIT FINANCE</small><b>Your watchlist</b></div><button type="button" id="watchlistClose" aria-label="Close watchlist">×</button></div><p>Track tokens across Climboria DEX and Swap on this browser.</p><div class="watchlist-current"><span id="watchlistCurrentLabel">Selected token</span><button type="button" id="watchlistAddCurrent" aria-live="polite">＋ Add selected token</button></div><h3 class="watchlist-network-title">Solana · Saved tokens</h3><div id="watchlistItems" class="watchlist-items"></div><section class="base-watchlist-section" aria-label="Base contract watchlist"><h3>Base · Saved contracts</h3><form id="baseWatchForm"><label for="baseWatchContract">ERC-20 contract</label><div class="base-watch-input"><input id="baseWatchContract" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="0x…" required><button type="submit">Save</button></div></form><p id="baseWatchStatus" role="status" aria-live="polite"></p><div id="baseWatchItems" class="watchlist-items"></div></section><section class="base-watchlist-section" aria-label="Secondary research watchlist"><h3>Ethereum / BNB · Research bookmarks</h3><p>Research only. No trading or wallet connection.</p><form id="researchWatchForm"><label for="researchWatchChain">Research network</label><select id="researchWatchChain"><option value="1">Ethereum</option><option value="56">BNB Chain</option></select><label for="researchWatchContract">Exact contract</label><div class="base-watch-input"><input id="researchWatchContract" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="0x…" required><button type="submit">Save</button></div></form><p id="researchWatchStatus" role="status" aria-live="polite"></p><div id="researchWatchItems" class="watchlist-items"></div></section></section></header>
 <div class="dex-account-backdrop" id="dexAccountBackdrop" hidden><section class="dex-account-panel" id="dexAccountPanel" role="dialog" aria-modal="true" aria-labelledby="dexAccountTitle" tabindex="-1"><div class="dex-account-heading"><div><small>CLIMBORIA · ACCOUNT CENTER</small><h2 id="dexAccountTitle">Your Profile</h2><p>Account overview and activity</p></div><button type="button" id="dexAccountClose" aria-label="Close profile">×</button></div><div class="dex-account-grid">
 <div class="dex-account-item"><span>◈</span><div><strong>Portfolio</strong><small>Wallet balances and holdings · Coming soon</small></div></div>
 <div class="dex-account-item"><span>♟</span><div><strong>Game Username</strong><small>Linked game identity · Coming soon</small></div></div>
@@ -774,7 +774,7 @@ body{background:radial-gradient(ellipse at 50% -24%,#2a3e58 0,#142238 25%,#080e1
  <button type="button" data-dex-mobile-view="base" class="active" aria-current="page">Base</button>
  <button type="button" data-dex-mobile-view="solana">Solana</button>
  <a href="/swap/">Swap</a>
- <button type="button" id="dexMobileWatchlist">Saved</button>
+ <button type="button" id="dexMobileWatchlist" aria-controls="watchlistPopover" aria-expanded="false">Saved</button>
 </nav>
 <section class="detail" id="tokenDetail" aria-live="polite"><div class="detailtop"><div class="detail-heading"><div class="eyebrow">TOKEN INTELLIGENCE · TRAILMAP PREVIEW</div><div class="detail-name-row"><h2 id="detailTitle">Token details</h2><div class="token-intro" id="tokenIntro"><div class="token-overview-copy">Live token overview · market data and pool statistics update with the selected liquidity pool.</div><div class="token-overview-stats"><span><small>PRICE</small><b id="tokenOverviewPrice">—</b></span><span><small>24H CHANGE</small><b id="tokenOverviewChange">—</b></span><span><small>24H VOLUME</small><b id="tokenOverviewVolume">—</b></span><span><small>LIQUIDITY</small><b id="tokenOverviewLiquidity">—</b></span><span><small>VENUE</small><b id="tokenOverviewVenue">—</b></span></div></div></div><div class="detail-social-rail" id="detailSocialRail" aria-label="Token social links"><span class="social-empty">Official links appear when supplied by token metadata.</span></div><div class="source" id="detailMint"></div></div></div><div class="detail-actions"><span class="detail-updated" id="detailUpdated">Live provider data · awaiting selection</span><button class="tab" id="refreshDetail" type="button">↻ Refresh data</button><button class="tab" id="shareToken" type="button">↗ Share</button><button class="tab" id="closeDetail" type="button">Close</button></div></div>
 <nav class="detail-mobile-tabs" id="detailMobileTabs" role="tablist" aria-label="Token workspace sections">
@@ -863,12 +863,12 @@ body{background:radial-gradient(ellipse at 50% -24%,#2a3e58 0,#142238 25%,#080e1
 </aside></div>
 <footer class="footer">Climboria DEX · Quote-only. No wallet connection required to browse. Data by <a href="https://docs.dexscreener.com/api/reference" target="_blank" rel="noopener">DexScreener</a>; last refresh: <span id="footerLastRefresh">Waiting for market data</span>. Values are provider-reported; coverage and freshness vary. Verify token contract addresses, networks and pools independently. <span class="footer-verification">Verify on <a href="https://basescan.org/" target="_blank" rel="noopener">BaseScan</a> / <a href="https://solscan.io/" target="_blank" rel="noopener">Solscan (secondary)</a> / <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a>.</span> · <a href="/support/">Customer Support</a></footer>
 </main>
-<script src="/dex/swap-amount.js"></script>
+<script src="/dex/solana-watchlist.js?v=1"></script><script src="/dex/swap-amount.js"></script>
 <script src="/swap-config.js"></script>
 <script type="module" src="/dex/provider-managed-swap.mjs?v=10"></script>
 <script type="module" src="/dex/base-token-metadata.mjs?v=2"></script>
-<script type="module" src="/dex/base-price-preview.mjs?v=2"></script>
-<script type="module" src="/dex/base-wallet-session.mjs?v=1"></script>
+<script type="module" src="/dex/base-price-preview.mjs?v=3"></script>
+<script type="module" src="/dex/base-wallet-session.mjs?v=2"></script>
 <script src="/dex/premium-terminal.js?v=1" defer></script>
 <script>
 (()=>{'use strict';
@@ -890,10 +890,16 @@ async function get(path){const r=await fetch(API+path,{headers:{accept:'applicat
 function solPairs(pairs){return (pairs||[]).filter(p=>p&&p.chainId==='solana'&&p.baseToken&&p.quoteToken&&p.pairAddress)}
 function bestByToken(pairs){const map=new Map();for(const p of pairs){const k=p.baseToken.address;const old=map.get(k);if(!old||(Number(p.liquidity?.usd)||0)>(Number(old.liquidity?.usd)||0))map.set(k,p)}return [...map.values()]}
 function validBaseMarketPair(p){
- const address=v=>typeof v==='string'&&/^0x[0-9a-fA-F]{40}$/.test(v);
- return !!p&&p.chainId==='base'&&address(p.baseToken?.address)&&address(p.quoteToken?.address)&&address(p.pairAddress);
+ const address=v=>typeof v==='string'&&/^0x[0-9a-fA-F]{40}$/.test(v)&&!/^0x(?:0{40}|e{40})$/i.test(v);
+ return !!p&&p.chainId==='base'&&address(p.baseToken?.address)&&address(p.quoteToken?.address)&&address(p.pairAddress)&&p.baseToken.address.toLowerCase()!==p.quoteToken.address.toLowerCase();
 }
-function baseMarketLabel(value,fallback){return typeof value==='string'&&value.trim()?value.trim():fallback;}
+function baseMarketLabel(value,fallback){return typeof value==='string'&&value.trim()?value.trim().slice(0,120):fallback;}
+function matchesBaseMarketSearch(p,q){
+ if(!q)return true;
+ // A full hexadecimal contract/pool query is an exact identity lookup, not a ticker search.
+ if(/^0x[0-9a-f]{40}$/.test(q))return p.baseToken.address.toLowerCase()===q||p.pairAddress.toLowerCase()===q;
+ return [baseMarketLabel(p.baseToken.name,''),baseMarketLabel(p.baseToken.symbol,''),p.baseToken.address,p.pairAddress,baseMarketLabel(p.quoteToken.symbol,'')].some(v=>String(v||'').toLowerCase().includes(q));
+}
 function baseMetric(p,k){
  const v=k==='price'?p.priceUsd:k==='change'?p.priceChange?.h24:k==='volume'?p.volume?.h24:k==='liquidity'?p.liquidity?.usd:p.pairCreatedAt;
  return reportedPoolNumber(v,{positive:k==='price'||k==='age',nonnegative:k==='volume'||k==='liquidity'});
@@ -901,45 +907,70 @@ function baseMetric(p,k){
 function compareBaseMetric(k,direction){
  return (a,b)=>{const x=baseMetric(a,k),y=baseMetric(b,k);if(!Number.isFinite(x))return Number.isFinite(y)?1:0;if(!Number.isFinite(y))return -1;return direction*(x-y)};
 }
+// Per-query in-memory observations. A failed query never erases its last successful
+// dataset; a successful empty response does. Fresh duplicate pool data wins.
+const baseDiscoveryCache=new Map();
+const baseObservationMeta=new Map();
+function baseObservationLabel(p){
+ const meta=baseObservationMeta.get(p.pairAddress.toLowerCase());
+ if(!meta)return 'DexScreener · retrieval time unavailable';
+ return 'DexScreener · '+(baseLoadError||meta.retained?'Retained observation':'Retrieved')+' · '+new Date(meta.receivedAt).toISOString()+' · provider update time unknown';
+}
+let baseRefreshStartedAt=null;
+// Automatic refresh is limited to visible Base workspaces; explicit Refresh Base remains available.
+function shouldAutoRefreshBase(now,last,visible,mobile,baseHidden,busy){
+ return visible&&!busy&&(!mobile||!baseHidden)&&(last===null||now-last>=60000);
+}
+function refreshBaseIfDue(){
+ const mobile=window.matchMedia('(max-width:760px)').matches;
+ const baseHidden=document.body.classList.contains('mobile-solana-view')||document.body.classList.contains('mobile-token-view');
+ if(shouldAutoRefreshBase(Date.now(),baseRefreshStartedAt,document.visibilityState==='visible',mobile,baseHidden,baseBusy))return loadBaseMarkets();
+}
 async function loadBaseMarkets(){
- if(baseBusy)return;baseBusy=true;baseLoadError=null;basePartialFailures=0;$('baseCoverage').textContent='Loading Base ERC-20 markets…';
+ if(baseBusy)return;baseRefreshStartedAt=Date.now();baseBusy=true;baseLoadError=null;basePartialFailures=0;$('baseCoverage').textContent='Loading Base ERC-20 markets…';
  try{
   const queries=['WETH','USDC','AERO','cbBTC','VIRTUAL','BRETT','DEGEN','CLIMB'];
-  const results=await Promise.all(queries.map(q=>get('/latest/dex/search?q='+encodeURIComponent(q)).then(data=>{if(!Array.isArray(data?.pairs))throw new Error('Invalid Base market discovery response');return {ok:true,data}}).catch(error=>({ok:false,error}))));
+  const results=await Promise.all(queries.map(q=>get('/latest/dex/search?q='+encodeURIComponent(q)).then(data=>{if(!Array.isArray(data?.pairs))throw new Error('Invalid Base market discovery response');return {q,ok:true,receivedAt:Date.now(),pairs:data.pairs.slice(0,150).filter(validBaseMarketPair)}}).catch(()=>({q,ok:false}))));
   const successful=results.filter(result=>result.ok);
-  if(!successful.length)throw new Error('All Base market discovery requests failed: '+(results[0]?.error?.message||'provider unavailable'));
+  if(!successful.length)throw new Error('All Base market discovery requests failed');
   basePartialFailures=results.length-successful.length;
-  const all=successful.flatMap(result=>Array.isArray(result.data?.pairs)?result.data.pairs:[]).filter(validBaseMarketPair);
-  const map=new Map();for(const p of all){const k=p.pairAddress.toLowerCase();if(!map.has(k))map.set(k,p)}
+  for(const result of successful)baseDiscoveryCache.set(result.q,{pairs:result.pairs,receivedAt:result.receivedAt});
+  const map=new Map();baseObservationMeta.clear();
+  for(const result of [...successful,...results.filter(result=>!result.ok)]){
+   const observation=baseDiscoveryCache.get(result.q);
+   for(const p of observation?.pairs||[]){const k=p.pairAddress.toLowerCase();if(!map.has(k)){map.set(k,p);baseObservationMeta.set(k,{receivedAt:observation.receivedAt,retained:!result.ok});}}
+  }
   basePairs=[...map.values()];renderBaseMarkets();
  }catch(e){baseLoadError=e.message||'Base market provider unavailable';renderBaseMarkets();$('baseCoverage').textContent=basePairs.length?'Base refresh failed; showing last successful provider data. '+baseLoadError:'Base data unavailable: '+baseLoadError}
  finally{baseBusy=false}
 }
-function baseSwapInspectUrl(contract) {
- const address=typeof contract==='string'&&/^0x[0-9a-fA-F]{40}$/.test(contract)?contract.toLowerCase():null;
- return address?'/swap/?chain=base&contract='+encodeURIComponent(address):null;
+function baseSwapInspectUrl(contract,pool) {
+ const canonical=value=>typeof value==='string'&&/^0x[0-9a-fA-F]{40}$/.test(value)?value.toLowerCase():null;
+ const address=canonical(contract),pair=canonical(pool);
+ return address?'/swap/?chain=base&contract='+encodeURIComponent(address)+(pair?'&pool='+encodeURIComponent(pair):''):null;
 }
 function renderBaseMarkets(){
  const q=$('baseSearch').value.trim().toLowerCase(),sort=$('baseSort').value;
- let list=basePairs.filter(p=>!q||[baseMarketLabel(p.baseToken.name,''),baseMarketLabel(p.baseToken.symbol,''),p.baseToken.address,baseMarketLabel(p.quoteToken.symbol,'')].some(v=>String(v||'').toLowerCase().includes(q)));
+ let list=basePairs.filter(p=>matchesBaseMarketSearch(p,q));
  const val=baseMetric;
  const desc=k=>compareBaseMetric(k,-1);
  const asc=k=>compareBaseMetric(k,1);
  if(baseMode==='trending'||baseMode==='volume')list.sort(desc('volume'));
- else if(baseMode==='gainers')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort(desc('change'));
- else if(baseMode==='losers')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort(asc('change'));
+ else if(baseMode==='gainers')list=list.filter(p=>Number.isFinite(val(p,'change'))&&val(p,'change')>0).sort(desc('change'));
+ else if(baseMode==='losers')list=list.filter(p=>Number.isFinite(val(p,'change'))&&val(p,'change')<0).sort(asc('change'));
  else if(baseMode==='movers')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort((a,b)=>Math.abs(val(b,'change'))-Math.abs(val(a,'change')));
  else if(baseMode==='new')list.sort(desc('age'));
  else if(baseMode==='liquidity')list.sort(desc('liquidity'));
  if(sort==='volume')list.sort(desc('volume'));
  else if(sort==='liquidity')list.sort(desc('liquidity'));
- else if(sort==='change'||sort==='gainers')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort(desc('change'));
- else if(sort==='losers')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort(asc('change'));
+ else if(sort==='change')list=list.filter(p=>Number.isFinite(val(p,'change'))).sort(desc('change'));
+ else if(sort==='gainers')list=list.filter(p=>Number.isFinite(val(p,'change'))&&val(p,'change')>0).sort(desc('change'));
+ else if(sort==='losers')list=list.filter(p=>Number.isFinite(val(p,'change'))&&val(p,'change')<0).sort(asc('change'));
  else if(sort==='age')list.sort(desc('age'));
- $('baseRows').innerHTML=baseLoadError&&!basePairs.length?'<tr><td colspan="7"><div class="empty" role="status">Base market provider unavailable. Select Refresh Base to try again.</div></td></tr>':list.length?list.slice(0,window.matchMedia('(max-width:760px)').matches?baseMarketLimit:60).map(p=>{const change=baseMetric(p,'change'),cls=Number.isFinite(change)?(change>=0?'positive':'negative'):'muted';return '<tr><td><b>'+esc(baseMarketLabel(p.baseToken.symbol,'TOKEN'))+' / '+esc(baseMarketLabel(p.quoteToken.symbol,'—'))+'</b><small style="display:block;color:#91a0b6">'+esc(baseMarketLabel(p.baseToken.name,'Unknown'))+' · '+esc(p.baseToken.address||'')+'</small>'+(baseSwapInspectUrl(p.baseToken.address)?'<a class="base-cross-swap-link" href="'+baseSwapInspectUrl(p.baseToken.address)+'">Inspect Base token in Swap</a>':'')+'</td><td>'+price(baseMetric(p,'price'))+'</td><td class="'+cls+'">'+(Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'N/A')+'</td><td>'+fmt(baseMetric(p,'volume'))+'</td><td>'+fmt(baseMetric(p,'liquidity'))+'</td><td class="pair-age">'+(Number.isFinite(baseMetric(p,'age'))?pairAge(baseMetric(p,'age')):'—')+'</td><td><a href="https://dexscreener.com/base/'+p.pairAddress.toLowerCase()+'" target="_blank" rel="noopener noreferrer">'+esc(baseMarketLabel(p.dexId,'View pool'))+'</a></td></tr>'}).join(''):'<tr><td colspan="7"><div class="empty">No Base pairs match this category in the currently loaded discovery dataset.</div></td></tr>';
+ $('baseRows').innerHTML=baseLoadError&&!basePairs.length?'<tr><td colspan="7"><div class="empty" role="status">Base market provider unavailable. Select Refresh Base to try again.</div></td></tr>':list.length?list.slice(0,window.matchMedia('(max-width:760px)').matches?baseMarketLimit:60).map(p=>{const change=baseMetric(p,'change'),cls=Number.isFinite(change)?(change>=0?'positive':'negative'):'muted';return '<tr><td><b>'+esc(baseMarketLabel(p.baseToken.symbol,'TOKEN'))+' / '+esc(baseMarketLabel(p.quoteToken.symbol,'—'))+'</b><small style="display:block;color:#91a0b6">'+esc(baseMarketLabel(p.baseToken.name,'Unknown'))+' · '+esc(p.baseToken.address||'')+'</small><small style="display:block;color:#aabbd0;overflow-wrap:anywhere">'+esc(baseObservationLabel(p))+'</small>'+(baseSwapInspectUrl(p.baseToken.address,p.pairAddress)?'<a class="base-cross-swap-link" href="'+baseSwapInspectUrl(p.baseToken.address,p.pairAddress)+'">Inspect Base token in Swap</a><button type="button" class="base-market-save" data-save-base-contract="'+esc(p.baseToken.address.toLowerCase())+'">Save Base token</button>':'')+'</td><td>'+price(baseMetric(p,'price'))+'</td><td class="'+cls+'">'+(Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'N/A')+'</td><td>'+fmt(baseMetric(p,'volume'))+'</td><td>'+fmt(baseMetric(p,'liquidity'))+'</td><td class="pair-age">'+(Number.isFinite(baseMetric(p,'age'))?pairAge(baseMetric(p,'age')):'—')+'</td><td><a href="https://dexscreener.com/base/'+p.pairAddress.toLowerCase()+'" target="_blank" rel="noopener noreferrer">'+esc(baseMarketLabel(p.dexId,'View pool'))+' · Chart</a></td></tr>'}).join(''):'<tr><td colspan="7"><div class="empty">No Base pairs match this category in the currently loaded discovery dataset.</div></td></tr>';
  const labels={trending:'Trending · ranked by reported 24h volume',volume:'Highest reported 24h volume',gainers:'Top reported 24h gainers',losers:'Top reported 24h losers',movers:'Largest absolute reported 24h moves',new:'Newest discovered Base pools',liquidity:'Highest reported pool liquidity'};
- $('baseCoverage').textContent=(baseLoadError?'Refresh failed; showing last successful data. ':basePartialFailures?'Some discovery requests failed; results may be incomplete. ':'')+'Base network · '+(labels[baseMode]||'Market results')+' · '+list.length+' matching pairs from '+basePairs.length+' discovered results. Query-based discovery, not exhaustive ERC-20 coverage; provider metrics may be delayed or incomplete.';
-const mobileCards=$('baseMobileCards');if(mobileCards){const mobileNotice=baseLoadError&&basePairs.length?'<div class="empty mobile-market-state" role="status">Refresh failed. Showing the last successful Base market results.</div>':basePartialFailures?'<div class="empty mobile-market-state" role="status">Some Base discovery requests failed. Results may be incomplete.</div>':'';mobileCards.innerHTML=mobileNotice+(list.length?list.slice(0,baseMarketLimit).map(p=>{const change=baseMetric(p,'change'),cls=Number.isFinite(change)?(change>=0?'positive':'negative'):'muted',changeLabel=Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'N/A',symbol=baseMarketLabel(p.baseToken?.symbol,'TOKEN'),quote=baseMarketLabel(p.quoteToken?.symbol,'—'),name=baseMarketLabel(p.baseToken?.name,'Unknown token'),address=p.baseToken?.address||'',pair=p.pairAddress.toLowerCase(),href='https://dexscreener.com/base/'+pair;return '<div class="base-market-card-stack"><a class="mobile-market-card base-mobile-market-card" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" aria-label="View '+esc(symbol)+' Base pool on DexScreener"><span class="mobile-market-card-main"><span class="mobile-market-card-icon">'+esc(symbol.slice(0,2))+'</span><span class="mobile-market-card-identity"><b>'+esc(symbol)+' / '+esc(quote)+'</b><small>'+esc(name)+'</small><small class="mobile-market-card-mint">'+esc(address.slice(0,5)+'…'+address.slice(-5))+' · Base · '+esc(baseMarketLabel(p.dexId,'Unknown venue'))+'</small></span></span><span class="mobile-market-card-values"><b>'+price(baseMetric(p,'price'))+'</b><strong class="'+cls+'">'+changeLabel+'</strong><small>24h Vol '+fmt(baseMetric(p,'volume'))+' · Liq '+fmt(baseMetric(p,'liquidity'))+' · '+esc(Number.isFinite(baseMetric(p,'age'))?pairAge(baseMetric(p,'age')):'—')+'</small></span></a>'+(baseSwapInspectUrl(address)?'<a class="base-cross-swap-link" href="'+baseSwapInspectUrl(address)+'">Inspect token in Climboria Swap · Base market data</a>':'')+'</div>'}).join(''):'<div class="empty mobile-market-state" role="status">'+(baseLoadError?'Base market provider unavailable. Tap Refresh Base to try again.':basePartialFailures?'Some Base discovery requests failed; no matching pairs were returned by the successful requests.':'No Base pairs match this category in the currently loaded discovery dataset.')+'</div>')};const more=$('mobileBaseMore');if(more){const limit=window.matchMedia('(max-width:760px)').matches?baseMarketLimit:60;more.hidden=!(window.matchMedia('(max-width:760px)').matches&&list.length>limit);more.textContent='Load more Base tokens · '+Math.min(limit,list.length)+' / '+list.length;}}
+ $('baseCoverage').textContent=(baseLoadError?'Refresh failed; showing last successful data. ':basePartialFailures?'Some discovery requests failed; retained data from those queries may be stale. ':'')+'Base network · '+(labels[baseMode]||'Market results')+' · '+list.length+' matching pairs from '+basePairs.length+' discovered results. Query-based discovery, not exhaustive ERC-20 coverage; provider metrics may be delayed or incomplete. Retrieval time is not provider update time.';
+const mobileCards=$('baseMobileCards');if(mobileCards){const mobileNotice=baseLoadError&&basePairs.length?'<div class="empty mobile-market-state" role="status">Refresh failed. Showing the last successful Base market results.</div>':basePartialFailures?'<div class="empty mobile-market-state" role="status">Some Base discovery requests failed. Retained results may be stale.</div>':'';mobileCards.innerHTML=mobileNotice+(list.length?list.slice(0,baseMarketLimit).map(p=>{const change=baseMetric(p,'change'),cls=Number.isFinite(change)?(change>=0?'positive':'negative'):'muted',changeLabel=Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'N/A',symbol=baseMarketLabel(p.baseToken?.symbol,'TOKEN'),quote=baseMarketLabel(p.quoteToken?.symbol,'—'),name=baseMarketLabel(p.baseToken?.name,'Unknown token'),address=p.baseToken?.address||'',pair=p.pairAddress.toLowerCase(),href='https://dexscreener.com/base/'+pair;return '<div class="base-market-card-stack"><a class="mobile-market-card base-mobile-market-card" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" aria-label="View '+esc(symbol)+' Base pool on DexScreener"><span class="mobile-market-card-main"><span class="mobile-market-card-icon">'+esc(symbol.slice(0,2))+'</span><span class="mobile-market-card-identity"><b>'+esc(symbol)+' / '+esc(quote)+'</b><small>'+esc(name)+'</small><small class="mobile-market-card-mint">'+esc(address.slice(0,5)+'…'+address.slice(-5))+' · Base · '+esc(baseMarketLabel(p.dexId,'Unknown venue'))+'</small><small style="overflow-wrap:anywhere;white-space:normal">'+esc(baseObservationLabel(p))+'</small></span></span><span class="mobile-market-card-values"><b>'+price(baseMetric(p,'price'))+'</b><strong class="'+cls+'">'+changeLabel+'</strong><small>24h Vol '+fmt(baseMetric(p,'volume'))+' · Liq '+fmt(baseMetric(p,'liquidity'))+' · '+esc(Number.isFinite(baseMetric(p,'age'))?pairAge(baseMetric(p,'age')):'—')+'</small></span></a>'+(baseSwapInspectUrl(address,pair)?'<a class="base-cross-swap-link" href="'+baseSwapInspectUrl(address,pair)+'">Inspect token in Climboria Swap · Base market data</a><button type="button" class="base-market-save" data-save-base-contract="'+esc(address.toLowerCase())+'">Save Base token</button>':'')+'</div>'}).join(''):'<div class="empty mobile-market-state" role="status">'+(baseLoadError?'Base market provider unavailable. Tap Refresh Base to try again.':basePartialFailures?'Some Base discovery requests failed; no matching pools in available data.':'No Base pairs match this category in the currently loaded discovery dataset.')+'</div>')};const more=$('mobileBaseMore');if(more){const limit=window.matchMedia('(max-width:760px)').matches?baseMarketLimit:60;more.hidden=!(window.matchMedia('(max-width:760px)').matches&&list.length>limit);more.textContent='Load more Base tokens · '+Math.min(limit,list.length)+' / '+list.length;}}
 
 async function load(){if(state.busy)return;state.busy=true;$('status').textContent='Refreshing Solana market data…';try{
 const [profiles,searchResults]=await Promise.all([get('/token-profiles/latest/v1'),Promise.all(['SOL','USDC','BONK','JUP','WIF','RAY','ORCA','PYTH'].map(q=>get('/latest/dex/search?q='+encodeURIComponent(q)).then(data=>({ok:true,data})).catch(error=>({ok:false,error}))))]);
@@ -1025,7 +1056,7 @@ function renderTokenRoom(){
  room.scrollTop=room.scrollHeight;
 }
 function openTokenRoom(mint){activeCommunityMint=mint;renderTokenRoom();$('communityMessage').value='';$('communityCount').textContent='0 / 1000';$('openTokenExplorer').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);const watch=readWatchlist();$('watchToken').textContent=watch.includes(mint)?'★ In watchlist':'☆ Add to watchlist';$('watchTokenNote').textContent=watch.includes(mint)?'Saved to this browser watchlist.':'Watchlist is stored on this browser.'}
-function readWatchlist(){try{const a=JSON.parse(localStorage.getItem(WATCHLIST_KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+function readWatchlist(){return getClimboriaWatchlist()}
 function sendTokenMessage(text){
  if(!activeCommunityMint)return;
  const clean=String(text||'').trim();if(!clean)return;
@@ -1563,7 +1594,7 @@ $('communityForm').addEventListener('submit',e=>{e.preventDefault();const input=
 $('communityMessage').addEventListener('input',e=>{$('communityCount').textContent=e.target.value.length+' / 1000';});
 $('exportCommunity').addEventListener('click',exportTokenRoom);
 $('copyTokenMint').addEventListener('click',async()=>{if(!activeCommunityMint)return;try{await navigator.clipboard.writeText(activeCommunityMint);$('copyTokenMint').textContent='Copied';setTimeout(()=>{$('copyTokenMint').textContent='Copy token mint'},1500)}catch(e){$('copyTokenMint').textContent='Copy unavailable'}});
-$('watchToken').addEventListener('click',()=>{if(!activeCommunityMint)return;const list=readWatchlist();const i=list.indexOf(activeCommunityMint);if(i>=0)list.splice(i,1);else list.push(activeCommunityMint);try{localStorage.setItem(WATCHLIST_KEY,JSON.stringify(list));openTokenRoom(activeCommunityMint)}catch(e){$('watchTokenNote').textContent='Browser storage unavailable.'}});
+$('watchToken').addEventListener('click',()=>{if(!activeCommunityMint)return;try{ClimboriaSolanaWatchlist.change(localStorage,activeCommunityMint,readWatchlist().includes(activeCommunityMint)?'remove':'add');openTokenRoom(activeCommunityMint);renderClimboriaWatchlist()}catch(e){$('watchTokenNote').textContent=e.message==='Watchlist full'?'Watchlist full. Remove a token first.':'Invalid mint or storage unavailable.'}});
 function closeDexTokenDetail(event){
  event?.preventDefault?.();event?.stopPropagation?.();event?.stopImmediatePropagation?.();
  detailRequestId++;activeDetailMint=null;activeDetailPairs=[];invalidateSelectedIntel();
@@ -1611,21 +1642,21 @@ $('search').addEventListener('input',e=>{
  if(query.length<2)return;
  dexSearchTimer=setTimeout(()=>discoverDexSearch(query,requestId),350);
 });$('sort').addEventListener('change',render);$('refresh').addEventListener('click',load);$('refreshBase').addEventListener('click',loadBaseMarkets);$('baseSearch').addEventListener('input',renderBaseMarkets);$('baseSort').addEventListener('change',renderBaseMarkets);$('baseTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-base-mode]');if(!b)return;baseMode=b.dataset.baseMode;document.querySelectorAll('#baseTabs [data-base-mode]').forEach(x=>x.classList.toggle('active',x===b));$('baseSort').value='mode';renderBaseMarkets()});$('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-mode]');if(!b)return;state.mode=b.dataset.mode;document.querySelectorAll('.tab[data-mode]').forEach(x=>x.classList.toggle('active',x===b));render()});
-load();loadBaseMarkets();const dp=new URLSearchParams(location.search),im=dp.get('token');if(im&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(im))openToken(im,{fromUrl:true});setInterval(load,60000);setInterval(loadBaseMarkets,60000);setInterval(()=>{if(activeDetailMint&&document.visibilityState==='visible')openToken(activeDetailMint,{refresh:true,fromUrl:true});},20000);
+load();refreshBaseIfDue();const dp=new URLSearchParams(location.search),im=dp.get('token');if(im&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(im))openToken(im,{fromUrl:true});setInterval(load,60000);setInterval(refreshBaseIfDue,60000);document.addEventListener('visibilitychange',refreshBaseIfDue);window.addEventListener('pageshow',refreshBaseIfDue);setInterval(()=>{if(activeDetailMint&&document.visibilityState==='visible')openToken(activeDetailMint,{refresh:true,fromUrl:true});},20000);
 
 const CLIMBORIA_WATCHLIST_KEY='climboria:dex:watchlist:v1';
 const CLIMBORIA_WATCHLIST_META_KEY='climboria:dex:watchlist-meta:v1';
 function getClimboriaWatchlistMeta(){try{const value=JSON.parse(localStorage.getItem(CLIMBORIA_WATCHLIST_META_KEY)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{}}catch(e){return {}}}
 function rememberClimboriaTokenMeta(mint,symbol,name){if(!mint||!symbol)return;try{const meta=getClimboriaWatchlistMeta();meta[mint]={symbol:String(symbol).trim().slice(0,32),name:String(name||'').trim().slice(0,80)};localStorage.setItem(CLIMBORIA_WATCHLIST_META_KEY,JSON.stringify(meta));if(getClimboriaWatchlist().includes(mint))renderClimboriaWatchlist()}catch(e){}}
 function climboriaWatchlistLabel(mint){const meta=getClimboriaWatchlistMeta()[mint];return meta?.symbol?meta.symbol+' · '+(meta.name||'Token'):mint.slice(0,7)+'…'+mint.slice(-5)}
-function getClimboriaWatchlist(){try{const v=JSON.parse(localStorage.getItem(CLIMBORIA_WATCHLIST_KEY)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch(e){return []}}
+function getClimboriaWatchlist(){try{return ClimboriaSolanaWatchlist.read(localStorage)}catch(e){return []}}
 function renderClimboriaWatchlist(){const list=getClimboriaWatchlist(),box=$('watchlistItems');$('watchlistCount').textContent=String(list.length);box.innerHTML=list.length?list.map(m=>'<div class="watchlist-item"><a href="/dex/?token='+encodeURIComponent(m)+'" title="'+esc((getClimboriaWatchlistMeta()[m]?.name||'Token')+' · '+m)+'">'+esc(climboriaWatchlistLabel(m))+'</a><button type="button" data-watch-remove="'+esc(m)+'" aria-label="Remove token">×</button></div>').join(''):'<div class="watchlist-empty">No saved tokens yet. Add a selected token to start tracking.</div>'; }
-function addClimboriaWatch(mint){if(!mint)return;const list=getClimboriaWatchlist();if(!list.includes(mint))list.unshift(mint);try{localStorage.setItem(CLIMBORIA_WATCHLIST_KEY,JSON.stringify(list.slice(0,100)));renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='✓ Added to watchlist';}catch(e){$('watchlistAddCurrent').textContent='Storage unavailable';}}
+function addClimboriaWatch(mint){try{ClimboriaSolanaWatchlist.change(localStorage,mint,'add');renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='✓ Added to watchlist';}catch(e){$('watchlistAddCurrent').textContent=e.message==='Watchlist full'?'Watchlist full':'Invalid mint or storage unavailable';}}
 $('watchlistTrigger').addEventListener('click',()=>{const panel=$('watchlistPopover'),open=panel.hidden;panel.hidden=!open;$('watchlistTrigger').setAttribute('aria-expanded',String(open));renderClimboriaWatchlist();$('watchlistAddCurrent').textContent='＋ Add selected token';$('watchlistCurrentLabel').textContent=activeDetailMint?'Selected: '+climboriaWatchlistLabel(activeDetailMint):'No token selected yet';$('watchlistAddCurrent').disabled=!activeDetailMint;});
 $('watchlistClose').addEventListener('click',()=>{$('watchlistPopover').hidden=true;$('watchlistTrigger').setAttribute('aria-expanded','false')});
 $('watchlistAddCurrent').addEventListener('click',()=>addClimboriaWatch(activeDetailMint));
-$('watchlistItems').addEventListener('click',e=>{const b=e.target.closest('[data-watch-remove]');if(!b)return;const list=getClimboriaWatchlist().filter(m=>m!==b.dataset.watchRemove);localStorage.setItem(CLIMBORIA_WATCHLIST_KEY,JSON.stringify(list));renderClimboriaWatchlist()});
-window.addEventListener('storage',e=>{if(e.key===CLIMBORIA_WATCHLIST_KEY)renderClimboriaWatchlist()});renderClimboriaWatchlist();
+$('watchlistItems').addEventListener('click',e=>{const b=e.target.closest('[data-watch-remove]');if(!b)return;try{ClimboriaSolanaWatchlist.change(localStorage,b.dataset.watchRemove,'remove');renderClimboriaWatchlist()}catch(e){$('watchlistAddCurrent').textContent='Storage unavailable';}});
+window.addEventListener('storage',e=>{if(e.key===CLIMBORIA_WATCHLIST_KEY||e.key===null)renderClimboriaWatchlist()});renderClimboriaWatchlist();
 
 
 
@@ -1783,13 +1814,14 @@ function setDexMobileView(view){
   button.classList.toggle('active',active);
   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  });
+ if(view==='base')refreshBaseIfDue();
 }
 const dexMobileNav=$('dexMobileNav');
 if(dexMobileNav){
  setDexMobileView('base');
  dexMobileNav.addEventListener('click',event=>{
   const button=event.target.closest('[data-dex-mobile-view]');
-  if(button){setDexMobileView(button.dataset.dexMobileView);window.scrollTo({top:0,behavior:'smooth'});return;}
+  if(button){setDexMobileView(button.dataset.dexMobileView);window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}
   if(event.target.closest('#dexMobileWatchlist'))$('watchlistTrigger')?.click();
  });
 }
@@ -1817,8 +1849,9 @@ if(mobileDetailTabs&&mobileDetailContent){
  });
  mobileDetailTabs.addEventListener('keydown',event=>{
   const current=event.target.closest('[role="tab"][data-detail-tab]');
-  if(!current)return;
+  if(!current||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
   const index=detailTabButtons.indexOf(current);
+  if(index<0)return;
   let nextIndex=index;
   if(event.key==='ArrowRight')nextIndex=(index+1)%detailTabButtons.length;
   else if(event.key==='ArrowLeft')nextIndex=(index-1+detailTabButtons.length)%detailTabButtons.length;
@@ -2106,4 +2139,24 @@ dialog.querySelectorAll('a[href^="/"]').forEach(a=>a.addEventListener('click',hi
 @media(max-width:850px){.layout>.base-secondary-tools{order:2}.layout>#markets{order:3}.layout>.side{order:4}}
 @media(max-width:760px){body.mobile-base-view .base-secondary-tools{display:none!important}.base-primary-hero{margin:5px 0;padding:9px;max-width:none}.base-primary-hero strong{font-size:17px}.base-primary-hero small{font-size:11px}.base-primary-hero a{font-size:11px}.hero .dex-powered{display:none!important}.layout>#evmMarkets .panelhead h2{font-size:20px!important}.layout>#evmMarkets .panelhead h2:after{font-size:8px}.base-secondary-tools .execution-status{display:flex!important}}
  .hero .secondary-market-link{display:block;width:max-content;margin:4px auto 10px;color:#aab9cd;font-size:12px;text-decoration:underline}.base-secondary-tools{scroll-margin-top:85px}@media(max-width:760px){.hero .secondary-market-link{display:none!important}}
-</style></body></html>
+
+/* Summit terminal polish: scoped visual layer, no layout or trading-state changes. */
+.layout>#evmMarkets{border-color:#5788d7!important;background:linear-gradient(145deg,#142b4b 0%,#101d31 45%,#0b1525 100%)!important;box-shadow:inset 0 1px #b6d0ff26,0 12px 32px #03091466!important}
+.layout>#evmMarkets .panelhead{padding-bottom:12px;border-bottom:1px solid #5278b24d}
+.layout>#evmMarkets .panelhead h2{font-family:Inter,system-ui,sans-serif;letter-spacing:-.035em;font-weight:750}
+.layout>#evmMarkets .source{color:#b8c9e0;font-size:12px;line-height:1.5}
+.layout>#evmMarkets th{color:#b0c1d9;letter-spacing:.035em}
+.layout>#evmMarkets td{font-variant-numeric:tabular-nums lining-nums}
+.layout>#evmMarkets .search,.layout>#evmMarkets .select{border-color:#47678f!important;background:#09172b!important}
+.layout>#evmMarkets .tab:not(:disabled):hover{border-color:#f5bf36!important}
+.layout>#evmMarkets :is(button,a,input,select):focus-visible,.base-primary-hero a:focus-visible{outline:2px solid #f5bf36!important;outline-offset:3px}
+.base-primary-hero{border-color:#5788d7;background:linear-gradient(135deg,#152f58,#0e1b30);box-shadow:inset 0 1px #b6d0ff22}
+.base-cross-swap-link{color:#f5bf36!important;border-color:#a77b3c;background:#14243a}
+.base-cross-swap-link:hover{border-color:#f5bf36;background:#1b304b}
+@media(max-width:760px){
+ #evmMarkets .mobile-market-card{border-color:#426796!important;background:linear-gradient(145deg,#172e4b,#101c2e)!important;box-shadow:inset 0 1px #b6d0ff13}
+ #evmMarkets .base-cross-swap-link{min-height:44px;font-size:12px}
+ #evmMarkets #refreshBase{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){#evmMarkets .tab,#evmMarkets .base-cross-swap-link,#evmMarkets .mobile-market-card{transition:none!important;animation:none!important}}
+</style><style id="base-watchlist-style">.base-market-save{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 10px;margin:4px 0;border:1px solid #8d7148;border-radius:8px;background:#192c44;color:#f5bf36;font:inherit;font-size:12px;cursor:pointer}.base-market-save:focus-visible{outline:2px solid #f5bf36;outline-offset:2px}.watchlist-popover{max-height:calc(100dvh - 85px);overflow-y:auto;overscroll-behavior:contain}.base-watchlist-section{border-top:1px solid #42546b;padding-top:10px;margin-top:12px}.base-watchlist-section h3,.watchlist-network-title{font-size:12px;letter-spacing:.04em;color:#f5bf36;margin:8px 0}.base-watchlist-section label{font-size:11px;color:#cbd5e1;display:block;margin-bottom:4px}.base-watch-input{display:flex;gap:6px;align-items:center}.base-watch-input input{min-width:0;flex:1;background:#0c1727;border:1px solid #51647d;border-radius:8px;color:#fff;padding:9px;font-size:16px}.base-watch-input button{min-height:44px;background:#192c44;color:#f5bf36;border:1px solid #8d7148;border-radius:8px;padding:8px 12px;cursor:pointer}.base-watchlist-section :focus-visible{outline:2px solid #f5bf36;outline-offset:2px}.base-watchlist-section #baseWatchStatus{font-size:11px;overflow-wrap:anywhere}.base-watchlist-section .watchlist-item button{min-width:44px;min-height:44px}</style><script type="module" src="/dex/base-watchlist.mjs?v=2"></script><script type="module" src="/dex/research-watchlist.mjs?v=1"></script><style id="watchlist-accessibility-style">#watchlistPopover button,#watchlistPopover select{min-height:44px}#watchlistClose{min-width:44px}#watchlistPopover :is(a,button,input,select):focus-visible{outline:2px solid #f5bf36;outline-offset:3px}#watchlistPopover .watchlist-item a{min-height:44px;display:flex;align-items:center;overflow-wrap:anywhere}#researchWatchChain{width:100%;background:#0c1727;color:#fff;border:1px solid #51647d;border-radius:8px;font-size:16px;padding:8px}#researchWatchStatus{overflow-wrap:anywhere}</style><script type="module" src="/dex/watchlist-accessibility.mjs?v=1"></script><style id="dex-mobile-navigation-accessibility">@media(max-width:760px){.dex-mobile-nav :is(button,a),.detail-mobile-tabs button{min-height:44px!important;white-space:normal;overflow-wrap:anywhere;line-height:1.25}.dex-mobile-nav :is(button,a):focus-visible,.detail-mobile-tabs button:focus-visible{outline:2px solid #f5bf36;outline-offset:1px}}@media(max-width:380px){.dex-mobile-nav,.detail-mobile-tabs{gap:4px!important}.dex-mobile-nav :is(button,a),.detail-mobile-tabs button{font-size:12px!important;padding-inline:2px!important}}</style></body></html>
