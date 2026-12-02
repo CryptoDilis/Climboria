@@ -34,7 +34,8 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [x] Frozen staged release adversarial review packet prepared for #1355; independent approval not obtained.
 - [x] Exact two-clean-build compiler bundle linkage and exported signed synthetic evidence verified: #1358 CI 46788033837.
 - [x] Standalone historical review bundle verifier, runtime export and seven regressions verified: #1360 CI 46798975563.
-- [ ] Prebinding custody recovery drill: three tests committed; initial fixture compilation failed, digest helper repair committed; fresh CI pending. Below-quorum recovery remains unavailable; actual independent custody and policy approval unresolved.
+- [ ] Prebinding custody recovery drill #1363: fixture compile failure repaired; corrected CI pending.
+- [ ] Postbinding custody recovery, stale authorization rejection and reserve conservation: two tests committed; CI pending.
 - [ ] Independently authenticate actual source announcement/cutoff, finalized history, holder entitlement, destination ownership, claims and appeals. No actual holder data or signatures collected.
 - [ ] Independent owner/witness custody, signer loss/recovery, conflict/beneficial ownership and journal durability; real approvals not established by distinct fixture keys.
 - [ ] Fresh independent adversarial review of exact final candidate; separate testnet/mainnet decision, no bypass.
@@ -59,10 +60,10 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
 ## Latest checkpoint and exact next tasks
-Last verified #1360 exact head 14a63457736edc72dcd981c0e83589e6e2d6cad4 CI 46798975563 SUCCESS: 567 counted cases, 80 artifacts. Custody recovery drill targets 446 default Solidity + nine nested + 48 Python + 67 Node (570 counted), 20x256 and 80 entries; CI pending.
-1. Verify exact-head recovery drill CI and compiler evidence.
-2. Compose postbinding recovery with stale authorization and reserve invariants; freeze exact review target.
-3. Obtain actual independent custody, approved recovery policy, source eligibility, current Base transaction constraints, independent review and liquidity evidence.
+Last verified #1360 CI 46798975563: 567 counted cases and 80 artifacts. #1363 initial compiler failure repaired; fresh CI pending. Postbinding recovery candidate targets 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 and 80 entries; fresh CI pending.
+1. Verify corrected #1363 and postbinding exact-head CI; repair any regression.
+2. Freeze updated verified custody and staged release review packet.
+3. Obtain real independent custody/recovery approval, current Base transaction constraints, actual holder eligibility, independent review and liquidity evidence.
 4. No public deployment, funds, merge or unrelated work.
 
 ### Adversarial transfer regressions and CI recovery — 2026-12-01 PHT
@@ -139,3 +140,6 @@ Initial head `6ef50561e0b70930797b6e59def72e70c44a7232`, [CI 46603248348](https:
 
 ### Recovery fixture compiler repair — 2026-12-02 PHT
 #1363 original CI 46800545577 job 143185566643 FAILED during default Forge compilation, stack too deep in test/V4OwnerConsentBootstrapLocal.t.sol:132. No new recovery tests executed. Separated Safe transaction hash calculation into recoveryDigest helper in 7dc67012cf0380341aa8be6e956b001d823beaea; no contract or security policy changes. Fresh CI pending; last verified #1360 (567 counted cases, 80 artifacts). Target 570 counted cases unchanged. TESTNET_NO_GO / MAINNET_NO_GO.
+
+### Postbinding custody recovery candidate — 2026-12-02 PHT
+#1363 original head 459d14d5a86a19f32118ab00b898b7ed5fca3ee0, CI 46800545577 job 143185566643 FAILED during Forge compilation: stack too deep in test/V4OwnerConsentBootstrapLocal.t.sol:132. No new tests ran. Isolated transaction digest helper in 7dc67012cf0380341aa8be6e956b001d823beaea; corrected parent head ee57b72d6d92447bf734f6ead42c4c677b4bbce7, fresh CI pending. Last fully verified #1360 CI 46798975563 (567 counted cases, 80 entries). New postbinding candidate adds two tests to V4TransferGatedSafeLocal.t.sol: sequential replacement of two unavailable fixture owners with surviving quorum after binding, unchanged eleven reserve balances and 13 raw holder burns, rejection of previous-epoch witness schedule and stale signed nonce, denial below quorum, fresh quorum with replacement keys and new witnessed activation. Tests use existing transfer-gated Safe fixture (not full owner-consent bootstrap composition); no new contract authority or approved production policy. Target 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 fuzz, 80 compiler entries; fresh CI pending. Next verify repaired #1363 and current exact head, resolve any fixture regressions and freeze review of exact verified candidate. Real independent custody/recovery, actual Base constraints, holder eligibility and liquidity remain external blockers. No funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
