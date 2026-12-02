@@ -676,3 +676,26 @@ test("pagehide cancels pending Base and secondary lookups without stale render o
   release();await pending;assert.equal(calls,1);assert.equal(ids[prefix+"Results"].children.length,0);assert.match(ids[prefix+"Status"].textContent,/canceled/);
  }
 });
+
+test("native DEX and Swap UI never equate provider outcome with independently finalized settlement",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ for(const path of ["../../dex/index.html","../../swap/index.html"]){
+  const html=readFileSync(new URL(path,import.meta.url),"utf8");
+  const start=html.indexOf("function renderNativeSwapObservation("),end=html.indexOf("async function signAndExecuteJupiterSwap()",start);
+  assert.ok(start>=0&&end>start);
+  const status=new El(),review=new El();
+  Object.defineProperty(review,"innerHTML",{set(){this.children=[]}});
+  review.append=(...nodes)=>review.children.push(...nodes);
+  const context={$:id=>id==="quoteStatus"?status:review,document:{createElement:()=>new El()}};
+  runInNewContext(html.slice(start,end),context);
+  const signature="a".repeat(88),pending={status:"PendingConfirmation",confirmation:"unverified",settledOnChain:false,signature};
+  for(const [http,result,link] of [[202,pending,true],[202,{...pending,providerStatus:"Failed",code:1},true],[200,{status:"Success",code:0,signature},false],[200,{...pending,settledOnChain:true},false],[202,{...pending,signature:"https://evil.invalid"},false],[202,{...pending,confirmation:"finalized"},false],[200,pending,false],[503,{error:"provider private error"},false],[0,null,false]]){
+   context.renderNativeSwapObservation(http,result);
+   assert.match(status.textContent,/not independently confirmed/);assert.match(status.textContent,/do not blindly resubmit/);
+   assert.equal(review.children.length,link?2:0);
+   if(link){assert.match(review.children[0].textContent,/unverified/);assert.equal(review.children[1].href,"https://solscan.io/tx/"+signature);assert.equal(review.children[1].rel,"noopener noreferrer");}
+  }
+  assert.ok(!html.includes("Swap confirmed by Jupiter."));
+  assert.ok(html.includes("renderNativeSwapObservation(response.status,result)"));
+ }
+});
