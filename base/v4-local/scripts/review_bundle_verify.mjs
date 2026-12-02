@@ -2,7 +2,7 @@
 // External expected manifest, reviewer keys, source SHA and bundle digest are mandatory.
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {manifestId,verifyStagedManifest} from './staged_manifest_auth.mjs';
@@ -15,22 +15,41 @@ const addr=a=>'0'.repeat(24)+a;
 const hash=h=>execFileSync('cast',['keccak','0x'+h],{encoding:'utf8',timeout:10000,maxBuffer:1024}).trim().slice(2);
 const NAMES=['build-a.json','build-b.json','factory-pin-candidate.json','observed-manifest.json','admission-runtime.hex'];
 const PINS={'openzeppelin-contracts':'dc44c9f1a4c3b10af99492eed84f83ed244203f6','safe-contracts':'bf943f80fec5ac647159d26161446ac5d716a294'};
-// JSON is parsed as data; duplicate keys are denied by the canonical byte check.
-// Producers must emit the exact supported compact or two-space representation.
+// Match the Python producer's canonical JSON (numeric object keys must not
+// be reordered by JavaScript). Reject duplicate keys and nonfinite numbers.
 function parse(raw,pretty=false){
  check(Buffer.isBuffer(raw)&&raw.length>0&&raw.length<=16*1024*1024,'EVIDENCE_SIZE');
+ const code=`import json,sys
+def pairs(items):
+ d={}
+ for k,v in items:
+  if k in d: raise ValueError("duplicate key")
+  d[k]=v
+ return d
+def invalid(x): raise ValueError("nonfinite")
+raw=sys.stdin.buffer.read()
+x=json.loads(raw,object_pairs_hook=pairs,parse_constant=invalid)
+if sys.argv[1]=="compact":
+ if raw != (json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=True)+"\\n").encode(): raise ValueError("noncanonical")
+`;
+ try{execFileSync('python3',['-c',code,pretty?'pretty':'compact'],{input:raw,timeout:10000,maxBuffer:1024,stdio:['pipe','pipe','pipe']});}
+ catch{fail('NONCANONICAL_JSON');}
  const x=JSON.parse(raw.toString('utf8'));
- const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?
-  Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
- const bytes=Buffer.from(JSON.stringify(pretty?x:canonical(x),null,pretty?2:undefined)+'\n');
- check(bytes.equals(raw),'NONCANONICAL_JSON');return x;
+ if(pretty)check(Buffer.from(JSON.stringify(x,null,2)+'\n').equals(raw),'NONCANONICAL_JSON');
+ return x;
 }
+export function readReviewTrust(path){return parse(readFileSync(path),true);}
 export function verifyReviewBundle(dir,trust){
- check(trust&&trust.schema==='climb-v4-local-review-trust-v1'&&
+ check(trust&&Object.keys(trust).length===7&&trust.schema==='climb-v4-local-review-trust-v1'&&
   hex(trust.sourceCommit,20)&&hex(trust.compilerEvidenceSha256,32)&&hex(trust.manifestId,32)&&
   typeof trust.verifiedAt==='string','EXTERNAL_TRUST_REQUIRED');
- const raw=Object.fromEntries(NAMES.map(n=>[n,readFileSync(join(dir,n))]));
- const checksum=readFileSync(join(dir,'SHA256SUMS'),'utf8');
+ const read=n=>{
+  const path=join(dir,n),stat=statSync(path);
+  check(stat.isFile()&&stat.size>0&&stat.size<=16*1024*1024,'EVIDENCE_SIZE');
+  return readFileSync(path);
+ };
+ const raw=Object.fromEntries(NAMES.map(n=>[n,read(n)]));
+ const checksum=read('SHA256SUMS').toString('ascii');
  const expectedChecksums=NAMES.map(n=>sha(raw[n])+'  '+n+'\n').join('');
  check(checksum===expectedChecksums,'CHECKSUM_MISMATCH');
  check(raw[NAMES[0]].equals(raw[NAMES[1]]),'BUILD_MISMATCH');
