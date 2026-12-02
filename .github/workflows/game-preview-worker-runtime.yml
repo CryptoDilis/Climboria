@@ -41,13 +41,13 @@ jobs:
           const canonical=o=>Array.isArray(o)?o.map(canonical):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canonical(o[k])])):o;
           const lock=JSON.parse(readFileSync('.github/game-preview-runtime/package-lock.json','utf8'));
           const hash=createHash('sha256').update(JSON.stringify(canonical(lock))).digest('hex');
-          if(hash!=='e3ce35ff8518b75b6279ccf4cbecdac56f409f4e8f6372acd1965c60d42e4784')throw Error('Lock differs from reviewed CI artifact');
+          if(hash!=='326f6f5a4517d37b8ac3d721f09ebf8cf4ad1662ad490e7b98b6a22a7dd67a16')throw Error('Lock differs from reviewed CI artifact');
           NODE
           npm ci --prefix .github/game-preview-runtime
           ln -s game-preview-runtime/node_modules .github/node_modules
       - name: Record local runtime dependency and advisory evidence
         run: |
-          npm --prefix .github/game-preview-runtime ls miniflare workerd sharp undici --all
+          npm --prefix .github/game-preview-runtime ls miniflare workerd sharp undici ws --all
           npm --prefix .github/game-preview-runtime audit --json > "${RUNNER_TEMP}/game-preview-npm-audit.json" || audit_status=$?
           node --input-type=module -e '
             import {readFileSync} from "node:fs";
