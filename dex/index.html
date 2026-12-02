@@ -1355,7 +1355,7 @@ function clearWalletSession(message){
 }
 function bindWalletEvents(provider){
  removeWalletEventListeners();walletEventProvider=provider;
- const disconnect=()=>{if(walletProvider===provider)clearWalletSession('Wallet disconnected. Any prepared order was cleared; no transaction was submitted.');};
+ const disconnect=()=>{if(walletProvider===provider)clearWalletSession('Wallet disconnected. Any prepared order was cleared locally. If submission was already in progress, verify wallet activity before retrying.');};
  const accountChanged=value=>{
   const address=walletAddress(Array.isArray(value)?value[0]:value);
   if(!address){disconnect();return;}
@@ -1383,7 +1383,7 @@ async function connectClimboriaWallet(){
   if(attempt===walletConnectionEpoch){connectedWallet=null;walletProvider=null;renderDexWalletSession();$('quoteStatus').textContent='Wallet connection failed: '+error.message;}
  }finally{if(attempt===walletConnectionEpoch)button.disabled=false;}
 }
-async function disconnectClimboriaWallet(){const provider=walletProvider;++walletConnectionEpoch;removeWalletEventListeners();try{if(provider?.disconnect)await provider.disconnect();}catch(e){}clearWalletSession('Wallet disconnected. Any prepared order was cleared; no transaction was submitted.');}
+async function disconnectClimboriaWallet(){const provider=walletProvider;++walletConnectionEpoch;removeWalletEventListeners();try{if(provider?.disconnect)await provider.disconnect();}catch(e){}clearWalletSession('Wallet disconnected. Any prepared order was cleared locally. If submission was already in progress, verify wallet activity before retrying.');}
 const quoteTokens={from:{id:'So11111111111111111111111111111111111111112',symbol:'SOL',name:'Solana',decimals:9},to:{id:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',symbol:'USDC',name:'USD Coin',decimals:6}};
 async function searchQuoteToken(side){
  const input=$(side==='from'?'quoteFromSearch':'quoteToSearch'),box=$(side==='from'?'fromResults':'toResults'),query=input.value.trim();
