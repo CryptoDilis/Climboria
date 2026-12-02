@@ -19,7 +19,7 @@ export function initSecondaryEvmWalletUi({doc=globalThis.document,scope=globalTh
  }
  wallet=createSecondaryEvmWallet({getProvider:()=>scope?.ethereum,onState:render});
  function reset(){wallet.disconnect();}
- function sync(){if(!context())reset();else render(wallet.snapshot());}
+ function sync(){const state=wallet.snapshot();if(!context()||(state.chainId!==null&&state.chainId!==Number(chain.value)))reset();else render(state);}
  connect.addEventListener("click",()=>{if(context()&&!connect.disabled){
   // Clear any existing Base local session before a distinct secondary session.
   const base=get("baseWalletDisconnect");if(base&&!base.disabled)base.click();
@@ -32,7 +32,8 @@ export function initSecondaryEvmWalletUi({doc=globalThis.document,scope=globalTh
  const summary=panel.querySelector("summary");
  summary?.addEventListener("click",()=>{if(panel.open)reset();});
  panel.addEventListener("toggle",sync);
- get("mobileWorkspaceTabs")?.addEventListener("click",sync);
+ // The inline workspace controller dispatches after both keyboard and pointer activation.
+ doc.addEventListener?.("climboria:swap-workspace-change",sync);
  mobile?.addEventListener?.("change",sync);
  get("baseWalletConnect")?.addEventListener("click",reset);
  doc.addEventListener?.("climboria:managed-provider-pair-change",sync);
