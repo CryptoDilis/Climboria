@@ -29,3 +29,7 @@ The protected server runtime in `game/multiplayer/private-forest-gathering-runti
 ### Protected resource session commands — 2026-12-03 PHT
 
 The resource runtime now exposes a per-session command capability for an authenticated host. The host selects the site and drives ticks. Bounded packets can send movement input, begin a site action, or read the admitted player's status and backpack. A pending activity stays reserved through settlement, and closing a session invalidates its command capability. Local integration covers the full admit, gather, settle, inspect, close, and reconnect sequence plus malformed packets and revoked ownership. A protected Worker WebSocket binding, rate limits and browser controls are the next integration steps. No production route or activation.
+
+### Protected resource socket adapter
+
+The adapter in `game/multiplayer/private-resource-socket.mjs` connects an admitted host session to socket messages and owner-scoped replies, caps messages at 24 per second, and releases admission on close or revocation. Tests cover response delivery, denied registration, flood closure and suppression of an outstanding reply after close. The authenticated Worker upgrade route and browser controls remain open. No public route or deployment.

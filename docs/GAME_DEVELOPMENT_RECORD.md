@@ -4371,3 +4371,7 @@ Added `game/multiplayer/private-forest-gathering-runtime.mjs`, its integrated te
 ### Resource session command boundary — 2026-12-03 PHT
 
 Added `game/multiplayer/private-resource-session-commands.mjs` and owner-checked status in the activity runtime. Registered host admission fixes the site, commands accept bounded gameplay intents only, the scheduler retains exclusive ticking authority, and completion is delivered only to the matching session. Integration tests verify reconnect persistence and revoked access. Pending exact hosted verification and protected host/browser wiring.
+
+### Protected resource socket adapter
+
+Added host-side resource socket lifecycle, message rate limiting and cleanup on authorization loss or disconnect. Stack follows #1373. Next bind the authenticated Worker upgrade and verify browser controls through a protected route.
