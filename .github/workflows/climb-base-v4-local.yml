@@ -92,10 +92,18 @@ jobs:
           set -euo pipefail
           V4_BUILD_A="$RUNNER_TEMP/v4-artifacts/build-a.json" \
           V4_BUILD_B="$RUNNER_TEMP/v4-artifacts/build-b.json" \
+          V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
           V4_OBSERVED_MANIFEST_OUTPUT="$RUNNER_TEMP/v4-artifacts/observed-manifest.json" \
           node --test scripts/staged_manifest_e2e.test.mjs
           cd "$RUNNER_TEMP/v4-artifacts"
-          sha256sum observed-manifest.json >> SHA256SUMS
+          sha256sum observed-manifest.json admission-runtime.hex >> SHA256SUMS
+      - name: Verify exported review bundle and tamper regressions
+        run: |
+          set -euo pipefail
+          node scripts/review_bundle_verify.mjs "$RUNNER_TEMP/v4-artifacts" "$RUNNER_TEMP/v4-fixture-trust.json"
+          V4_REVIEW_BUNDLE="$RUNNER_TEMP/v4-artifacts" \
+          V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
+          node --test scripts/review_bundle_verify.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-reproducible-artifacts
