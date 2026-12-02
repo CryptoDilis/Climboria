@@ -81,6 +81,26 @@ export function baseMarketUrl(contract) {
 
 // Shared bounded, read-only transport for Base and secondary EVM discovery.
 // Distinguish invalid provider payloads from a genuine empty list of pools.
+// Shared per-page provider cooldown. Never schedules a retry or caches market data.
+const rateLimitUntil = new WeakMap();
+export function marketCooldownSeconds(scope, now = Date.now()) {
+  return Math.max(0, Math.ceil(((rateLimitUntil.get(scope) || 0) - now) / 1000));
+}
+export function noteMarketRateLimit(scope, response, now = Date.now()) {
+  if (response?.status !== 429) return;
+  const raw = response.headers?.get("retry-after")?.trim() || "";
+  let seconds = 30;
+  if (/^\d{1,10}$/.test(raw)) seconds = Number(raw);
+  else if (raw.length <= 100 && /^[A-Za-z]{3}, /.test(raw)) {
+    const timestamp = Date.parse(raw);
+    if (Number.isFinite(timestamp)) seconds = Math.ceil((timestamp - now) / 1000);
+  }
+  const until = now + Math.min(120, Math.max(5, seconds)) * 1000;
+  rateLimitUntil.set(scope, Math.max(rateLimitUntil.get(scope) || 0, until));
+}
+export function marketCooldownMessage(seconds) {
+  return "Market provider rate-limited. Try again manually in " + seconds + "s. No automatic retry or transaction.";
+}
 export async function readEvmMarketResponse(response, signal) {
   if (!response?.ok) { try { await response?.body?.cancel(); } catch {} throw Error("Market provider unavailable"); }
   const type = response.headers?.get("content-type") || "";
@@ -214,6 +234,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
       status.textContent = "Enter the exact 0x-prefixed 40-hex Base ERC-20 address. Symbols are not unique.";
       return;
     }
+    const cooldown = marketCooldownSeconds(scope);
+    if (cooldown) { status.textContent = marketCooldownMessage(cooldown); return; }
     const request = sequence;
     const controller = new AbortController();
     activeController = controller;
@@ -225,6 +247,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
         method:"GET", redirect:"error", credentials:"omit", cache:"no-store", headers:{ accept:"application/json" },
         signal:controller.signal
       });
+      if (current() && !controller.signal.aborted) noteMarketRateLimit(scope,response);
       const parsed = await readEvmMarketResponse(response,controller.signal);
       if (!current()) return;
       if (controller.signal.aborted) throw Error("Market lookup timed out");
@@ -239,7 +262,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     } catch (error) {
       if (current()) {
         results.replaceChildren();
-        status.textContent = "Base market lookup unavailable. No quote or transaction prepared.";
+        const cooldown = marketCooldownSeconds(scope);
+        status.textContent = cooldown ? marketCooldownMessage(cooldown) : "Base market lookup unavailable. No quote or transaction prepared.";
       }
     } finally {
       if (timeout !== undefined) scope.clearTimeout?.(timeout);
@@ -249,6 +273,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   doc.getElementById("chainBase")?.addEventListener("click", sync);
   doc.getElementById("chainSolana")?.addEventListener("click", sync);
   doc.addEventListener?.("climboria:managed-provider-pair-change",sync);
+  scope.addEventListener?.("pagehide", () => { if (activeController) reset("Market lookup canceled. Select Find Base pools to request current data."); });
   scope.addEventListener?.("popstate", () => scope.setTimeout?.(sync, 0));
   sync();
   // A read-only DEX-to-Swap link can prefill an exact Base contract, never
