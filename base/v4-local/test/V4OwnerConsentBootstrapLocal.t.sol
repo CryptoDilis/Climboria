@@ -129,10 +129,13 @@ contract V4OwnerConsentBootstrapLocalTest {
         private returns(bytes memory out){
         for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)
             if(vm.addr(available[i])>vm.addr(available[j]))(available[i],available[j])=(available[j],available[i]);
-        bytes32 digest=account.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),account.nonce());
+        bytes32 digest=recoveryDigest(account,to,data);
         for(uint256 i;i<n;++i){
             (uint8 v,bytes32 r,bytes32 s)=vm.sign(available[i],digest);out=abi.encodePacked(out,r,s,v);
         }
+    }
+    function recoveryDigest(Safe account,address to,bytes memory data) private view returns(bytes32){
+        return account.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),account.nonce());
     }
     function submit(Safe account,address to,bytes memory data,bytes memory sigs) private {
         require(account.execTransaction(to,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs));
