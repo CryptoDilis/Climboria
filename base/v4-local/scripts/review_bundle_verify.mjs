@@ -3,7 +3,8 @@
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,statSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {manifestId,verifyStagedManifest} from './staged_manifest_auth.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -38,7 +39,10 @@ if sys.argv[1]=="compact":
  if(pretty)check(Buffer.from(JSON.stringify(x,null,2)+'\n').equals(raw),'NONCANONICAL_JSON');
  return x;
 }
-export function readReviewTrust(path){return parse(readFileSync(path),true);}
+export function readReviewTrust(path){
+ const st=statSync(path);check(st.isFile()&&st.size>0&&st.size<=1048576,'TRUST_SIZE');
+ return parse(readFileSync(path),true);
+}
 export function verifyReviewBundle(dir,trust){
  check(trust&&Object.keys(trust).length===7&&trust.schema==='climb-v4-local-review-trust-v1'&&
   hex(trust.sourceCommit,20)&&hex(trust.compilerEvidenceSha256,32)&&hex(trust.manifestId,32)&&
@@ -64,6 +68,16 @@ export function verifyReviewBundle(dir,trust){
  check(e.schema==='climb-v4-local-observed-manifest-evidence-v1'&&e.authorization===false&&
   e.status==='SYNTHETIC_EVIDENCE_ONLY_NO_GO'&&e.observationKind==='FORGE_SYNTHETIC_NOT_CHAIN_HEADER'&&
   e.compilerEvidenceKind==='EXACT_BUILD_A_FILE_SHA256','ENVELOPE_DOMAIN_MISMATCH');
+ const factories=['V4ModularStakeFactoryLocal','V4ModularDistributionFactoryLocal','V4ModularGovernanceFactoryLocal','V4ModularLegacyFactoryLocal'];
+ const expectedFactories=factories.map((name,index)=>{
+  const item=a.contracts['V4ModularFactoriesLocal.sol:'+name],rt=item.runtimeTemplate;
+  check(hex(rt.sha256,32)&&typeof rt.keccak256==='string'&&rt.keccak256.startsWith('0x')&&hex(rt.keccak256.slice(2),32)&&
+   Number.isInteger(rt.bytes)&&rt.bytes>0&&rt.bytes<=24576&&hex(item.metadataSha256,32)&&
+   isDeepStrictEqual(rt.linkReferences,{})&&isDeepStrictEqual(rt.immutableReferences,{}),'FACTORY_ENTRY_INVALID');
+  return {index,name,runtimeKeccak256:rt.keccak256,runtimeSha256:rt.sha256,runtimeBytes:rt.bytes,metadataSha256:item.metadataSha256};
+ });
+ check(isDeepStrictEqual(pins.factories,expectedFactories),'FACTORY_ROWS_MISMATCH');
+ check(Object.keys(e).length===11,'ENVELOPE_SHAPE');
  const x=e.manifest;
  check(e.manifestId===trust.manifestId&&e.verifiedAt===trust.verifiedAt&&
   manifestId(x)===trust.manifestId&&x.sourceCommit===trust.sourceCommit&&
@@ -93,4 +107,12 @@ export function verifyReviewBundle(dir,trust){
  return Object.freeze({schema:'climb-v4-local-review-result-v1',status:'HISTORICAL_SYNTHETIC_EVIDENCE_ONLY_NO_GO',
   authorization:false,sourceCommit:x.sourceCommit,manifestId:e.manifestId,compilerEvidenceSha256:x.compilerEvidenceSha256,
   admissionEvidence:x.admissionEvidence,verifiedAt:trust.verifiedAt});
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ try{
+  if(process.argv.length!==4)fail('usage: node scripts/review_bundle_verify.mjs BUNDLE_DIR EXTERNAL_TRUST_JSON');
+  const result=verifyReviewBundle(process.argv[2],readReviewTrust(process.argv[3]));
+  process.stdout.write(JSON.stringify(result,null,2)+'\n');
+ }catch(e){process.stderr.write('REVIEW_REJECTED: '+e.message+'\n');process.exitCode=1;}
 }
