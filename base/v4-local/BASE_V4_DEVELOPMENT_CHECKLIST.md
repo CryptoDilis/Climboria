@@ -1,5 +1,5 @@
 # CLIMB Base V4 — consolidated development checklist
-Updated 2026-12-01 PHT. Scope: Base token and associated local security/custody development only. **TESTNET_NO_GO / MAINNET_NO_GO.** This is a living checklist: every subsequent checkpoint must update completed changes, precise commit/PR/CI evidence, unresolved blockers and exact next work. A checkmark means the specified local scope is verified, NOT independently audited, merged, deployed, or production-ready. Pending candidates do not count as verified.
+Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody development only. **TESTNET_NO_GO / MAINNET_NO_GO.** This is a living checklist: every subsequent checkpoint must update completed changes, precise commit/PR/CI evidence, unresolved blockers and exact next work. A checkmark means the specified local scope is verified, NOT independently audited, merged, deployed, or production-ready. Pending candidates do not count as verified.
 
 ## A. Token genesis and economy
 - [x] Owner V4 supply/allocation reconciliation: 888,888,888 CLIMB, six decimals, eight allocation categories, 11 reserves plus direct marketing tranche. #1298, CI 46552954918.
@@ -29,8 +29,10 @@ Updated 2026-12-01 PHT. Scope: Base token and associated local security/custody 
 - [x] Atomic token construct-and-bind local experiment verified: #1344 corrected CI 46608778388. Timestamp sensitivity and stage preemption remain operational limitations, not full deployment atomicity.
 - [x] Staged release delayed binding and three isolated local gas metrics verified: #1347 CI 46616255021.
 - [x] Read-only staged genesis admission helper and five regressions verified: #1350 CI 46626354461.
-- [ ] Offline exact manifest authentication #1352: Node and Forge steps passed, full CI conclusion pending.
-- [ ] Actual local staged admission ABI to authenticated manifest composition committed; fresh CI pending. Synthetic observation is not actual chain finality or binding authorization.
+- [x] Offline exact manifest authentication verified: #1352 CI 46785945956 SUCCESS.
+- [x] Actual local admission ABI to authenticated manifest composition verified: #1355 CI 46786445982. Synthetic evidence only.
+- [x] Frozen staged release adversarial review packet prepared for #1355; independent approval not obtained.
+- [ ] Exact two-clean-build compiler bundle linkage and exported synthetic signed evidence committed; fresh CI pending.
 - [ ] Independently authenticate actual source announcement/cutoff, finalized history, holder entitlement, destination ownership, claims and appeals. No actual holder data or signatures collected.
 - [ ] Independent owner/witness custody, signer loss/recovery, conflict/beneficial ownership and journal durability; real approvals not established by distinct fixture keys.
 - [ ] Fresh independent adversarial review of exact final candidate; separate testnet/mainnet decision, no bypass.
@@ -55,10 +57,10 @@ Updated 2026-12-01 PHT. Scope: Base token and associated local security/custody 
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
 ## Latest checkpoint and exact next tasks
-Last fully verified #1350 CI 46626354461, 550 counted cases and 80 artifacts. #1352 CI 46785945956 source/default tests passed, full conclusion pending. Observed manifest integration targets 443 default Solidity + nine nested + 48 Python + 60 Node (560 counted), 20x256 and 80 artifacts; fresh CI pending.
-1. Verify both exact-head CI conclusions and actual ABI digest composition.
-2. Freeze updated staged release adversarial packet; independently verify Base chain constraints and actual trust roots.
-3. Obtain independent security review, actual owner/witness custody, source eligibility and liquidity provider/funding evidence.
+#1352 and #1355 CI SUCCESS. Last verified #1355 c1520322e292f15cdf27430dfcb6e4add96d5585 CI 46786445982: 560 counted cases, 80 artifacts. New compiler-evidence linkage candidate targets unchanged 560 counted cases, 20x256 and 80 entries; fresh CI pending.
+1. Verify exact-head clean-build linkage, observed runtime comparison and exported synthetic evidence artifact/checksum.
+2. Reproduce and independently review exact verified staged release candidate; separately validate Base-specific transaction constraints from trusted current sources.
+3. Obtain actual owner/witness custody and recovery, actual holder eligibility, independent review and liquidity provider/funding evidence.
 4. No public deployment, funds, merge or unrelated work.
 
 ### Adversarial transfer regressions and CI recovery — 2026-12-01 PHT
@@ -123,3 +125,6 @@ Initial head `6ef50561e0b70930797b6e59def72e70c44a7232`, [CI 46603248348](https:
 
 ### Observed local staged manifest composition — 2026-12-02 PHT
 #1352 exact head 7b151a0745c438c1c8b2f152db123a39c2db1d5b, [CI 46785945956](https://github.com/CryptoDilis/Climboria/actions/runs/46785945956), job 143135782259: source authorization (including eight new manifest Node cases), default Forge regressions and runtime evidence steps succeeded; full reproducible-build job conclusion pending at this checkpoint. Last fully verified #1350, 550 counted cases and 80 compiler entries. New isolated integration/V4ObservedManifestExecution.t.sol exercises five-owner consent, actual Safe initialization, locked token construction, actual read-only admission and separate 3-of-5 binding, emitting exact 17-word Expected ABI and seven-word observation metadata before binding. scripts/staged_manifest_e2e.test.mjs parses exact cardinality and word lengths, independently reconstructs ABI encoding and checks the actual Ethereum Keccak admission digest using cast, records the actual CI checkout SHA and local admission compiler artifact SHA-256 (not a two-clean-build bundle), then signs the exact synthetic observation with three fixture Ed25519 keys and authenticates against the pinned expected manifest/ID. Reject unanimously signed changed observation and expiry. Synthetic observation hash is explicitly NOT an Ethereum block header. No real block finality, independent human review, or authorization link to Safe binding: Forge finishes its separate local bind before the Node offline review. Evidence only. New target 443 default Solidity + nine nested + 48 Python + 60 Node (560 counted), 20x256 and 80 compiler entries. CI pending. Next verify both exact-head jobs, freeze reviewed staged manifest packet and address independent external chain/custody evidence. No funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+### Verified observed manifest and reproducible compiler linkage candidate — 2026-12-02 PHT
+#1352 exact head 7b151a0745c438c1c8b2f152db123a39c2db1d5b, CI 46785945956 job 143135782259 SUCCESS (558 counted). #1355 exact head c1520322e292f15cdf27430dfcb6e4add96d5585, [CI 46786445982](https://github.com/CryptoDilis/Climboria/actions/runs/46786445982), job 143137524557 SUCCESS: 443 default Solidity + nine nested Forge + 48 Python + 60 Node (560 counted), 20x256 fuzz, 80 compiler entries twice; artifacts 15558663247 / 15558293804. Actual local ABI recomputation and manifest authentication passed. New candidate moves observed manifest integration after both clean compiler captures; requires byte-identical files, matching checkout and pinned dependencies, admission artifact runtime length/SHA-256 and observed runtime Keccak, and signs exact build-a file SHA-256. Unanimously signed changed compiler evidence rejected. Exports synthetic public keys/signatures and explicit NO-GO evidence to CI artifact with checksum; no private keys or actual chain header. Test count unchanged, 560 target, 80 artifacts; fresh CI pending. Frozen STAGED_RELEASE_ADVERSARIAL_REVIEW_PACKET.md identifies verified #1355 only and separately describes unverified later linkage. Actual chain constraints, independent trust roots, human custody and review remain unresolved; no funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
