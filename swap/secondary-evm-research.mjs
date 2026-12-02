@@ -1,23 +1,25 @@
 // Secondary EVM research only. Never switches wallet or Swap network.
-import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse} from "./base-market-preview.mjs?v=4";
+import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse} from "./base-market-preview.mjs?v=5";
 const CHAINS=Object.freeze({"1":{id:1,name:"Ethereum",provider:"ethereum"},"56":{id:56,name:"BNB Chain",provider:"bsc"}});
 export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalThis.window,fetchImpl=scope?.fetch?.bind(scope)}={}){
  const get=id=>doc?.getElementById(id);
  const panel=get("secondaryEvmResearch"),form=get("secondaryEvmForm"),chain=get("secondaryEvmChain"),input=get("secondaryEvmContract"),status=get("secondaryEvmStatus"),results=get("secondaryEvmResults");
  if(!panel||!form||!chain||!input||!status||!results||typeof fetchImpl!=="function")return {ready:false};
- let seq=0,active=null;
+ let seq=0,active=null,activeKey=null;
  const visible=()=>doc.documentElement.dataset.climboriaSwapNetwork==="base";
  const selected=()=>Object.hasOwn(CHAINS,chain.value)?CHAINS[chain.value]:null;
- function clear(message){++seq;active?.abort();active=null;results.replaceChildren();status.textContent=message;}
+ function clear(message){++seq;active?.abort();active=null;activeKey=null;results.replaceChildren();status.textContent=message;}
  function sync(){panel.hidden=!visible();if(!visible()){panel.open=false;input.value="";clear("Select Base market workspace to access secondary research.");}}
  function changeChain(){input.value="";clear("Enter an exact contract on the selected research network.");}
  chain.addEventListener("change",changeChain);
  input.addEventListener("input",()=>clear("Contract changed. Select Find pools to request current data."));
  form.addEventListener("submit",async event=>{
   event.preventDefault();const network=selected(),contract=canonicalBaseAddress(input.value);
+  const key=network&&contract?network.id+":"+contract:null;
+  if(visible()&&key&&active&&activeKey===key)return;
   clear("Checking provider market data…");
   if(!visible()||!network||!contract){status.textContent="Select an available research network and enter its exact 0x-prefixed contract.";return;}
-  const request=seq,controller=new AbortController();active=controller;
+  const request=seq,controller=new AbortController();active=controller;activeKey=key;
   const current=()=>request===seq&&visible()&&selected()===network&&canonicalBaseAddress(input.value)===contract;
   const timer=scope.setTimeout(()=>controller.abort(),10000);
   try{
@@ -37,7 +39,7 @@ export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalTh
    }
    status.textContent=rows.length?"Found "+rows.length+" "+network.name+" pool(s). Provider observations only; no quote or trade.":"No matching liquid pools on "+network.name+". No price inferred.";
   }catch{if(current()){results.replaceChildren();status.textContent=network.name+" market data unavailable. No quote or trade prepared.";}}
-  finally{scope.clearTimeout(timer);if(request===seq)active=null;}
+  finally{scope.clearTimeout(timer);if(request===seq){active=null;activeKey=null;}}
  });
  doc.addEventListener?.("climboria:managed-provider-pair-change",sync);
  scope.addEventListener?.("popstate",()=>scope.setTimeout(sync,0));
