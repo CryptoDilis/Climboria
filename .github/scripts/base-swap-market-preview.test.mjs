@@ -144,7 +144,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=5"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=6"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.delete('pool');u.searchParams.set('from'"));
@@ -451,9 +451,9 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=5"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=5"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=7"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=6"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=6"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=8"/);
 });
 
 
@@ -631,4 +631,48 @@ test("secondary research deduplicates only an identical pending chain and contra
  requests[0].release();await first;assert.equal(ids.secondaryEvmResults.children.length,0);
  requests[1].release();await second;assert.equal(ids.secondaryEvmResults.children.length,1);assert.match(ids.secondaryEvmResults.children[0].children[1].textContent,/BNB Chain/);
  const third=ids.secondaryEvmForm.emit("submit");assert.equal(calls,3);requests[2].release();await third;
+});
+
+test("rate limit cooldown bounds Retry-After and never shortens an existing deadline",async()=>{
+ const {marketCooldownSeconds,noteMarketRateLimit}=await import("../../swap/base-market-preview.mjs");
+ const now=1700000000000,scope={};
+ const response=(value,status=429)=>({status,headers:{get:()=>value}});
+ assert.equal(marketCooldownSeconds(scope,now),0);
+ noteMarketRateLimit(scope,response("999999"),now);assert.equal(marketCooldownSeconds(scope,now),120);
+ noteMarketRateLimit(scope,response("1"),now);assert.equal(marketCooldownSeconds(scope,now),120);
+ assert.equal(marketCooldownSeconds(scope,now+120000),0);
+ for(const [value,expected] of [["0",5],["broken",30],[null,30],[new Date(now+45000).toUTCString(),45]]){
+  const isolated={};noteMarketRateLimit(isolated,response(value),now);assert.equal(marketCooldownSeconds(isolated,now),expected);
+ }
+ const isolated={};noteMarketRateLimit(isolated,response("60",503),now);assert.equal(marketCooldownSeconds(isolated,now),0);
+});
+test("429 blocks manual retries across Base and secondary research, with no automatic fetch",async()=>{
+ const {initializeBaseMarketPreview}=await import("../../swap/base-market-preview.mjs?v=6");
+ const {initSecondaryEvmResearch}=await import("../../swap/secondary-evm-research.mjs");
+ const ids=Object.fromEntries(["baseMarketPanel","baseMarketForm","baseMarketContract","baseMarketStatus","baseMarketResults","chainBase","chainSolana","secondaryEvmResearch","secondaryEvmForm","secondaryEvmChain","secondaryEvmContract","secondaryEvmStatus","secondaryEvmResults"].map(k=>[k,new El()]));
+ const doc={documentElement:{dataset:{climboriaSwapNetwork:"base"}},getElementById:id=>ids[id],createElement:()=>new El(),addEventListener(){}};
+ let calls=0;
+ const fetchImpl=async()=>{calls++;return new Response("limited",{status:429,headers:{"retry-after":"30"}})};
+ const scope={setTimeout,clearTimeout,location:{search:""},addEventListener(){}};
+ initializeBaseMarketPreview({doc,scope,fetchImpl});initSecondaryEvmResearch({doc,scope,fetchImpl});
+ ids.baseMarketContract.value=BASE_TOKEN;await ids.baseMarketForm.emit("submit");
+ assert.match(ids.baseMarketStatus.textContent,/rate-limited/);
+ await ids.baseMarketForm.emit("submit");
+ ids.secondaryEvmChain.value="1";ids.secondaryEvmContract.value=BASE_TOKEN;await ids.secondaryEvmForm.emit("submit");
+ assert.match(ids.secondaryEvmStatus.textContent,/rate-limited/);assert.equal(calls,1);
+ assert.equal(ids.baseMarketResults.children.length,0);assert.equal(ids.secondaryEvmResults.children.length,0);
+});
+test("pagehide cancels pending Base and secondary lookups without stale render or automatic retry",async()=>{
+ const {initSecondaryEvmResearch}=await import("../../swap/secondary-evm-research.mjs");
+ for(const secondary of [false,true]){
+  const keys=secondary?["secondaryEvmResearch","secondaryEvmForm","secondaryEvmChain","secondaryEvmContract","secondaryEvmStatus","secondaryEvmResults"]:["baseMarketPanel","baseMarketForm","baseMarketContract","baseMarketStatus","baseMarketResults"];
+  const ids=Object.fromEntries(keys.map(k=>[k,new El()]));const events={};
+  const doc={documentElement:{dataset:{climboriaSwapNetwork:"base"}},getElementById:id=>ids[id],createElement:()=>new El(),addEventListener(){}};
+  let calls=0,release,signal;const fetchImpl=async(url,opts)=>{calls++;signal=opts.signal;await new Promise(r=>release=r);return new Response(JSON.stringify({pairs:[pair({chainId:secondary?"ethereum":"base"})]}),{headers:{"content-type":"application/json"}})};
+  const scope={setTimeout,clearTimeout,location:{search:""},addEventListener(name,fn){events[name]=fn}};
+  if(secondary){initSecondaryEvmResearch({doc,scope,fetchImpl});ids.secondaryEvmChain.value="1";}else initializeBaseMarketPreview({doc,scope,fetchImpl});
+  const prefix=secondary?"secondaryEvm":"baseMarket";ids[prefix+"Contract"].value=BASE_TOKEN;
+  const pending=ids[prefix+"Form"].emit("submit");events.pagehide();assert.equal(signal.aborted,true);
+  release();await pending;assert.equal(calls,1);assert.equal(ids[prefix+"Results"].children.length,0);assert.match(ids[prefix+"Status"].textContent,/canceled/);
+ }
 });
