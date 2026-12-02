@@ -584,7 +584,8 @@ test("Swap mobile workspace uses roving focus and keyboard navigation without mo
  const buttons=["market","swap","chart","trust"].map(workspaceTab=>({dataset:{workspaceTab},attrs:{},classList:classes(),focusCount:0,setAttribute(k,v){this.attrs[k]=v},focus(){this.focusCount++},closest(){return this}}));
  const workspace={classList:classes()},handlers={};
  const nav={querySelectorAll:()=>buttons,addEventListener(k,fn){handlers[k]=fn}};
- runInNewContext(html.slice(start,end),{document:{getElementById:()=>nav,querySelector:()=>workspace}});
+ const transitions=[];
+ runInNewContext(html.slice(start,end),{Event:class {constructor(type){this.type=type}},document:{getElementById:()=>nav,querySelector:()=>workspace,dispatchEvent(event){transitions.push(event.type)}}});
  const active=()=>buttons.map(b=>b.tabIndex);
  assert.deepEqual(active(),[-1,0,-1,-1]);
  const key=(index,key,extra={})=>{let prevented=false;handlers.keydown({target:buttons[index],key,preventDefault(){prevented=true},...extra});return prevented};
@@ -597,6 +598,7 @@ test("Swap mobile workspace uses roving focus and keyboard navigation without mo
  assert.equal(key(0,"Tab"),false);
  handlers.click({target:buttons[1]});assert.deepEqual(active(),[-1,0,-1,-1]);assert.equal(buttons[1].attrs["aria-selected"],"true");
  assert.ok(workspace.classList.values.has("mobile-workspace-swap"));
+ assert.equal(transitions.length,7);assert.ok(transitions.every(type=>type==="climboria:swap-workspace-change"));
  assert.ok(html.includes(".mobile-workspace-tabs button,.chain-switch .tab{min-height:44px!important}"));
  const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
  assert.ok(dex.includes("dex-mobile-navigation-accessibility"));
