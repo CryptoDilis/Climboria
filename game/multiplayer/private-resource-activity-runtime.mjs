@@ -5,27 +5,31 @@ import {createPrivatePersonalStorage} from './private-personal-storage.mjs';
 import {createPrivatePlayerResources} from './private-player-resources.mjs';
 
 const ROOM='preview-player-resources-fixture', STORAGE_ROOM='preview-personal-storage-fixture';
-const MAX_GAP=100, RANGE=5, FOREST_LOG_INDEX=2;
+const MAX_GAP=100, RANGE=5;
+const TERRACE_PLOT=Object.freeze({x:552,z:322});
 const deny=reason=>({ok:false,reason});
 
 // The protected room owns this runtime, including tick cadence and the site
 // configuration. Session commands carry direction or an interaction intent.
-export function createPrivateForestGatheringRuntime({
- storage,spawn,resolveOwner,resolveItem,resolveSeed,
+export function createPrivateResourceActivityRuntime({
+ storage,spawn,terraceSpawn=null,resolveOwner,resolveItem,resolveSeed,
  gatherMs,regrowthTickMs,clock=Date.now,newId=()=>crypto.randomUUID(),
 }={}){
- const site=authoredJarrellForestColliderCandidates().filter(site=>site.kind==='fallenLog')[FOREST_LOG_INDEX];
+ const site=authoredJarrellForestColliderCandidates().find(site=>site.kind==='fallenLog'&&site.x===0&&site.z===697);
  if(!site||!Number.isSafeInteger(gatherMs)||gatherMs<MAX_GAP||
     !Number.isSafeInteger(regrowthTickMs)||regrowthTickMs<MAX_GAP||
     [resolveOwner,resolveItem,resolveSeed,clock,newId].some(fn=>typeof fn!=='function'))
   throw Error('Explicit protected forest gathering configuration required');
- const {x,z}=site;
- const {collision,sampleWalkableGround}=createJarrellDryRegionPrototype({
-  roomId:ROOM,bounds:{minX:x-30,maxX:x+30,minZ:z-30,maxZ:z+30},
- });
- const movement=new ServerGroundMovement({roomId:ROOM,clock,spawn,collision,sampleWalkableGround});
- const sessions=new Map(),casts=new Map();
- let tickProof=null,actionProof=null,nextGrowthTick=null,busy=false;
+ function createRegion({x,z},origin){
+  const {collision,sampleWalkableGround}=createJarrellDryRegionPrototype({
+   roomId:ROOM,bounds:{minX:x-30,maxX:x+30,minZ:z-30,maxZ:z+30},
+  });
+  return {x,z,movement:new ServerGroundMovement({roomId:ROOM,clock,spawn:origin,collision,sampleWalkableGround})};
+ }
+ const regions=new Map([['forest-log',createRegion(site,spawn)]]);
+ if(terraceSpawn!==null)regions.set('farm-plot',createRegion(TERRACE_PLOT,terraceSpawn));
+ const sessions=new Map(),activities=new Map();
+ let tickProof=null,actionProof=null,actionAdmission=null,nextGrowthTick=null,busy=false;
  function verified(sessionId){
   const owner=resolveOwner(sessionId,ROOM);
   return owner?.registered===true&&owner.actorType==='player'&&owner.sessionId===sessionId&&
@@ -33,18 +37,19 @@ export function createPrivateForestGatheringRuntime({
    ? owner.accountId:null;
  }
  function owner(sessionId,roomId){
-  const accountId=sessions.get(sessionId);
+  const accountId=sessions.get(sessionId)?.accountId;
   return accountId&&verified(sessionId)===accountId
    ? {sessionId,roomId,accountId,registered:true,actorType:'player'}:null;
  }
  function contact(sessionId,now){
-  const snapshot=movement.trustedSnapshot(sessionId,ROOM);
+  const region=regions.get(sessions.get(sessionId)?.site);
+  const snapshot=region?.movement.trustedSnapshot(sessionId,ROOM);
   return owner(sessionId,ROOM)&&snapshot&&now>=snapshot.observedAtMs&&
-   now-snapshot.observedAtMs<=MAX_GAP&&Math.hypot(snapshot.position.x-x,snapshot.position.z-z)<=RANGE
+   now-snapshot.observedAtMs<=MAX_GAP&&Math.hypot(snapshot.position.x-region.x,snapshot.position.z-region.z)<=RANGE
    ? snapshot.observedAtMs:null;
  }
  function resolveAction(sessionId,actionId,roomId){
-  return actionProof?.sessionId===sessionId&&actionProof.actionId===actionId&&
+  return actionProof?.sessionId===sessionId&&actionProof.actionId===actionId&&sessions.get(sessionId)===actionAdmission&&
    owner(sessionId,roomId)?.accountId===actionProof.accountId&&contact(sessionId,clock())!==null
    ? {...actionProof,roomId}:null;
  }
@@ -57,24 +62,32 @@ export function createPrivateForestGatheringRuntime({
   resolveTick:id=>tickProof?.tickId===id?tickProof:null,
   materialAward:inventory.applyResourceMaterialInTransaction,
  });
- function join(sessionId){
-  const accountId=verified(sessionId);
-  if(!accountId||[...sessions.values()].includes(accountId))return deny('unverified-resource-owner');
-  const joined=movement.join(sessionId);
-  if(joined.ok)sessions.set(sessionId,accountId);
+ // The host chooses the admitted region. A movement or action packet cannot
+ // change regions, move the player across the map, or choose coordinates.
+ function join(sessionId,site='forest-log'){
+  const accountId=verified(sessionId),region=regions.get(site);
+  if(!region||!accountId||sessions.has(sessionId)||[...sessions.values()].some(session=>session.accountId===accountId))
+   return deny('unverified-resource-owner');
+  const joined=region.movement.join(sessionId);
+  if(joined.ok)sessions.set(sessionId,{accountId,site});
   return joined;
  }
  function leave(sessionId){
+  const region=regions.get(sessions.get(sessionId)?.site);
   sessions.delete(sessionId);
-  casts.delete(sessionId);
-  movement.disconnect(sessionId);
+  activities.delete(sessionId);
+  region?.movement.disconnect(sessionId);
   if(!sessions.size)nextGrowthTick=null;
  }
- function begin(sessionId){
+ function begin(sessionId,action='gather'){
+  if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
+  const site=sessions.get(sessionId)?.site;
+  if(site==='forest-log'?action!=='gather':site!=='farm-plot'||!['plant','harvest','clear'].includes(action))
+   return deny('invalid-site-action');
   const now=clock(),observedAt=contact(sessionId,now);
   if(observedAt===null)return deny('unverified-resource-contact');
-  if(casts.has(sessionId))return deny('already-gathering');
-  casts.set(sessionId,{now,observedAt,startedAt:now});
+  if(activities.has(sessionId))return deny('resource-action-in-progress');
+  activities.set(sessionId,{now,observedAt,startedAt:now,action});
   return {ok:true};
  }
  async function tick(){
@@ -82,27 +95,33 @@ export function createPrivateForestGatheringRuntime({
   busy=true;
   try{
    for(const sessionId of sessions.keys())if(!owner(sessionId,ROOM))leave(sessionId);
-   const moved=movement.tick();
-   if(!moved.ok)return moved;
+   for(const region of regions.values()){
+    const moved=region.movement.tick();
+    if(!moved.ok)return moved;
+   }
    const now=clock(),awards=[];
-   for(const [sessionId,cast] of casts){
+   for(const [sessionId,cast] of activities){
     const observedAt=contact(sessionId,now);
     if(observedAt===null||now<cast.now||now-cast.now>MAX_GAP||
        (now>cast.now&&observedAt<=cast.observedAt)){
-     casts.delete(sessionId);
+     activities.delete(sessionId);
      awards.push({sessionId,result:deny('gathering-interrupted')});
      continue;
     }
     cast.now=now;
     cast.observedAt=observedAt;
     if(now-cast.startedAt<gatherMs)continue;
-    casts.delete(sessionId);
+    activities.delete(sessionId);
+    const admission=sessions.get(sessionId);
     const world=await resources.inspect(sessionId);
     if(!world.ok){awards.push({sessionId,result:world});continue}
-    actionProof={sessionId,accountId:sessions.get(sessionId),actionId:newId(),action:'gather',
-     site:'forest-log',revision:world.revision,completed:true,inRangeThroughout:true,verified:true};
+    if(sessions.get(sessionId)!==admission)continue;
+    const {accountId,site}=admission;
+    actionAdmission=admission;
+    actionProof={sessionId,accountId,actionId:newId(),action:cast.action,
+     site,revision:world.revision,completed:true,inRangeThroughout:true,verified:true};
     try{awards.push({sessionId,result:await resources.act(sessionId,actionProof.actionId)})}
-    finally{actionProof=null}
+    finally{actionProof=null;actionAdmission=null}
    }
    const [sessionId]=sessions.keys();
    if(sessionId!==undefined){
@@ -124,7 +143,10 @@ export function createPrivateForestGatheringRuntime({
  return Object.freeze({
   join,leave,begin,tick,inspect:resources.inspect,inspectBackpack:inventory.inspect,
   initializeBackpack:inventory.initialize,
-  input:(sessionId,input)=>owner(sessionId,ROOM)?movement.input(sessionId,input):deny('unverified-resource-owner'),
-  site:Object.freeze({x,z}),reviewedForProduction:false,
+  input(sessionId,input){
+   if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
+   return regions.get(sessions.get(sessionId).site).movement.input(sessionId,input);
+  },
+  site:Object.freeze({x:site.x,z:site.z}),reviewedForProduction:false,
  });
 }
