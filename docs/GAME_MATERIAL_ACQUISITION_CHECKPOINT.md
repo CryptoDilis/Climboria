@@ -9,3 +9,7 @@ Existing resource ledger has synthetic stock; optional protected mode now shares
 ## Next
 
 Bind actual server-owned resource activity/contact proofs to authored terrain, implement trusted tick lifecycle, review material catalog and crafting integration, then protected equipment repair. The callback proofs are still private fixture boundaries, not proof of real-world gathering or production readiness. Do not enable public reward routes. Verify fresh CI, record merged evidence and maintain existing security gates.
+
+## CI regression follow-up — 2026-12-02 PHT
+
+[#1366](https://github.com/CryptoDilis/Climboria/pull/1366) at `8efcbc782fb72d0a7941702eb5871902d938c74a` passed Server Authority but the [real Workerd smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46828300644) observed an idle cast before the bite. The private fishing scheduler now runs every 50 ms, leaving headroom before the unchanged 100 ms authoritative observation limit. Local cast, socket and material tests passed (16 total), real Workerd WebSocket and SQLite smoke passed on repeated runs, and the pinned runtime dependency audit found zero vulnerabilities. Fresh hosted checks and merge are pending. Public Alpha and protected activation remain gated.

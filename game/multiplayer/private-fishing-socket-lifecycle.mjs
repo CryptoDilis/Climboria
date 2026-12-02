@@ -4,7 +4,8 @@
  * One scheduler per room, bounded private session lifetime, fail-closed
  * cleanup. No packet-controlled tick, account, admission or storage.
  */
-const MAX_SESSIONS=2,MAX_DURATION=60000,TICK_MS=100;
+// Schedule inside the cast observation freshness window to allow timer jitter.
+const MAX_SESSIONS=2,MAX_DURATION=60000,TICK_MS=50;
 const sid=id=>typeof id==='string'&&/^s_[a-f0-9]{32}$/.test(id);
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER-MAX_DURATION;
 const deny=reason=>({ok:false,reason});
