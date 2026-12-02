@@ -201,6 +201,38 @@ contract V4OwnerConsentWitnessExecutionTest {
         }
         require(guard.recipientAllowed(a)&&guard.recipientAllowed(b)&&!guard.witnessAllowed(a)&&!guard.witnessAllowed(b));
     }
+    function recoveryPrev(address oldOwner) private view returns(address){
+        address[] memory owners=wallet.getOwners();
+        for(uint256 i;i<owners.length;++i)if(owners[i]==oldOwner)return i==0?address(1):owners[i-1];
+        revert("missing owner");
+    }
+    function recoverOwner(address oldOwner,address next) private {
+        quorum(abi.encodeCall(guard.scheduleRotation,(guard.epoch(),recoveryPrev(oldOwner),oldOwner,next,block.timestamp,block.timestamp+1 hours)));
+        vm.warp(block.timestamp+2 days);
+        bytes memory data=abi.encodePacked(abi.encodeCall(wallet.swapOwner,(recoveryPrev(oldOwner),oldOwner,next)),guard.rotationSerial());
+        require(exec(address(wallet),data,sigs(address(wallet),data,3)));
+        require(!wallet.isOwner(oldOwner)&&wallet.isOwner(next));guard.validateConfig();
+    }
+    function recoverAfterSettlement(V4LegacyClaimLocal.Claim memory a,V4LegacyClaimLocal.Claim memory b) private {
+        uint256 nonce=wallet.nonce();
+        bytes memory stale=abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),nonce));
+        bytes memory old=sigs(address(guard),stale,3);
+        recoverOwner(vm.addr(0x45679),vm.addr(0x89012));
+        recoverOwner(vm.addr(0x78901),vm.addr(0x90123));
+        require(wallet.nonce()==nonce+4&&guard.epoch()==3&&wallet.getThreshold()==3);
+        vm.expectRevert();wallet.execTransaction(address(guard),0,stale,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),old);
+        keys[1]=0x89012;keys[2]=0x90123;
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[i],keys[j])=(keys[j],keys[i]);
+        bytes memory fresh=abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),wallet.nonce()));
+        reject(address(guard),fresh,2);quorum(fresh);
+        require(wallet.nonce()==nonce+5&&guard.epoch()==3);
+        require(reserve.active()&&reserve.paid()==100&&reserve.consumed(a.sourceId)&&reserve.consumed(b.sourceId));
+        require(token.balanceOf(a.destination)==a.amount-1&&token.balanceOf(b.destination)==b.amount-2);
+        require(token.balanceOf(address(reserve))==CAP-100&&token.totalBurned()==63&&token.totalSupply()==token.initialSupply()-63);
+        assertSeparatedRoles(a.destination,b.destination);
+        for(uint256 i;i<10;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
+        require(token.balanceOf(MARKETING)==3111111108000-60&&guard.registry().memberCount()==5);
+    }
     function testOwnerConsentWitnessExecution() public {
         string memory j=vm.envString("V4_OWNER_CONSENT_WITNESSED_VECTOR");
         V4BurnAwareLegacyReserveLocal.Terms memory t=deploy(j);
@@ -231,5 +263,8 @@ contract V4OwnerConsentWitnessExecutionTest {
         stage.validate(address(token),stage.expectedPlan(),stage.record());
         for(uint256 i;i<10;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
         require(token.balanceOf(MARKETING)==3111111108000-60&&guard.registry().memberCount()==5);
+        recoverAfterSettlement(a,b);
+        vm.expectRevert();reserve.claim(a,pa);
+        vm.expectRevert();reserve.claim(b,pb);
     }
 }
