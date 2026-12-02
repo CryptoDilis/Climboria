@@ -37,8 +37,8 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [x] Prebinding custody recovery drill verified: corrected #1363 CI 46827898636.
 - [x] Postbinding recovery, stale authorization rejection and reserve conservation verified: #1365 CI 46828100494.
 - [x] Frozen custody recovery review packet prepared for #1365; independent review not obtained.
-- [ ] Full canonical owner-consent settlement recovery integration extended; fresh CI pending.
-- [ ] Replacement-owner proof of possession/consent is not enforced on-chain; operational checks and any contract-policy change require separate approval and review.
+- [x] Full canonical owner-consent settlement recovery integration verified: #1367 CI 46828990030.
+- [ ] Read-only replacement-owner consent proof candidate and four regressions committed; CI pending. Existing rotation does not enforce proof; mandatory enforcement requires separate policy approval and review.
 - [ ] Independently authenticate actual source announcement/cutoff, finalized history, holder entitlement, destination ownership, claims and appeals. No actual holder data or signatures collected.
 - [ ] Independent owner/witness custody, signer loss/recovery, conflict/beneficial ownership and journal durability; real approvals not established by distinct fixture keys.
 - [ ] Fresh independent adversarial review of exact final candidate; separate testnet/mainnet decision, no bypass.
@@ -63,10 +63,10 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
 ## Latest checkpoint and exact next tasks
-#1363 and #1365 CI SUCCESS. Last verified #1365 exact head 79fd66c6be4f4b67bc0ca30e33748d7ea7a11615 CI 46828100494: 572 counted cases, 80 artifacts. Composed canonical settlement recovery extension retains same count; fresh CI pending.
-1. Verify exact-head composed source settlement recovery and compiler evidence.
-2. Review frozen custody packet, replacement consent risk and proposed operational policy; no unapproved changes to quorum or recovery authority.
-3. Obtain actual independent custody, current Base transaction constraints, holder eligibility, independent review and liquidity evidence.
+Last verified #1367 exact head 9869dcc34b989ec4df44f82af792f78225f6afe4 CI 46828990030 SUCCESS: 572 counted cases, 80 compiler artifacts. Replacement consent inspector candidate targets 576 counted cases, 81 compiler entries; fresh CI pending.
+1. Verify exact-head replacement consent CI and runtime evidence.
+2. Evaluate mandatory enforcement vs operational inspection; no unapproved guard or quorum changes.
+3. Obtain actual independent custody, Base transaction constraints, holder eligibility, independent review and liquidity evidence.
 4. No public deployment, funds, merge or unrelated work.
 
 ### Adversarial transfer regressions and CI recovery — 2026-12-01 PHT
@@ -149,3 +149,6 @@ Initial head `6ef50561e0b70930797b6e59def72e70c44a7232`, [CI 46603248348](https:
 
 ### Composed owner-consent settlement recovery candidate — 2026-12-02 PHT
 Corrected #1363 exact head ee57b72d6d92447bf734f6ead42c4c677b4bbce7, CI 46827898636 job 143277432718 SUCCESS (570 counted). #1365 exact head 79fd66c6be4f4b67bc0ca30e33748d7ea7a11615, [CI 46828100494](https://github.com/CryptoDilis/Climboria/actions/runs/46828100494), job 143278112605 SUCCESS: 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 fuzz, 80 compiler entries twice. Artifacts 15579321961 / 15578682078. All five pre/postbinding recovery regressions passed. New extension to existing integration/V4OwnerConsentWitnessExecution.t.sol (0db846a0f747cc51824d6234477e0f55226cd678) composes canonical five-owner consent, exact gated genesis, unanimous fenced witness settlement and two owner replacements after both claims. Tests stale Safe nonce, restored quorum using replacement keys, below-quorum rejection, preserved 100 raw paid/63 raw burned, consumed claim replay denial, all sibling balances and witness role separation. Same test count 572 and 80 compiler entries; fresh CI pending. Frozen CUSTODY_RECOVERY_ADVERSARIAL_REVIEW_PACKET.md records #1365 only and flags missing on-chain replacement proof of possession/consent, below-quorum recovery absence, immutable witness-loss risks, actual independent custody and chain constraints. No new contract authority or production policy. Next verify composed CI; evaluate replacement consent with separate security review and explicit policy approval, resolve external release gates. No funds, public deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+### Replacement owner consent evidence candidate — 2026-12-02 PHT
+#1367 exact head 9869dcc34b989ec4df44f82af792f78225f6afe4, [CI 46828990030](https://github.com/CryptoDilis/Climboria/actions/runs/46828990030), job 143281082371 SUCCESS: 448 default Solidity + nine nested + 48 Python + 67 Node (572 counted), 20x256 fuzz and 80 compiler entries twice; artifacts 15579326393 / 15578787347. Canonical settlement recovery composition verified. New V4ReplacementConsentLocal read-only inspector binds EIP-191 replacement consent to exact chain/verifier/guard hash/wallet/epoch/serial/nonce/pending rotation/owners/validity; checks readiness, EOA code and canonical ECDSA. Four tests committed; compiler and CI evidence counts updated. Target 452 default Solidity + nine nested + 48 Python + 67 Node (576 counted), 20x256 and 81 entries; fresh CI pending. No change to existing guard, no mandatory on-chain consent or new authority; surviving quorum can still bypass inspector. Proof of key possession not proof of independent identity. Next verify exact-head CI, evaluate enforcement architecture and required explicit policy approval, retain independent review and external release gates. No public deployment, funds, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
