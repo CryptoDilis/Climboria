@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
+import {Enum} from "safe-contracts/common/Enum.sol";
 import {Safe} from "safe-contracts/Safe.sol";
 import {V4TransferGatedSafeLocal} from "../src/V4TransferGatedSafeLocal.sol";
 import {V4BurnAwareWitnessPolicyFactoryLocal} from "../src/V4BurnAwareWitnessPolicyFactoryLocal.sol";
@@ -122,5 +123,96 @@ contract V4OwnerConsentBootstrapLocalTest {
     function testOwnerConsentConstructorFailureRollsBackProxyAndGuard() public {
         makeFactory(2);reject(START,START+1 hours,signatures(START,START+1 hours));
         require(address(factory.voteSource()).code.length!=0);
+    }
+    // Simulated unavailable keys are never passed to the surviving quorum helper.
+    function recoverySignatures(Safe account,address to,bytes memory data,uint256[3] memory available,uint256 n)
+        private returns(bytes memory out){
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)
+            if(vm.addr(available[i])>vm.addr(available[j]))(available[i],available[j])=(available[j],available[i]);
+        bytes32 digest=account.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),account.nonce());
+        for(uint256 i;i<n;++i){
+            (uint8 v,bytes32 r,bytes32 s)=vm.sign(available[i],digest);out=abi.encodePacked(out,r,s,v);
+        }
+    }
+    function submit(Safe account,address to,bytes memory data,bytes memory sigs) private {
+        require(account.execTransaction(to,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs));
+    }
+    function surviving() private view returns(uint256[3] memory){
+        return [keys[0],keys[1],keys[2]];
+    }
+    function replacement(Safe account,address oldOwner) private view returns(address prev){
+        address[] memory owners=account.getOwners();
+        for(uint256 i;i<owners.length;++i)if(owners[i]==oldOwner)return i==0?address(1):owners[i-1];
+        revert("old owner absent");
+    }
+    function nominate(Safe account,V4TransferGatedSafeLocal control,address oldOwner,address next) private {
+        bytes memory data=abi.encodeCall(control.scheduleRotation,(control.epoch(),replacement(account,oldOwner),
+            oldOwner,next,block.timestamp,block.timestamp+1 hours));
+        submit(account,address(control),data,recoverySignatures(account,address(control),data,surviving(),3));
+    }
+    function rotationData(Safe account,V4TransferGatedSafeLocal control,address oldOwner,address next) private view returns(bytes memory){
+        return abi.encodePacked(abi.encodeCall(account.swapOwner,(replacement(account,oldOwner),oldOwner,next)),control.rotationSerial());
+    }
+    function replaceLost(Safe account,V4TransferGatedSafeLocal control,address oldOwner,address next) private {
+        uint256 oldEpoch=control.epoch();
+        nominate(account,control,oldOwner,next);
+        bytes memory data=rotationData(account,control,oldOwner,next);
+        bytes memory sigs=recoverySignatures(account,address(account),data,surviving(),3);
+        vm.expectRevert();account.execTransaction(address(account),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        vm.warp(block.timestamp+2 days);
+        submit(account,address(account),data,recoverySignatures(account,address(account),data,surviving(),3));
+        require(control.epoch()==oldEpoch+1&&!account.isOwner(oldOwner)&&account.isOwner(next));
+        control.validateConfig();
+    }
+    function testRecoveryTwoUnavailableOwnersWithSurvivingQuorum() public {
+        bootstrap();
+        Safe account=Safe(payable(factory.wallet()));
+        V4TransferGatedSafeLocal control=V4TransferGatedSafeLocal(factory.guard());
+        address newA=vm.addr(0x89012);address newB=vm.addr(0x90123);
+        replaceLost(account,control,intended[3],newA);
+        replaceLost(account,control,intended[4],newB);
+        require(account.nonce()==4&&control.epoch()==3&&account.getThreshold()==3);
+        require(address(control.token())==address(0));
+        // A former owner cannot authorize even a fresh nonce after removal.
+        bytes memory data=abi.encodeCall(control.invalidateAuthorization,(control.epoch(),account.nonce()));
+        uint256[3] memory removed=[keys[0],keys[1],keys[3]];
+        bytes memory bad=recoverySignatures(account,address(control),data,removed,3);
+        vm.expectRevert();account.execTransaction(address(control),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),bad);
+        uint256[3] memory refreshed=[keys[0],uint256(0x89012),uint256(0x90123)];
+        submit(account,address(control),data,recoverySignatures(account,address(control),data,refreshed,3));
+        require(account.nonce()==5&&control.epoch()==3);
+    }
+    function testRecoveryBelowQuorumCannotRotateOrInvalidate() public {
+        bootstrap();
+        Safe account=Safe(payable(factory.wallet()));
+        V4TransferGatedSafeLocal control=V4TransferGatedSafeLocal(factory.guard());
+        bytes memory data=abi.encodeCall(control.scheduleRotation,(control.epoch(),replacement(account,intended[3]),
+            intended[3],vm.addr(0x89012),START,START+1 hours));
+        bytes memory sigs=recoverySignatures(account,address(control),data,surviving(),2);
+        vm.expectRevert();account.execTransaction(address(control),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        data=abi.encodeCall(control.invalidateAuthorization,(control.epoch(),account.nonce()));
+        sigs=recoverySignatures(account,address(control),data,surviving(),2);
+        vm.expectRevert();account.execTransaction(address(control),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        (bytes32 pending,,,,)=control.pending();
+        require(pending==0&&control.epoch()==1&&account.nonce()==0&&account.getThreshold()==3);
+    }
+    function testRecoveryExpiredRotationRequiresFreshNomination() public {
+        bootstrap();
+        Safe account=Safe(payable(factory.wallet()));
+        V4TransferGatedSafeLocal control=V4TransferGatedSafeLocal(factory.guard());
+        address next=vm.addr(0x89012);
+        nominate(account,control,intended[3],next);
+        bytes memory old=rotationData(account,control,intended[3],next);
+        vm.warp(START+9 days);
+        bytes memory sigs=recoverySignatures(account,address(account),old,surviving(),3);
+        vm.expectRevert();account.execTransaction(address(account),0,old,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        require(control.epoch()==1&&account.nonce()==1);
+        nominate(account,control,intended[3],next);
+        vm.warp(block.timestamp+2 days);
+        sigs=recoverySignatures(account,address(account),old,surviving(),3);
+        vm.expectRevert();account.execTransaction(address(account),0,old,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        bytes memory fresh=rotationData(account,control,intended[3],next);
+        submit(account,address(account),fresh,recoverySignatures(account,address(account),fresh,surviving(),3));
+        require(control.epoch()==2&&account.nonce()==3&&account.isOwner(next));
     }
 }
