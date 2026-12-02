@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { probeProductionApi } from "./api-production-readiness.mjs";
+import { probeProductionApi, reviewedSwapProviderExpectation, swapProviderEvidenceLabel } from "./api-production-readiness.mjs";
 
 // Post-deploy exact-revision checks must be pinned; no observational mode.
 // The full pre-existing probe runs on every attempt, never an isolated /health
@@ -26,11 +26,13 @@ function isStaleEdgeRevision(error, expectedRevision) {
 
 export async function runExactRevisionReadinessProbe({
   expectedRevision,
+  expectedSwapEnabled = true,
   probeImpl = probeProductionApi,
   sleepImpl = ms => new Promise(resolve => setTimeout(resolve, ms)),
   maxAttempts = MAX_ATTEMPTS,
   delayMs = DELAY_MS
 } = {}) {
+  const swapEvidence = swapProviderEvidenceLabel(expectedSwapEnabled);
   assert.ok(typeof expectedRevision === "string" && SHA.test(expectedRevision),
     "Deployment readiness requires an exact canonical Git SHA");
   assert.ok(Number.isSafeInteger(maxAttempts) && maxAttempts >= 1 && maxAttempts <= MAX_ATTEMPTS,
@@ -42,10 +44,10 @@ export async function runExactRevisionReadinessProbe({
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       // On retry, do NOT reuse an earlier health, quote or CORS result.
-      const result = await probeImpl({ expectedRevision });
+      const result = await probeImpl({ expectedRevision, expectedSwapEnabled });
       assert.equal(result?.ok, true, "Full production readiness probe did not pass");
       assert.ok(Array.isArray(result.checks) && result.checks.length >= 6 &&
-        result.checks.includes("Source-approved third-party Swap provider status") &&
+        result.checks.includes(swapEvidence) &&
         result.checks.includes("Independent Solana DEX provider remains source-disabled") &&
         result.checks.includes("On-chain execute remains fail-closed") &&
         result.checks.includes("Real Jupiter SOL/USDC quote preview (no transaction)") &&
@@ -68,7 +70,8 @@ export async function runExactRevisionReadinessProbe({
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const result = await runExactRevisionReadinessProbe({
-      expectedRevision: process.env.CLIMBORIA_EXPECTED_DEPLOY_SHA
+      expectedRevision: process.env.CLIMBORIA_EXPECTED_DEPLOY_SHA,
+      expectedSwapEnabled: reviewedSwapProviderExpectation()
     });
     console.log("PASS Climboria production API quote-only readiness (attempt " + result.attempts + "):");
     for (const check of result.checks) console.log("  - " + check);
