@@ -1,0 +1,37 @@
+name: DEX Swap Current Asset Evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dex/**'
+      - 'swap/**'
+      - '.github/scripts/dex-swap-current-asset-probe.mjs'
+      - '.github/workflows/dex-swap-current-asset-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/scripts/dex-swap-current-asset-probe.mjs --self-test
+  observe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/scripts/dex-swap-current-asset-probe.mjs --observe
