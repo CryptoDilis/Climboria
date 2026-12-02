@@ -33,7 +33,8 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [x] Actual local admission ABI to authenticated manifest composition verified: #1355 CI 46786445982. Synthetic evidence only.
 - [x] Frozen staged release adversarial review packet prepared for #1355; independent approval not obtained.
 - [x] Exact two-clean-build compiler bundle linkage and exported signed synthetic evidence verified: #1358 CI 46788033837.
-- [ ] Standalone historical review bundle verifier, runtime export and seven regressions committed; CI pending. Independent trust provisioning and actual Base constraints unresolved.
+- [x] Standalone historical review bundle verifier, runtime export and seven regressions verified: #1360 CI 46798975563.
+- [ ] Prebinding custody recovery drill: three tests committed, CI pending. Below-quorum recovery remains unavailable; actual independent custody and policy approval unresolved.
 - [ ] Independently authenticate actual source announcement/cutoff, finalized history, holder entitlement, destination ownership, claims and appeals. No actual holder data or signatures collected.
 - [ ] Independent owner/witness custody, signer loss/recovery, conflict/beneficial ownership and journal durability; real approvals not established by distinct fixture keys.
 - [ ] Fresh independent adversarial review of exact final candidate; separate testnet/mainnet decision, no bypass.
@@ -58,10 +59,10 @@ Updated 2026-12-02 PHT. Scope: Base token and associated local security/custody 
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
 ## Latest checkpoint and exact next tasks
-Last verified #1358 exact head 534041a4b49e2899b3b2769ec2658fb7e842dcd7 CI 46788033837 SUCCESS: 560 counted cases, 80 artifacts. Standalone reviewer bundle candidate targets 443 default Solidity + nine nested + 48 Python + 67 Node (567 counted), 20x256 and 80 entries; fresh CI pending.
-1. Verify exact-head standalone CLI, seven tamper/positive regressions, runtime export and checksum artifact.
-2. Independently reproduce exact compiler evidence and obtain external review trust roots; separately validate Base transaction limits.
-3. Obtain real owner/witness custody and recovery, actual holder eligibility, independent review and liquidity provider/funding evidence.
+Last verified #1360 exact head 14a63457736edc72dcd981c0e83589e6e2d6cad4 CI 46798975563 SUCCESS: 567 counted cases, 80 artifacts. Custody recovery drill targets 446 default Solidity + nine nested + 48 Python + 67 Node (570 counted), 20x256 and 80 entries; CI pending.
+1. Verify exact-head recovery drill CI and compiler evidence.
+2. Compose postbinding recovery with stale authorization and reserve invariants; freeze exact review target.
+3. Obtain actual independent custody, approved recovery policy, source eligibility, current Base transaction constraints, independent review and liquidity evidence.
 4. No public deployment, funds, merge or unrelated work.
 
 ### Adversarial transfer regressions and CI recovery — 2026-12-01 PHT
@@ -132,3 +133,6 @@ Initial head `6ef50561e0b70930797b6e59def72e70c44a7232`, [CI 46603248348](https:
 
 ### Standalone review bundle candidate — 2026-12-02 PHT
 #1358 exact head 534041a4b49e2899b3b2769ec2658fb7e842dcd7, [CI 46788033837](https://github.com/CryptoDilis/Climboria/actions/runs/46788033837), job 143142983380 SUCCESS: 443 default Solidity + nine nested + 48 Python + 60 Node (560 counted), 20x256 fuzz, 80 compiler entries twice. Artifacts 15560565571 / 15559423590. Compiler linkage and synthetic manifest export verified. New standalone review_bundle_verify.mjs CLI requires external expected manifest/ID, checkout, compiler file digest, pinned three reviewer keys and historical verification time; strict JSON and checksum validation, exact matching factory evidence rows, runtime template SHA-256/observed Keccak, independent ABI and synthetic observation recomputation, signature verification and reported result equality. New candidate exports admission-runtime.hex, keeps synthetic trust fixture outside uploaded bundle and executes seven actual bundle positive/tamper regressions. Target 443 default Solidity + nine nested + 48 Python + 67 Node (567 counted), 20x256 and 80 entries; fresh CI pending. New CLI intentionally does not accept #1358 bundle missing runtime file. Historical evidence only, no actual chain proof or reviewer independence. Next verify exact-head CI, review exported evidence, independently reproduce compiler and obtain external trust/custody and current Base constraints. No public deployment, funds, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+### Custody recovery drill candidate — 2026-12-02 PHT
+#1360 exact head 14a63457736edc72dcd981c0e83589e6e2d6cad4, [CI 46798975563](https://github.com/CryptoDilis/Climboria/actions/runs/46798975563), job 143180196253 SUCCESS: 443 default Solidity + nine nested Forge + 48 Python + 67 Node (567 counted), 20x256 fuzz, 80 compiler entries twice. Standalone CLI and seven evidence tamper tests passed; artifacts 15565646231 / 15564583850. Three new prebinding canonical owner-consent Safe tests committed in f8974e858e4e9ac7d0ccf764023cb53ccad6535b: sequential delayed recovery of two unavailable owners using only surviving quorum, rejection below quorum, expired nomination/serial rejection and fresh rotation. CI count 446 default Solidity + nine nested + 48 Python + 67 Node (570 counted), 80 artifacts; pending. V4_CUSTODY_RECOVERY_DRILL_LOCAL.md documents proposed recovery procedure and external blockers. No new emergency authority, no below-quorum recovery, no real keys or independent custody proof. Next verify exact-head CI, compose postbinding recovery with stale authorization and reserve invariants, freeze updated exact review target. Actual Base transaction limits unavailable without trusted live verification; actual holder eligibility, independent approval, liquidity provider/funding and release authorization unresolved. No funds, deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
