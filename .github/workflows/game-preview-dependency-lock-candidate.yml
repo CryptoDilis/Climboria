@@ -1,0 +1,66 @@
+name: Game Preview Dependency Lock Candidate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/game-preview-dependency-lock-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate exact ws security override lock using registry metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/game-preview-lock-candidate"
+          mkdir -p "$dir"
+          cp .github/game-preview-runtime/package{,-lock}.json "$dir/"
+          npm --prefix "$dir" pkg set overrides.ws=8.23.0
+          npm --prefix "$dir" install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module - "$dir" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {join} from 'node:path';
+          import assert from 'node:assert/strict';
+          const dir=process.argv[2];
+          const before=JSON.parse(readFileSync('.github/game-preview-runtime/package-lock.json','utf8'));
+          const after=JSON.parse(readFileSync(join(dir,'package-lock.json'),'utf8'));
+          const manifest=JSON.parse(readFileSync(join(dir,'package.json'),'utf8'));
+          const canonical=o=>Array.isArray(o)?o.map(canonical):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canonical(o[k])])):o;
+          const ws=after.packages['node_modules/ws'];
+          assert.equal(manifest.overrides.ws,'8.23.0');
+          assert.equal(ws.version,'8.23.0');
+          assert.equal(ws.resolved,'https://registry.npmjs.org/ws/-/ws-8.23.0.tgz');
+          assert.match(ws.integrity,/^sha512-[A-Za-z0-9+/]+={0,2}$/);
+          const changed=[...new Set([...Object.keys(before.packages),...Object.keys(after.packages)])].filter(k=>JSON.stringify(canonical(before.packages[k]))!==JSON.stringify(canonical(after.packages[k])));
+          console.log('CANDIDATE_WS='+JSON.stringify(ws));
+          console.log('CANDIDATE_MANIFEST='+JSON.stringify(manifest));
+          console.log('CANDIDATE_CHANGED='+JSON.stringify(changed));
+          console.log('CANDIDATE_SHA256='+createHash('sha256').update(JSON.stringify(canonical(after))).digest('hex'));
+          assert.deepEqual(changed,['node_modules/ws'],'Unexpected dependency graph change; inspect before accepting.');
+          NODE
+      - name: Install candidate and retain high-severity audit gate
+        run: |
+          npm ci --prefix "$RUNNER_TEMP/game-preview-lock-candidate" --ignore-scripts
+          npm --prefix "$RUNNER_TEMP/game-preview-lock-candidate" audit --audit-level=high
+      - name: Preserve generated candidate for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-preview-ws-lock-candidate
+          path: |
+            ${{ runner.temp }}/game-preview-lock-candidate/package.json
+            ${{ runner.temp }}/game-preview-lock-candidate/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
