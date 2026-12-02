@@ -16,13 +16,14 @@ export function matchesReviewedPoolDiagnostic(observation){
 }
 export async function observeFirmQuoteAndPool({authorized=false,poolAuthorized=false,taker,apiKey,fetchImpl,rpcFetchImpl,signal}={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true||poolAuthorized!==true)throw Error("Explicit single quote and public pool observation authorization required");
- signal?.throwIfAborted?.();
- const observation=await observeFirmQuote({authorized,taker,apiKey,fetchImpl});
- signal?.throwIfAborted?.();
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
+ const observation=await observeFirmQuote({authorized,taker,apiKey,fetchImpl,signal});
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  if(!matchesReviewedPoolDiagnostic(observation))return Object.freeze({observation,pool:null,poolObservationStatus:"unsupported-or-incomplete-route",actualQuotePoolVerified:false,executable:false});
  // No raw quote, taker or API key enters the pool RPC call.
  let pool;
  try{pool=await observeQuoteBlockPool({authorized:true,reportedBlockNumber:observation.reportedProviderBlock,fetchImpl:rpcFetchImpl,signal});}
- catch{return Object.freeze({observation,pool:null,poolObservationStatus:"rpc-verification-failed",actualQuotePoolVerified:false,executable:false});}
+ catch{if(signal?.aborted)throw Error("Firm quote cancelled or timed out");return Object.freeze({observation,pool:null,poolObservationStatus:"rpc-verification-failed",actualQuotePoolVerified:false,executable:false});}
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  return Object.freeze({observation,pool,poolObservationStatus:"two-host-state-observed",actualQuotePoolVerified:false,executable:false});
 }

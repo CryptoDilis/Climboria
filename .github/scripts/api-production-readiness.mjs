@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // Production readiness probe. No trade is signed, submitted or built.
@@ -43,7 +44,25 @@ export function classifyReadOnlyApiFailure(body) {
   return "UNKNOWN_PUBLIC_API_FAILURE";
 }
 
-export async function probeProductionApi({ baseUrl = "https://api.climboria.fun", fetchImpl = globalThis.fetch, expectedRevision = null } = {}) {
+// Bind the expected runtime status to reviewed local source, never to the live response.
+export function expectedSwapProviderFromSource(source) {
+  assert.equal(typeof source, "string");
+  const gates = [...source.matchAll(/^const THIRD_PARTY_JUPITER_WIDGET_APPROVED = (true|false);$/gm)];
+  assert.equal(gates.length, 1, "Expected exactly one canonical Swap provider gate");
+  assert.equal([...source.matchAll(/^const THIRD_PARTY_JUPITER_DEX_APPROVED = false;$/gm)].length, 1, "Independent DEX must remain source-OFF");
+  for (const gate of ["SIGNABLE_ORDER_SECURITY_REVIEW_COMPLETE", "EXECUTION_SECURITY_REVIEW_COMPLETE"])
+    assert.equal(source.split("\n").filter(line => line === "const " + gate + " = false;").length, 1, "Native execution must remain source-OFF");
+  return gates[0][1] === "true";
+}
+export function reviewedSwapProviderExpectation() {
+  return expectedSwapProviderFromSource(readFileSync(new URL("../../dex/swap-proxy/src/index.mjs", import.meta.url), "utf8"));
+}
+export function swapProviderEvidenceLabel(enabled) {
+  assert.equal(typeof enabled, "boolean", "Expected Swap provider state must be boolean");
+  return enabled ? "Source-approved third-party Swap provider status" : "Third-party Swap provider remains source-disabled";
+}
+export async function probeProductionApi({ baseUrl = "https://api.climboria.fun", fetchImpl = globalThis.fetch, expectedRevision = null, expectedSwapEnabled = true } = {}) {
+  const swapEvidence = swapProviderEvidenceLabel(expectedSwapEnabled);
   // Post-deploy probes must bind to the exact GitHub commit checked out by
   // Wrangler. Manual probes may omit this for an observational (not
   // revision-matched) check, but still require a valid deployed SHA marker.
@@ -139,7 +158,7 @@ export async function probeProductionApi({ baseUrl = "https://api.climboria.fun"
   // third-party Swap from the explicitly disabled DEX. These are GET-only,
   // no-wallet status observations, not proof of funded settlement.
   for (const [path, enabled, label] of [
-    ["/api/swap/provider-status", true, "Source-approved third-party Swap provider status"],
+    ["/api/swap/provider-status", expectedSwapEnabled, swapEvidence],
     ["/api/dex/provider-status", false, "Independent Solana DEX provider remains source-disabled"]
   ]) {
     const status = await request(path);
@@ -212,7 +231,8 @@ export async function probeProductionApi({ baseUrl = "https://api.climboria.fun"
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const result = await probeProductionApi({
-      expectedRevision: process.env.CLIMBORIA_EXPECTED_DEPLOY_SHA || null
+      expectedRevision: process.env.CLIMBORIA_EXPECTED_DEPLOY_SHA || null,
+      expectedSwapEnabled: reviewedSwapProviderExpectation()
     });
     console.log("PASS Climboria production API quote-only readiness:");
     for (const check of result.checks) console.log("  - " + check);

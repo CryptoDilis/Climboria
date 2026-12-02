@@ -7,20 +7,24 @@ const endpoint="https://api.0x.org/swap/allowance-holder/quote";
 const USDC="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",WETH="0x4200000000000000000000000000000000000006";
 const HOLDER="0x0000000000001ff3684f28c67538d4d072c22734";
 const address=v=>typeof v==="string"&&/^0x[0-9a-fA-F]{40}$/.test(v)&&!/^0x(?:0{40}|e{40})$/i.test(v);
-async function readFirmQuote({authorized=false,taker,apiKey,fetchImpl=(url,options)=>globalThis.fetch(url,options)}={}){
+async function readFirmQuote({authorized=false,taker,apiKey,fetchImpl=(url,options)=>globalThis.fetch(url,options),signal}={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true||!address(taker)||typeof apiKey!=="string"||!apiKey.trim()||/[\r\n]/.test(apiKey))throw Error("Explicit authorization and valid input required");
  const intent={chainId:8453,sellToken:USDC,buyToken:WETH,sellAmount:"100000"};
  const url=new URL(endpoint);for(const [k,v] of Object.entries({...intent,taker:taker.toLowerCase()}))url.searchParams.set(k,String(v));
- let r;try{r=await fetchImpl(url.toString(),{method:"GET",redirect:"manual",cache:"no-store",headers:{"0x-api-key":apiKey,"0x-version":"v2",accept:"application/json"},signal:AbortSignal.timeout(15000)});}catch{throw Error("Provider transport failed");}
+ let requestSignal;
+ try{const timeout=AbortSignal.timeout(15000);requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;requestSignal.throwIfAborted();}catch{throw Error("Firm quote cancelled or invalid signal");}
+ let r;try{r=await fetchImpl(url.toString(),{method:"GET",redirect:"manual",cache:"no-store",headers:{"0x-api-key":apiKey,"0x-version":"v2",accept:"application/json"},signal:requestSignal});}catch{throw Error(requestSignal.aborted?"Firm quote cancelled or timed out":"Provider transport failed");}
+ if(requestSignal.aborted){try{await r.body?.cancel();}catch{}throw Error("Firm quote cancelled or timed out");}
  if(!r.ok){try{await r.body?.cancel();}catch{}throw Error("Provider request rejected: HTTP "+r.status);}
  let data;
  try{
   const reader=r.body?.getReader();if(!reader)throw Error();
   const chunks=[];let size=0;
-  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();throw Error();}chunks.push(value);}}finally{reader.releaseLock();}
+  try{while(true){requestSignal.throwIfAborted();const {done,value}=await reader.read();requestSignal.throwIfAborted();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();throw Error();}chunks.push(value);}}catch(error){try{await reader.cancel();}catch{}throw error;}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
- }catch{throw Error("Invalid or oversized provider response");}
+ }catch{throw Error(requestSignal.aborted?"Firm quote cancelled or timed out":"Invalid or oversized provider response");}
+ if(requestSignal.aborted)throw Error("Firm quote cancelled or timed out");
  let price;try{price=normalizePriceResponse(intent,data);}catch{throw Error("Unexpected firm quote price schema");}
  const tx=data.transaction;
  const validEnvelope=address(tx?.to)&&tx.to.toLowerCase()===HOLDER&&tx.value==="0";
@@ -42,21 +46,22 @@ export async function observeFirmQuoteWithFundedSimulation({
  rpcFetchImpl,reviewCandidate,signal
 }={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true||simulationAuthorized!==true||typeof reviewCandidate!=="function"||!address(taker))throw Error("Explicit quote and funded read-only authorization and trusted reviewer required");
- signal?.throwIfAborted?.();
- const {intent,data,observation}=await readFirmQuote({authorized,taker,apiKey,fetchImpl});
- signal?.throwIfAborted?.();
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
+ const {intent,data,observation}=await readFirmQuote({authorized,taker,apiKey,fetchImpl,signal});
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  if(!observation.validEnvelope||observation.decoded===null||observation.allowanceHolderMatches!==true||observation.allowanceIssue!=="none"||observation.balanceIssue!=="none"||observation.simulationComplete!==true||observation.permit2Present!==false||typeof observation.reportedProviderBlock!=="string"||!/^[1-9][0-9]{0,19}$/.test(observation.reportedProviderBlock))throw Error("Provider observation not eligible for funded review");
  let snapshot;
  try{
   const reviewed=await reviewCandidate(structuredClone(observation),{signal});
   snapshot=structuredClone(reviewed);
- }catch{throw Error("Independent funded review unavailable");}
- signal?.throwIfAborted?.();
+ }catch{throw Error(signal?.aborted?"Firm quote cancelled or timed out":"Independent funded review unavailable");}
+ if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  try{
   if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot)||Object.keys(snapshot).sort().join(",")!=="contractPolicy,minimumBuyAmount,referenceBlock,review,state")throw Error("Invalid review shape");
   const executionIntent=normalizeExecutionIntent({...intent,minimumBuyAmount:snapshot.minimumBuyAmount});
   const simulation=await observeFundedComposedSimulation(executionIntent,data,snapshot.contractPolicy,snapshot.review,snapshot.state,{authorized:true,referenceBlock:snapshot.referenceBlock,fetchImpl:rpcFetchImpl,signal});
+  if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
   if(simulation.executable!==false||simulation.executionReady!==false||simulation.twoHostsAgreed!==true)throw Error("Invalid simulation evidence");
   return Object.freeze({observation,simulation,samePrivateProviderResponse:true,independentReviewAuthenticated:false,actualQuoteVerified:false,executionReady:false,executable:false});
- }catch{throw Error("Reviewed funded simulation rejected");}
+ }catch{throw Error(signal?.aborted?"Firm quote cancelled or timed out":"Reviewed funded simulation rejected");}
 }
