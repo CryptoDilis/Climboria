@@ -34,6 +34,24 @@ jobs:
         run: node --check game/multiplayer/worker/preview-staging-qa.mjs
       - name: Test durable preview budget prototype
         run: node --test .github/scripts/game-preview-operation-budget.test.mjs
+      - name: Require disabled isolated fishing preview deployment configuration
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          p = Path("game/multiplayer/worker/wrangler.fishing-preview.toml")
+          c = tomllib.loads(p.read_text())
+          assert set(c) == {"name","main","compatibility_date","workers_dev","preview_urls","vars","durable_objects","migrations"}
+          assert c["name"] == "climboria-game-fishing-preview"
+          assert c["main"] == "./fishing-preview-worker.mjs"
+          assert c["compatibility_date"] == "2026-11-15"
+          assert c["workers_dev"] is False and c["preview_urls"] is False
+          assert c["vars"] == {"FISHING_PREVIEW_ENABLED":"false"}
+          assert c["durable_objects"] == {"bindings":[{"name":"FISHING_PREVIEW_ROOMS","class_name":"FishingPreviewRoom"}]}
+          assert c["migrations"] == [{"tag":"fishing-preview-v1","new_sqlite_classes":["FishingPreviewRoom"]}]
+          assert (p.parent / c["main"]).is_file()
+          print("PASS: disabled separate fishing Worker, no routes or shared production bindings")
+          PY
       - name: Install local workerd runtime
         run: |
           node --input-type=module - <<'NODE'
