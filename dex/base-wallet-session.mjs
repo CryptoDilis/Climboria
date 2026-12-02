@@ -15,6 +15,7 @@ export function initBaseWallet(doc=globalThis.document,{getProvider=()=>globalTh
   address.textContent="";status.textContent=message;connect.disabled=false;disconnect.disabled=true;
  };
  reset();
+ doc.defaultView?.addEventListener?.("pagehide",()=>reset("Base wallet session cleared locally. Connect again."));
  disconnect.addEventListener("click",()=>reset("Base wallet session cleared locally. No wallet permissions were revoked."));
  connect.addEventListener("click",async()=>{
   if(connect.disabled)return;
@@ -29,7 +30,12 @@ export function initBaseWallet(doc=globalThis.document,{getProvider=()=>globalTh
    const changed=()=>{if(epoch===attempt)reset("Wallet account or network changed. Connect again on Base.");};
    const events=["accountsChanged","chainChanged","disconnect"];
    cleanup=()=>{for(const event of events)try{provider.removeListener(event,changed);}catch{}};
-   for(const event of events)provider.on(event,changed);
+   for(const event of events){
+    if(epoch!==attempt)return;
+    provider.on(event,changed);
+    if(epoch!==attempt){try{provider.removeListener(event,changed);}catch{}return;}
+   }
+   if(epoch!==attempt)return;
    if(await provider.request({method:"eth_chainId"})!=="0x2105"){
     if(epoch===attempt)reset("Switch your wallet to Base mainnet (8453), then connect again.");return;
    }

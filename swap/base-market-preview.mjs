@@ -125,13 +125,14 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
   const status = doc.getElementById("baseMarketStatus");
   const results = doc.getElementById("baseMarketResults");
   if (!panel || !form || !input || !status || !results || typeof fetchImpl !== "function") return { ready:false };
-  let sequence = 0, activeController = null;
+  let sequence = 0, activeController = null, activeContract = null;
   let linkedPool = null, linkedContractIdentity = null;
   const baseSelected = () => doc.documentElement?.dataset?.climboriaSwapNetwork === "base";
   const reset = (message) => {
     ++sequence;
     if (activeController) activeController.abort();
     activeController = null;
+    activeContract = null;
     results.replaceChildren();
     status.textContent = message;
   };
@@ -206,6 +207,8 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     event.preventDefault();
     if (!baseSelected()) { reset("Base is not selected. No Base request sent."); return; }
     const contract = canonicalBaseAddress(input.value);
+    // Repeated explicit submits for the same in-flight identity must not restart the GET.
+    if (contract && activeController && activeContract === contract) return;
     reset("Checking live Base pool market data…");
     if (!contract) {
       status.textContent = "Enter the exact 0x-prefixed 40-hex Base ERC-20 address. Symbols are not unique.";
@@ -214,6 +217,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
     const request = sequence;
     const controller = new AbortController();
     activeController = controller;
+    activeContract = contract;
     const timeout = scope.setTimeout?.(() => controller.abort(), LOOKUP_TIMEOUT_MS);
     const current = () => request === sequence && baseSelected() && canonicalBaseAddress(input.value) === contract;
     try {
@@ -239,7 +243,7 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
       }
     } finally {
       if (timeout !== undefined) scope.clearTimeout?.(timeout);
-      if (request === sequence) activeController = null;
+      if (request === sequence) { activeController = null; activeContract = null; }
     }
   });
   doc.getElementById("chainBase")?.addEventListener("click", sync);
