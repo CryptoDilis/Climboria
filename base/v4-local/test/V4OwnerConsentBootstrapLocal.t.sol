@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.19;
 import {Enum} from "safe-contracts/common/Enum.sol";
+import {V4ReplacementConsentLocal} from "../src/V4ReplacementConsentLocal.sol";
 import {Safe} from "safe-contracts/Safe.sol";
 import {V4TransferGatedSafeLocal} from "../src/V4TransferGatedSafeLocal.sol";
 import {V4BurnAwareWitnessPolicyFactoryLocal} from "../src/V4BurnAwareWitnessPolicyFactoryLocal.sol";
@@ -217,5 +218,78 @@ contract V4OwnerConsentBootstrapLocalTest {
         bytes memory fresh=rotationData(account,control,intended[3],next);
         submit(account,address(account),fresh,recoverySignatures(account,address(account),fresh,surviving(),3));
         require(control.epoch()==2&&account.nonce()==3&&account.isOwner(next));
+    }
+    V4ReplacementConsentLocal consent;
+    Safe recoveryWallet;
+    V4TransferGatedSafeLocal recoveryGuard;
+    function consentFixture() private {
+        bootstrap();
+        recoveryWallet=Safe(payable(factory.wallet()));
+        recoveryGuard=V4TransferGatedSafeLocal(factory.guard());
+        consent=new V4ReplacementConsentLocal();
+        nominate(recoveryWallet,recoveryGuard,intended[3],vm.addr(0x89012));
+    }
+    function consentTerms() private view returns(V4ReplacementConsentLocal.Terms memory x){
+        x.guard=address(recoveryGuard);x.guardHash=x.guard.codehash;
+        x.wallet=address(recoveryWallet);x.epoch=recoveryGuard.epoch();
+        x.serial=recoveryGuard.rotationSerial();x.nonce=recoveryWallet.nonce();
+        x.previous=replacement(recoveryWallet,intended[3]);x.oldOwner=intended[3];
+        (, ,x.replacement,,)=recoveryGuard.pending();
+        x.from=block.timestamp;x.until=block.timestamp+1 hours;
+    }
+    function consentSig(V4ReplacementConsentLocal a,V4ReplacementConsentLocal.Terms memory x,uint256 key) private returns(bytes memory){
+        (uint8 v,bytes32 r,bytes32 s)=vm.sign(key,a.digest(x));return abi.encodePacked(r,s,v);
+    }
+    function testReplacementConsentExactReadyNominationAndExecution() public {
+        consentFixture();vm.warp(START+2 days);
+        V4ReplacementConsentLocal.Terms memory x=consentTerms();
+        bytes memory sig=consentSig(consent,x,0x89012);
+        require(consent.inspect(x,sig)==consent.digest(x));
+        require(recoveryWallet.nonce()==1&&recoveryGuard.epoch()==1);
+        bytes memory data=rotationData(recoveryWallet,recoveryGuard,x.oldOwner,x.replacement);
+        submit(recoveryWallet,address(recoveryWallet),data,recoverySignatures(recoveryWallet,address(recoveryWallet),data,surviving(),3));
+        require(recoveryWallet.isOwner(x.replacement)&&recoveryGuard.epoch()==2);
+        vm.expectRevert();consent.inspect(x,sig);
+    }
+    function testReplacementConsentRejectsWrongKeyAndVerifierReplay() public {
+        consentFixture();vm.warp(START+2 days);
+        V4ReplacementConsentLocal.Terms memory x=consentTerms();
+        bytes memory bad=consentSig(consent,x,keys[0]);
+        vm.expectRevert();consent.inspect(x,bad);
+        vm.expectRevert();consent.inspect(x,hex"");
+        bytes memory good=consentSig(consent,x,0x89012);
+        V4ReplacementConsentLocal other=new V4ReplacementConsentLocal();
+        vm.expectRevert();other.inspect(x,good);
+        require(consent.inspect(x,good)!=0);
+    }
+    function testReplacementConsentRejectsPrematureExpiredAndAlteredTerms() public {
+        consentFixture();
+        V4ReplacementConsentLocal.Terms memory x=consentTerms();
+        bytes memory sig=consentSig(consent,x,0x89012);
+        vm.expectRevert();consent.inspect(x,sig);
+        vm.warp(START+2 days);
+        x=consentTerms();sig=consentSig(consent,x,0x89012);
+        x.serial+=1;bytes memory bad=consentSig(consent,x,0x89012);
+        vm.expectRevert();consent.inspect(x,bad);
+        x=consentTerms();x.previous=address(1);bad=consentSig(consent,x,0x89012);
+        vm.expectRevert();consent.inspect(x,bad);
+        x=consentTerms();x.guardHash=bytes32(uint256(1));bad=consentSig(consent,x,0x89012);
+        vm.expectRevert();consent.inspect(x,bad);
+        x=consentTerms();vm.warp(x.until);
+        vm.expectRevert();consent.inspect(x,sig);
+    }
+    function testReplacementConsentRejectsStaleNonceAndCodeMutation() public {
+        consentFixture();vm.warp(START+2 days);
+        V4ReplacementConsentLocal.Terms memory x=consentTerms();
+        bytes memory sig=consentSig(consent,x,0x89012);
+        vm.etch(x.replacement,hex"60006000f3");vm.expectRevert();consent.inspect(x,sig);
+        vm.etch(x.replacement,hex"");
+        bytes memory data=abi.encodeCall(recoveryGuard.invalidateAuthorization,(recoveryGuard.epoch(),recoveryWallet.nonce()));
+        submit(recoveryWallet,address(recoveryGuard),data,recoverySignatures(recoveryWallet,address(recoveryGuard),data,surviving(),3));
+        vm.expectRevert();consent.inspect(x,sig);
+        x=consentTerms();sig=consentSig(consent,x,0x89012);
+        require(consent.inspect(x,sig)!=0);
+        vm.chainId(8453);vm.expectRevert();consent.inspect(x,sig);
+        vm.chainId(31337);require(consent.inspect(x,sig)!=0);
     }
 }
