@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPrivateResourceActivityRuntime} from './private-resource-activity-runtime.mjs';
+import {createPrivateResourceSessionCommands} from "./private-resource-session-commands.mjs";
 
 const SESSION='gathering-session-001',ACCOUNT='gathering-account-001',SEED='gathering-seed-001';
 function setup(){
@@ -74,4 +75,33 @@ test('terrace plant and harvest use the same durable clock and award legitimate 
  assert.equal(harvested.plot,'empty');
  assert.equal(harvested.award.itemId,'fiber');
  assert.equal((await r.inspectBackpack(SESSION)).backpack.stacks[0].quantity,1);
+});
+
+test('protected session commands expose only admitted movement, actions and backpack reads',async()=>{
+ const f=setup(),runtime=f.make(),commands=createPrivateResourceSessionCommands({runtime});
+ await runtime.initializeBackpack(SEED);
+ assert.equal(commands.attach('unknown-session-account').ok,false);
+ const player=commands.attach(SESSION,'forest-log');
+ assert.equal(player.ok,true);
+ assert.equal(commands.attach(SESSION,'farm-plot').reason,'resource-session-active');
+ const send=intent=>player.receive(JSON.stringify(intent));
+ assert.equal((await send({type:'tick'})).reason,'invalid-resource-packet');
+ assert.equal((await send({type:{toString:null,valueOf:null}})).reason,'invalid-resource-packet');
+ assert.equal((await send({type:'begin',action:'gather',site:'farm-plot'})).reason,'invalid-resource-packet');
+ assert.equal((await send({type:'begin',action:'harvest'})).reason,'invalid-site-action');
+ assert.equal((await send({type:'begin',action:'gather'})).ok,true);
+ assert.equal((await send({type:'status'})).pendingAction,'gather');
+ for(let n=0;n<4;n++)assert.deepEqual(await f.step(commands),{ok:true});
+ const state=await send({type:'status'});
+ assert.equal(state.pendingAction,null);
+ assert.deepEqual(state.completion,{ok:true,material:'wood'});
+ const inspection=await send({type:'inspect'});
+ assert.equal(inspection.backpack.stacks[0].quantity,1);
+ assert.equal(inspection.world.woodReady,false);
+ player.close();
+ assert.equal((await send({type:'status'})).reason,'resource-session-closed');
+ const resumed=commands.attach(SESSION,'forest-log');
+ assert.equal((await resumed.receive('{"type":"inspect"}')).backpack.stacks[0].quantity,1);
+ f.revoke();
+ assert.equal((await resumed.receive('{"type":"inspect"}')).reason,'unverified-resource-owner');
 });
