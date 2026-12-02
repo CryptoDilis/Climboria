@@ -30,7 +30,7 @@ function classify(name,status,j,expectedSwapEnabled){
  assert.equal(j.execution,"unsupported");
  if(status===200&&isPublicPricingReady(j))return {state:"indicative pricing configured; quota and prices untested",sha:j.deployedGitSha,ready:true};
  if((status===200||status===503)&&j.pricingDisabled===true&&j.publicPricingReady!==true)return {state:"pricing disabled or expired",sha:sha(j.deployedGitSha)?j.deployedGitSha:null,ready:false};
- if(status===503&&j.publicPricingReady!==true)return {state:"not ready",sha:sha(j.deployedGitSha)?j.deployedGitSha:null};
+ if(status===503&&j.publicPricingReady!==true)return {state:"not ready",sha:sha(j.deployedGitSha)?j.deployedGitSha:null,ready:false};
  throw Error("Inconsistent Base pricing health");
 }
 async function probe(name,url,fetchImpl=fetch,expectedSwapEnabled=reviewedSwapProviderExpectation()){
@@ -71,6 +71,7 @@ async function selfTest(){
  assert.throws(()=>classify("DEX provider",200,{enabled:false,unexpected:true},true));
  assert.equal(classify("Swap health",503,{...h,ok:false}).ready,false);
  assert.equal(classify("Base pricing health",503,{...p,pricingDisabled:true,publicPricingReady:false}).ready,false);
+ assert.equal(classify("Base pricing health",503,{...p,publicPricingReady:false}).ready,false);
  assert.equal(classify("Base pricing health",200,p).ready,true);
  let calls=0;
  await assert.rejects(()=>probe("Swap health","https://example.invalid",async()=>{calls++;}));
