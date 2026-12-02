@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {manifestBytes,manifestId,verifyStagedManifest} from './staged_manifest_auth.mjs';
@@ -36,8 +36,33 @@ test('actual local staged admission ABI is recomputed and unanimously authentica
  assert.equal(number(nonce),'0');assert.equal(number(epoch),'1');
  assert.equal(number(calendar),number(observationTimestamp));assert.equal(number(observationBlock),'123');
  const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd,encoding:'utf8'}).trim();
- // This is a local compiler artifact digest, not the later clean-build bundle digest.
- const compilerEvidenceSha256=sha(readFileSync(join(cwd,'out/V4StagedGenesisAdmissionLocal.sol/V4StagedGenesisAdmissionLocal.json')));
+ // Require both clean capture files from this exact CI checkout; no fallback to
+ // a standalone raw artifact digest. Compare the actual integration build too.
+ const buildA=readFileSync(process.env.V4_BUILD_A),buildB=readFileSync(process.env.V4_BUILD_B);
+ assert.ok(buildA.equals(buildB),'clean compiler evidence mismatch');
+ const bundle=JSON.parse(buildA);
+ assert.equal(bundle.schema,'climb-v4-local-artifacts-v1');
+ assert.equal(bundle.releaseStatus,'TESTNET_NO_GO_MAINNET_NO_GO');
+ assert.equal(bundle.commit,sourceCommit);
+ assert.equal(Object.keys(bundle.contracts).length,80);
+ assert.deepEqual(bundle.dependencies,{'openzeppelin-contracts':'dc44c9f1a4c3b10af99492eed84f83ed244203f6',
+  'safe-contracts':'bf943f80fec5ac647159d26161446ac5d716a294'});
+ const name='V4StagedGenesisAdmissionLocal',entry=bundle.contracts[name+'.sol:'+name];
+ const artifact=JSON.parse(readFileSync(join(cwd,'out',name+'.sol',name+'.json')));
+ const code=artifact.deployedBytecode.object;
+ assert.match(code,/^0x(?:[0-9a-fA-F]{2})+$/);
+ assert.deepEqual(entry.runtimeTemplate.immutableReferences,{});
+ assert.deepEqual(entry.runtimeTemplate.linkReferences,{});
+ assert.deepEqual(artifact.deployedBytecode.immutableReferences??{},{});
+ assert.deepEqual(artifact.deployedBytecode.linkReferences??{},{});
+ const raw=Buffer.from(code.slice(2),'hex');
+ assert.equal(raw.length,entry.runtimeTemplate.bytes);
+ assert.equal(sha(raw),entry.runtimeTemplate.sha256);
+ assert.equal(keccak(raw.toString('hex')),admissionHash);
+ assert.equal(entry.compiler.startsWith('0.8.19+'),true);
+ assert.equal(entry.settings.evmVersion,'london');
+ assert.deepEqual(entry.settings.optimizer,{enabled:true,runs:200});
+ const compilerEvidenceSha256=sha(buildA);
  // Explicitly synthetic observation identifier, NOT an Ethereum block hash.
  const observationHash=sha(Buffer.from('CLIMB_V4_SYNTHETIC_FORGE_OBSERVATION_V1\0'+a.hex+b.hex,'ascii'));
  const t=BigInt(number(observationTimestamp));
@@ -51,10 +76,19 @@ test('actual local staged admission ABI is recomputed and unanimously authentica
  const pinned=ks.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
  const signed=y=>ks.map((k,i)=>({key:pinned[i],signature:sign(null,manifestBytes(y),k.privateKey).toString('hex')}));
  const expected=Object.freeze({...x}),id=manifestId(expected),now=(t+2n).toString();
- const result=verifyStagedManifest(x,signed(x),expected,pinned,id,now);
+ const signatures=signed(x);
+ const result=verifyStagedManifest(x,signatures,expected,pinned,id,now);
  assert.equal(result.authorization,false);assert.equal(result.admissionEvidence,admissionEvidence);
  assert.equal(result.manifestId,id);
  const changed={...x,admissionEvidence:sha(Buffer.from('different observation'))};
  assert.throws(()=>verifyStagedManifest(changed,signed(changed),expected,pinned,id,now),/EXTERNAL_MANIFEST_MISMATCH/);
  assert.throws(()=>verifyStagedManifest(x,signed(x),expected,pinned,id,x.expiresAt),/STALE_MANIFEST/);
+ const changedBuild={...x,compilerEvidenceSha256:sha(Buffer.from('different compiler evidence'))};
+ assert.throws(()=>verifyStagedManifest(changedBuild,signed(changedBuild),expected,pinned,id,now),/EXTERNAL_MANIFEST_MISMATCH/);
+ // Export only fixture public keys and signatures. Never export private keys.
+ writeFileSync(process.env.V4_OBSERVED_MANIFEST_OUTPUT,JSON.stringify({
+  schema:'climb-v4-local-observed-manifest-evidence-v1',status:'SYNTHETIC_EVIDENCE_ONLY_NO_GO',
+  authorization:false,observationKind:'FORGE_SYNTHETIC_NOT_CHAIN_HEADER',compilerEvidenceKind:'EXACT_BUILD_A_FILE_SHA256',
+  manifest:x,manifestId:id,reviewerPublicKeys:pinned,signatures,verifiedAt:now,result
+ },null,2)+'\n',{flag:'wx'});
 });
