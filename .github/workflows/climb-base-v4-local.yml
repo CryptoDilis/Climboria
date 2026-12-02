@@ -45,7 +45,7 @@ jobs:
       - name: Synthetic legacy manifest validation
         run: python3 -m unittest discover -s scripts -p 'test_legacy_*.py' -v
       - name: Synthetic legacy source authorization
-        run: node --test scripts/legacy_source_auth.test.mjs scripts/legacy_dual_auth.test.mjs scripts/legacy_ledger.test.mjs scripts/legacy_e2e.test.mjs scripts/legacy_witness.test.mjs scripts/legacy_witness_fence.test.mjs scripts/legacy_strict_input.test.mjs scripts/staged_manifest_auth.test.mjs scripts/staged_manifest_e2e.test.mjs
+        run: node --test scripts/legacy_source_auth.test.mjs scripts/legacy_dual_auth.test.mjs scripts/legacy_ledger.test.mjs scripts/legacy_e2e.test.mjs scripts/legacy_witness.test.mjs scripts/legacy_witness_fence.test.mjs scripts/legacy_strict_input.test.mjs scripts/staged_manifest_auth.test.mjs
       - name: Local genesis regressions and fuzz
         run: |
           set -euo pipefail
@@ -87,6 +87,15 @@ jobs:
           python3 scripts/factory_pin_evidence.py "$RUNNER_TEMP/v4-artifacts/build-a.json" "$RUNNER_TEMP/v4-artifacts/build-b.json" "$(git rev-parse HEAD)" "$RUNNER_TEMP/v4-artifacts/factory-pin-candidate.json"
           cd "$RUNNER_TEMP/v4-artifacts"
           sha256sum build-a.json build-b.json factory-pin-candidate.json > SHA256SUMS
+      - name: Authenticate observed manifest against both clean compiler builds
+        run: |
+          set -euo pipefail
+          V4_BUILD_A="$RUNNER_TEMP/v4-artifacts/build-a.json" \
+          V4_BUILD_B="$RUNNER_TEMP/v4-artifacts/build-b.json" \
+          V4_OBSERVED_MANIFEST_OUTPUT="$RUNNER_TEMP/v4-artifacts/observed-manifest.json" \
+          node --test scripts/staged_manifest_e2e.test.mjs
+          cd "$RUNNER_TEMP/v4-artifacts"
+          sha256sum observed-manifest.json >> SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-reproducible-artifacts
