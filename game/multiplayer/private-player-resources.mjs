@@ -1,24 +1,26 @@
 // Private player resource fixture; deliberately separate from NPC synthetic stock.
-export function createPrivatePlayerResources({roomId,storage,resolveOwner,resolveAction,resolveTick}={}){
+export function createPrivatePlayerResources({roomId,storage,resolveOwner,resolveAction,resolveTick,materialAward=null}={}){
  const ROOM='preview-player-resources-fixture',MAX=Number.MAX_SAFE_INTEGER,CAP=20,GROWTH=3,REGROWTH=2;
  const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
  const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,100}$/.test(v);
  const deny=reason=>({ok:false,reason});
- if(roomId!==ROOM||typeof storage?.transaction!=='function'||[resolveOwner,resolveAction,resolveTick].some(f=>typeof f!=='function'))throw Error('Explicit private resource authority required');
+ if(roomId!==ROOM||typeof storage?.transaction!=='function'||[resolveOwner,resolveAction,resolveTick].some(f=>typeof f!=='function')||(materialAward!==null&&typeof materialAward!=='function'))throw Error('Explicit private resource authority required');
+ // Same world namespace; legacy synthetic stock cannot silently switch modes.
+ const version=materialAward===null?1:2;
  const key='game:preview:resources:v1:'+ROOM,stockKey=a=>key+':stock:'+a;
  let unavailable=false;
- function owner(s){const p=resolveOwner(s,ROOM);return p?.sessionId===s&&p.roomId===ROOM&&idOk(p.accountId)?p.accountId:null;}
+ function owner(s){const p=resolveOwner(s,ROOM);return p?.sessionId===s&&p.roomId===ROOM&&idOk(p.accountId)&&(!materialAward||(p.registered===true&&p.actorType==='player'))?p.accountId:null;}
  function state(p){
-  if(p===undefined)return {version:1,tick:0,revision:0,woodReadyAt:0,plot:null};
-  if(!p||p.version!==1||!int(p.tick,0,MAX)||!int(p.revision,p.tick,MAX)||!int(p.woodReadyAt,0,MAX)||p.woodReadyAt-p.tick>REGROWTH)return null;
+  if(p===undefined)return {version,tick:0,revision:0,woodReadyAt:0,plot:null};
+  if(!p||p.version!==version||!int(p.tick,0,MAX)||!int(p.revision,p.tick,MAX)||!int(p.woodReadyAt,0,MAX)||p.woodReadyAt-p.tick>REGROWTH)return null;
   if(p.plot!==null&&(!p.plot||!idOk(p.plot.accountId)||!int(p.plot.readyAt,GROWTH,MAX)||p.plot.readyAt-p.tick>GROWTH))return null;
   return p;
  }
  function stock(p,a){
   if(p===undefined)return {version:1,accountId:a,wood:0,fiber:0};
-  return p&&p.version===1&&p.accountId===a&&int(p.wood,0,CAP)&&int(p.fiber,0,CAP)?p:null;
+  return p&&p.version===1&&p.accountId===a&&int(p.wood,0,CAP)&&int(p.fiber,0,CAP)&&(!materialAward||(p.wood===0&&p.fiber===0))?p:null;
  }
- const view=(p,a,r)=>({ok:true,tick:p.tick,revision:p.revision,woodReady:p.tick>=p.woodReadyAt,plot:p.plot===null?'empty':p.tick>=p.plot.readyAt?'ripe':'growing',ownedByYou:p.plot?.accountId===a,stock:{wood:r.wood,fiber:r.fiber}});
+ const view=(p,a,r)=>({ok:true,tick:p.tick,revision:p.revision,woodReady:p.tick>=p.woodReadyAt,plot:p.plot===null?'empty':p.tick>=p.plot.readyAt?'ripe':'growing',ownedByYou:p.plot?.accountId===a,stock:{wood:r.wood,fiber:r.fiber},...(materialAward?{awardDestination:'backpack'}:{})});
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  async function tx(fn){if(unavailable)return deny('resource-storage-unavailable');try{return await storage.transaction(fn);}catch{unavailable=true;return deny('resource-storage-unavailable');}}
  function tickProof(i){const p=resolveTick(i,ROOM);return p?.roomId===ROOM&&p.tickId===i&&int(p.sequence,1,MAX)?{sequence:p.sequence}:null;}
@@ -60,21 +62,31 @@ export function createPrivatePlayerResources({roomId,storage,resolveOwner,resolv
     next.plot={accountId:a,readyAt:p.tick+GROWTH};
    }else if(q.action==='gather'){
     if(p.tick<p.woodReadyAt)return deny('resource-node-depleted');
-    if(r.wood>=CAP)return deny('resource-stock-full');
+    if(!materialAward&&r.wood>=CAP)return deny('resource-stock-full');
     if(p.tick>MAX-REGROWTH)return deny('resource-clock-exhausted');
-    next.woodReadyAt=p.tick+REGROWTH;earned.wood++;
+    next.woodReadyAt=p.tick+REGROWTH;if(!materialAward)earned.wood++;
    }else{
     if(p.plot?.accountId!==a)return deny('resource-plot-not-owned');
     if(q.action==='harvest'){
      if(p.tick<p.plot.readyAt)return deny('resource-crop-unripe');
-     if(r.fiber>=CAP)return deny('resource-stock-full');
-     earned.fiber++;
+     if(!materialAward&&r.fiber>=CAP)return deny('resource-stock-full');
+     if(!materialAward)earned.fiber++;
     }
     next.plot=null;
    }
+   const earns=q.action==='gather'||q.action==='harvest';
+   let award=null;
+   if(earns&&materialAward){
+    // Trusted composition hook shares this transaction. It validates the
+    // registered owner and exact action again and writes the backpack receipt.
+    if(!valid())return deny('unverified-resource-action');
+    award=await materialAward(t,{sessionId:s,accountId:a,actionId:i,action:q.action,site:q.site,revision:q.revision});
+    if(!award?.ok)return deny(award?.reason??'material-award-denied');
+    if(!valid())throw Error('Resource authority changed during material award');
+   }
    await t.put(key,next);if(!valid())throw Error('Resource authority changed during write');
-   if(q.action==='gather'||q.action==='harvest'){await t.put(stockKey(a),earned);if(!valid())throw Error('Resource receipt authority changed');}
-   return view(next,a,earned);
+   if(earns&&!materialAward){await t.put(stockKey(a),earned);if(!valid())throw Error('Resource receipt authority changed');}
+   return {...view(next,a,earned),...(award?{award}: {})};
   });
  }
  return Object.freeze({inspect,advance,act,reviewedForProduction:false});

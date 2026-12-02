@@ -41,13 +41,13 @@ function loadProfile(occupied, slots, grams, capacityGrams) {
 }
 
 export function createPrivatePersonalStorage({
-  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null, durableFishing = null,
+  roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null, durableFishing = null, resolveResourceMaterial = null,
   clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
   capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
-      [resolveUpgrade, resolveRepair, resolveCombatWear, resolveFishingCatch].some(fn => fn !== null && typeof fn !== 'function') ||
+      [resolveUpgrade, resolveRepair, resolveCombatWear, resolveFishingCatch, resolveResourceMaterial].some(fn => fn !== null && typeof fn !== 'function') ||
       (durableFishing !== null && (resolveFishingCatch !== null || typeof durableFishing.readProof !== 'function' || typeof durableFishing.markSettled !== 'function')) ||
       typeof clock !== 'function' ||
       [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
@@ -186,6 +186,48 @@ export function createPrivatePersonalStorage({
       if (owner(session) !== account) return deny('storage-owner-unverified');
       return profile(record, account) ?? deny('invalid-storage-state');
     });
+  }
+
+  // Only a trusted resource ledger may call this hook inside its own world
+  // transaction. Fixed recipe-compatible material IDs, no caller quantity,
+  // item, currency or client-origin proof accepted.
+  async function applyResourceMaterialInTransaction(tx, {sessionId,accountId,actionId,action,site,revision}={}) {
+    if (unavailable || !resolveResourceMaterial || !idOk(sessionId) || !idOk(accountId) ||
+        !idOk(actionId) || !int(revision,0,Number.MAX_SAFE_INTEGER-1) ||
+        !['gather','harvest'].includes(action) || site !== (action==='gather'?'forest-log':'farm-plot'))
+      return deny('material-award-denied');
+    const itemId = action==='gather'?'wood':'fiber';
+    const revalidate = () => {
+      const p=resolveResourceMaterial(sessionId,actionId,ROOM);
+      return owner(sessionId)===accountId && p?.roomId===ROOM && p.sessionId===sessionId &&
+        p.accountId===accountId && p.actionId===actionId && p.action===action && p.site===site &&
+        p.revision===revision && p.verified===true && p.completed===true && p.inRangeThroughout===true;
+    };
+    if(!revalidate())return deny('material-award-denied');
+    const item=resolveItem(itemId,ROOM);
+    if(item?.id!==itemId || item.slot!=null || !int(item.weightGrams,1,100_000) ||
+        !int(item.stackLimit,1,10_000))return deny('material-item-unavailable');
+    const receipt=PREFIX+'resource-receipt:'+actionId;
+    if(await tx.get(receipt)!==undefined)return deny('material-action-replay');
+    const key=PREFIX+'account:'+accountId,record=await tx.get(key);
+    if(!profile(record,accountId) || record.deadBy!==undefined ||
+        record.revision===Number.MAX_SAFE_INTEGER || !revalidate())return deny('material-storage-denied');
+    const existing=record.backpack.find(stack=>stack.item===itemId && stack.quantity<item.stackLimit &&
+      !Object.hasOwn(stack,'durability') && !Object.hasOwn(stack,'enhancementLevel') && !Object.hasOwn(stack,'enhancementHistory'));
+    const stackId=existing?.id??actionId;
+    const currentOwner=await tx.get(stackKey(stackId));
+    if(existing?currentOwner!==accountId:currentOwner!==undefined)return deny('material-stack-ownership-denied');
+    const backpack=existing?record.backpack.map(stack=>stack.id===stackId?{...stack,quantity:stack.quantity+1}:stack):
+      [...record.backpack,{id:stackId,item:itemId,quantity:1}];
+    const next={...record,revision:record.revision+1,backpack};
+    const view=profile(next,accountId);
+    if(!view||view.backpack.grams>view.backpack.capacityGrams)return deny('storage-destination-full');
+    if(!revalidate())return deny('material-award-denied');
+    await tx.put(key,next);
+    if(!existing)await tx.put(stackKey(stackId),accountId);
+    await tx.put(receipt,{version:1,accountId,actionId,itemId,stackId,revision:next.revision});
+    if(!revalidate())throw Error('Material authority changed during settlement');
+    return {ok:true,actionId,itemId,quantity:1,revision:next.revision};
   }
 
   // Private nonfinancial settlement. Only an independently trusted durable
@@ -533,6 +575,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, validateRecord, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }

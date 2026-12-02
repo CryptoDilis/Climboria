@@ -1,0 +1,15 @@
+# Protected Material Acquisition Checkpoint
+
+2026-12-02 PHT. Game only; private authority candidate. #1362 exact head `71bc986045474b75da39c376483b06cc433d80c9` passed all 4 returned workflows ([local runtime](https://github.com/CryptoDilis/Climboria/actions/runs/46800442915)), merged `b948d06564b4c8cfb9974e33855ac3659227478e`. Fishing preview stays disabled.
+
+## Implementation
+
+Existing resource ledger has synthetic stock; optional protected mode now shares the exact world transaction with personal storage material settlement. Registered owner, verified server action proof, expected world revision, node regrowth/plot ownership and growth, global action receipt, inventory ownership, slots and weight are checked before committing. Gather produces one recipe-compatible wood unit; harvest one fiber unit. No synthetic stock credit in protected mode, no silent conversion of legacy resource state, no CP/CLIMB or token distribution. A failed backpack settlement leaves the resource available. Revocation rolls back the transaction. Existing legacy fixture preserved. Five integrated tests added, exact-head CI required.
+
+## Next
+
+Bind actual server-owned resource activity/contact proofs to authored terrain, implement trusted tick lifecycle, review material catalog and crafting integration, then protected equipment repair. The callback proofs are still private fixture boundaries, not proof of real-world gathering or production readiness. Do not enable public reward routes. Verify fresh CI, record merged evidence and maintain existing security gates.
+
+## CI regression follow-up — 2026-12-02 PHT
+
+[#1366](https://github.com/CryptoDilis/Climboria/pull/1366) at `8efcbc782fb72d0a7941702eb5871902d938c74a` passed Server Authority but the [real Workerd smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46828300644) observed an idle cast before the bite. The private fishing scheduler now runs every 50 ms, leaving headroom before the unchanged 100 ms authoritative observation limit. Local cast, socket and material tests passed (16 total), real Workerd WebSocket and SQLite smoke passed on repeated runs, and the pinned runtime dependency audit found zero vulnerabilities. Fresh hosted checks and merge are pending. Public Alpha and protected activation remain gated.
