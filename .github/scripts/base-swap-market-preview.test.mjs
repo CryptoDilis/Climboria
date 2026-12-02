@@ -144,7 +144,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=4"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=5"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.delete('pool');u.searchParams.set('from'"));
@@ -451,9 +451,9 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=4"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=4"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=6"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=5"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=5"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=7"/);
 });
 
 
@@ -603,4 +603,32 @@ test("Swap mobile workspace uses roving focus and keyboard navigation without mo
  const dex=readFileSync(new URL("../../dex/index.html",import.meta.url),"utf8");
  assert.ok(dex.includes("dex-mobile-navigation-accessibility"));
  assert.ok(dex.includes("window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'"));
+});
+
+test("repeated Base submits reuse the pending lookup without aborting or restarting it",async()=>{
+ let calls=0,release,signal;
+ const {ids}=fixture(async(url,opts)=>{calls++;signal=opts.signal;await new Promise(r=>release=r);return new Response(JSON.stringify({pairs:[pair()]}),{headers:{"content-type":"application/json"}});},{network:"base"});
+ ids.baseMarketContract.value=BASE_TOKEN;
+ const pending=ids.baseMarketForm.emit("submit");
+ await ids.baseMarketForm.emit("submit");
+ assert.equal(calls,1);assert.equal(signal.aborted,false);
+ release();await pending;
+ assert.equal(ids.baseMarketResults.children.length,3);
+ const fresh=ids.baseMarketForm.emit("submit");assert.equal(calls,2);release();await fresh;
+});
+test("secondary research deduplicates only an identical pending chain and contract",async()=>{
+ const {initSecondaryEvmResearch}=await import("../../swap/secondary-evm-research.mjs");
+ const ids=Object.fromEntries(["secondaryEvmResearch","secondaryEvmForm","secondaryEvmChain","secondaryEvmContract","secondaryEvmStatus","secondaryEvmResults"].map(k=>[k,new El()]));
+ const doc={documentElement:{dataset:{climboriaSwapNetwork:"base"}},getElementById:id=>ids[id],createElement:()=>new El(),addEventListener(){}};
+ let calls=0;const requests=[];
+ const fetchImpl=async(url,opts)=>{calls++;await new Promise(release=>requests.push({release,signal:opts.signal}));return new Response(JSON.stringify({pairs:[pair({chainId:"ethereum"}),pair({chainId:"bsc"})]}),{headers:{"content-type":"application/json"}})};
+ initSecondaryEvmResearch({doc,scope:{setTimeout,clearTimeout,location:{search:""},addEventListener(){}},fetchImpl});
+ ids.secondaryEvmChain.value="1";ids.secondaryEvmContract.value=BASE_TOKEN;
+ const first=ids.secondaryEvmForm.emit("submit");await ids.secondaryEvmForm.emit("submit");
+ assert.equal(calls,1);assert.equal(requests[0].signal.aborted,false);
+ ids.secondaryEvmChain.value="56";ids.secondaryEvmChain.emit("change");ids.secondaryEvmContract.value=BASE_TOKEN;
+ const second=ids.secondaryEvmForm.emit("submit");assert.equal(calls,2);assert.equal(requests[0].signal.aborted,true);
+ requests[0].release();await first;assert.equal(ids.secondaryEvmResults.children.length,0);
+ requests[1].release();await second;assert.equal(ids.secondaryEvmResults.children.length,1);assert.match(ids.secondaryEvmResults.children[0].children[1].textContent,/BNB Chain/);
+ const third=ids.secondaryEvmForm.emit("submit");assert.equal(calls,3);requests[2].release();await third;
 });
