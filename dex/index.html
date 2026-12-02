@@ -1481,6 +1481,20 @@ async function prepareJupiterSwap(){
  }catch(e){status.textContent='Swap preparation failed: '+e.message;review.hidden=true;review.innerHTML='';}
  finally{button.disabled=false;button.textContent='Prepare wallet-reviewed swap';}
 }
+function renderNativeSwapObservation(httpStatus,result){
+ const status=$('quoteStatus'),review=$('swapReview');
+ const pending=httpStatus===202&&result&&result.status==='PendingConfirmation'&&result.confirmation==='unverified'&&result.settledOnChain===false&&typeof result.signature==='string'&&/^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(result.signature);
+ status.textContent='Swap outcome is not independently confirmed. Check wallet and transaction status; do not blindly resubmit.';
+ review.innerHTML='';
+ if(pending){
+  const label=document.createElement('p');
+  label.textContent='Reported transaction ID (unverified): '+result.signature;
+  const link=document.createElement('a');
+  link.href='https://solscan.io/tx/'+encodeURIComponent(result.signature);
+  link.target='_blank';link.rel='noopener noreferrer';link.textContent='Inspect transaction on Solscan';
+  review.append(label,link);
+ }
+}
 async function signAndExecuteJupiterSwap(){
  const status=$('quoteStatus'),button=$('signExecuteSwap');
  if(!pendingSwapOrder||!walletProvider||!connectedWallet){status.textContent='Prepared order or wallet session is missing. Prepare a fresh order.';return;}
@@ -1495,15 +1509,10 @@ async function signAndExecuteJupiterSwap(){
   if(pendingSwapOrder.order.lastValidBlockHeight!==undefined&&pendingSwapOrder.order.lastValidBlockHeight!==null){const blockHeight=Number(pendingSwapOrder.order.lastValidBlockHeight);if(!Number.isSafeInteger(blockHeight)||blockHeight<=0)throw new Error('Jupiter returned an invalid last-valid block height.');payload.lastValidBlockHeight=blockHeight;}
   const response=await fetch(swapConfig.apiBase.replace(/\/$/,'')+'/api/swap/execute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const result=await response.json();
-  if(!response.ok)throw new Error(result.error||'Execution request failed (HTTP '+response.status+')');
-  if(result.status==='Success'&&result.code===0&&result.signature){
-   status.textContent='Swap confirmed by Jupiter. Signature: '+result.signature;
-   $('swapReview').innerHTML='<div class="quote-result"><small>Confirmed transaction</small><b>'+esc(result.signature)+'</b></div><a target="_blank" rel="noopener" href="https://solscan.io/tx/'+encodeURIComponent(result.signature)+'">View on Solscan</a>';
-  }else{
-   status.textContent='Swap not confirmed: '+(result.error||'Jupiter reported '+(result.status||'unknown')+' / code '+result.code)+'. Do not retry until wallet and transaction status are checked.';
-  }
+  // Native execution is gated. Even a provider Success is not authenticated chain finality.
+  renderNativeSwapObservation(response.status,result);
   pendingSwapOrder=null;
- }catch(e){status.textContent='Swap was not confirmed: '+e.message+'. Check wallet activity before attempting another swap.';pendingSwapOrder=null;}
+ }catch(e){renderNativeSwapObservation(0,null);pendingSwapOrder=null;}
  finally{button.disabled=false;button.textContent='Review in wallet & sign';}
 }
 async function requestJupiterQuote(){
