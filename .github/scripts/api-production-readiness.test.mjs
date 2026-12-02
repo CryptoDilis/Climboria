@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { probeProductionApi, classifyReadOnlyApiFailure, SOL } from "./api-production-readiness.mjs";
+import { probeProductionApi, classifyReadOnlyApiFailure, SOL, expectedSwapProviderFromSource, reviewedSwapProviderExpectation } from "./api-production-readiness.mjs";
 import { runExactRevisionReadinessProbe } from "./api-production-readiness-retry.mjs";
 
 const ORIGIN = "https://climboria.fun";
@@ -413,4 +413,24 @@ test("deployment runner requires exact pin and is wired to production-readiness 
   assert.match(deployment, /CLIMBORIA_EXPECTED_DEPLOY_SHA: \${\{ github\.sha \}\}/);
   assert.match(readiness, /"\.github\/scripts\/api-production-readiness-retry\.mjs"/);
   assert.match(readiness, /node --check \.github\/scripts\/api-production-readiness-retry\.mjs/);
+});
+
+test("reviewed Swap source gate determines ON or OFF without trusting live status",()=>{
+ const source=["const THIRD_PARTY_JUPITER_WIDGET_APPROVED = true;","const THIRD_PARTY_JUPITER_DEX_APPROVED = false;","const SIGNABLE_ORDER_SECURITY_REVIEW_COMPLETE = false;","const EXECUTION_SECURITY_REVIEW_COMPLETE = false;"].join("\n");
+ assert.equal(expectedSwapProviderFromSource(source),true);
+ assert.equal(expectedSwapProviderFromSource(source.replace("= true;","= false;")),false);
+ for(const bad of [source+"\n"+source,source.replace("DEX_APPROVED = false","DEX_APPROVED = true"),source.replace("REVIEW_COMPLETE = false","REVIEW_COMPLETE = true"),source.replace("WIDGET_APPROVED = true","WIDGET_APPROVED = 1")])assert.throws(()=>expectedSwapProviderFromSource(bad));
+ assert.equal(typeof reviewedSwapProviderExpectation(),"boolean");
+});
+test("source-OFF rollback requires exact OFF status and retains all quote and execution checks",async()=>{
+ const off=()=>fixture({swapStatus:Response.json({enabled:false},{headers:{"access-control-allow-origin":ORIGIN,"cache-control":"no-store"}})});
+ const f=off();
+ const result=await runExactRevisionReadinessProbe({expectedRevision:REVISION,expectedSwapEnabled:false,probeImpl:opts=>probeProductionApi({...opts,fetchImpl:f.fakeFetch})});
+ assert.ok(result.checks.includes("Third-party Swap provider remains source-disabled"));
+ assert.ok(result.checks.includes("Independent Solana DEX provider remains source-disabled"));
+ assert.ok(result.checks.includes("On-chain execute remains fail-closed"));
+ assert.ok(result.checks.includes("Real Jupiter SOL/USDC quote preview (no transaction)"));
+ await assert.rejects(probeProductionApi({fetchImpl:fixture().fakeFetch,expectedSwapEnabled:false}),/source approval differs/);
+ await assert.rejects(probeProductionApi({fetchImpl:off().fakeFetch,expectedSwapEnabled:true}),/source approval differs/);
+ await assert.rejects(probeProductionApi({expectedSwapEnabled:"false",fetchImpl:()=>{throw Error("unexpected network request")}}),/must be boolean/);
 });
