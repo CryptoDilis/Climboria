@@ -346,4 +346,53 @@ contract V4TransferGatedSafeLocalTest {
         reject(abi.encodeCall(guard.bindGenesis,(binding())),3);
         require(token.burnEnabled());
     }
+    function recoveryPrev(address oldOwner) private view returns(address){
+        address[] memory owners=wallet.getOwners();
+        for(uint256 i;i<owners.length;++i)if(owners[i]==oldOwner)return i==0?address(1):owners[i-1];
+        revert("missing owner");
+    }
+    function recoveryRotate(address oldOwner,address next) private {
+        quorum(abi.encodeCall(guard.scheduleRotation,(guard.epoch(),recoveryPrev(oldOwner),oldOwner,next,block.timestamp,block.timestamp+1 hours)));
+        vm.warp(block.timestamp+2 days);
+        bytes memory data=abi.encodePacked(abi.encodeCall(wallet.swapOwner,(recoveryPrev(oldOwner),oldOwner,next)),guard.rotationSerial());
+        bytes memory signatures=sigsTo(address(wallet),data,3);
+        require(wallet.execTransaction(address(wallet),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signatures));
+        require(!wallet.isOwner(oldOwner)&&wallet.isOwner(next));guard.validateConfig();
+    }
+    function assertRecoveryBalances(uint256 burned) private view {
+        require(token.burnEnabled()&&token.totalBurned()==burned&&token.totalSupply()==token.initialSupply()-burned);
+        require(token.balanceOf(MARKETING)==3111111108000-burned);
+        for(uint256 i;i<11;++i)require(token.balanceOf(token.reserves(i))==token.reserveAmount(i));
+        require(address(guard.token())==address(token)&&guard.registry().memberCount()==5);
+    }
+    function testPostbindingRecoveryPreservesReservesAndInvalidatesOldWitnessSchedule() public {
+        bytes32[9] memory empty;
+        quorum(legacy(false,empty));
+        vm.prank(MARKETING);token.burn(13);
+        recoveryRotate(address(0x104),vm.addr(0x89012));
+        recoveryRotate(address(0x105),vm.addr(0x90123));
+        // Sign the old schedule at the current timestamp to isolate epoch rejection.
+        bytes32[9] memory old=packedSignatures();
+        require(guard.epoch()==3&&wallet.getThreshold()==3);
+        assertRecoveryBalances(13);
+        reject(legacy(true,old),3);
+        keys[1]=0x89012;keys[2]=0x90123;
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[i],keys[j])=(keys[j],keys[i]);
+        quorum(legacy(false,empty));vm.warp(block.timestamp+2 days);
+        reject(legacy(true,old),3);
+        quorum(legacy(true,packedSignatures()));
+        require(V4BurnAwareLegacyReserveLocal(token.reserves(10)).active());
+        assertRecoveryBalances(13);
+    }
+    function testPostbindingRecoveryRejectsStaleSignedNonceAndBelowQuorum() public {
+        bytes memory old=abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),wallet.nonce()));
+        bytes memory signed=sigs(old,3);
+        recoveryRotate(address(0x104),vm.addr(0x89012));
+        uint256 nonce=wallet.nonce();
+        vm.expectRevert();wallet.execTransaction(address(guard),0,old,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),signed);
+        bytes memory fresh=abi.encodeCall(guard.invalidateAuthorization,(guard.epoch(),nonce));
+        reject(fresh,2);require(wallet.nonce()==nonce&&guard.epoch()==2);
+        quorum(fresh);require(wallet.nonce()==nonce+1);
+        assertRecoveryBalances(0);
+    }
 }
