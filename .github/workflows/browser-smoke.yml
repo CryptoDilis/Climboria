@@ -512,6 +512,10 @@ jobs:
                 if(url.includes('/tokens/v1/solana/')) return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(poolData.pairs)});
                 return route.fulfill({status:200,contentType:'application/json',body:'{}'});
               });
+              // Keep the cross-origin frame lifecycle real, but isolate this
+              // history test from mutable vendor scripts and network latency.
+              // Separate chart acceptance tests cover actual vendor delivery.
+              await page.route('https://dexscreener.com/solana/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Chart fixture</title><main id="chart-ready">Pool chart fixture</main>'}));
               await page.addInitScript(()=>{const nativeSetInterval=window.setInterval.bind(window);window.__climboriaRefreshTicks=[];window.setInterval=(callback,delay,...args)=>{if(delay===20000)window.__climboriaRefreshTicks.push(callback);return nativeSetInterval(callback,delay,...args)};});
               await page.goto('http://127.0.0.1:4173/dex/?token='+mint,{waitUntil:'domcontentloaded'});
               // Token Intelligence social actions must remain inside the card, beneath the title/metrics row.
@@ -538,9 +542,13 @@ jobs:
               await page.setViewportSize({width:1365,height:900});
               await page.locator('#detailPairs button[data-pool="'+poolB+'"]').waitFor({state:'visible',timeout:15000});
               if(new URL(page.url()).searchParams.get('pool')!==poolA) throw new Error('DEX initial token selection did not persist its best pool in URL');
-              await page.evaluate(pool=>{const u=new URL(location.href);u.searchParams.set('pool',pool);history.pushState({climboriaDex:true},'',u);},poolA);
+              await page.frameLocator('#detailChart').locator('#chart-ready').waitFor({state:'attached',timeout:10000});
+              await page.evaluate(()=>{window.__poolAFrame=document.querySelector('#detailChart');window.__poolAHistoryLength=history.length;});
               await page.locator('#detailPairs button[data-pool="'+poolB+'"]').click();
               if(new URL(page.url()).searchParams.get('pool')!==poolB) throw new Error('DEX pool selection did not update URL');
+              await page.frameLocator('#detailChart').locator('#chart-ready').waitFor({state:'attached',timeout:10000});
+              const frameSwitch=await page.evaluate(()=>{const frame=document.querySelector('#detailChart');return {replaced:frame!==window.__poolAFrame,oldDetached:!window.__poolAFrame.isConnected,sandbox:frame.getAttribute('sandbox'),referrer:frame.getAttribute('referrerpolicy'),historyDelta:history.length-window.__poolAHistoryLength,count:document.querySelectorAll('#detailChart').length};});
+              if(!frameSwitch.replaced||!frameSwitch.oldDetached||frameSwitch.count!==1||frameSwitch.sandbox!=='allow-scripts allow-same-origin'||frameSwitch.referrer!=='no-referrer'||frameSwitch.historyDelta!==1)throw new Error('Pool selection must replace the frame safely and add exactly one history entry: '+JSON.stringify(frameSwitch));
               const assertSelectedPool=(pool,expected)=>page.evaluate(({pool,expected})=>{
                 const chart=document.querySelector('#detailChart'),external=document.querySelector('#detailChartExternal');
                 const src=chart?.getAttribute('src')||'',chartUrl=src?new URL(src):null;
@@ -559,30 +567,23 @@ jobs:
               await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolA,{timeout:10000}).catch(async error=>{const state=await page.evaluate(()=>({url:location.href,rows:[...document.querySelectorAll('#detailPairs .routecandidate')].map(x=>({pair:x.dataset.pair,selected:x.classList.contains('selected')})),title:document.querySelector('#detailTitle')?.textContent}));throw new Error('DEX Back selected-pool restore diagnostic: '+JSON.stringify(state)+'; '+error.message)});
               const poolABackState=await assertSelectedPool(poolA,poolAExpected);
               if(!poolABackState.passed)throw new Error('Browser Back restored pool A URL/row but not its chart and metrics: '+JSON.stringify(poolABackState));
-              // Embedded DexScreener chart navigation can contribute subframe
-              // entries to Chromium's joint session history. Walk those entries
-              // without skipping the required main-frame pool B restoration.
-              const forwardTrace=[];
-              for(let hop=0;hop<4;hop++){
-                const nav=await page.goForward({waitUntil:'domcontentloaded',timeout:15000});
-                const state=await page.evaluate(()=>({url:location.href,pool:new URL(location.href).searchParams.get('pool'),selected:document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair,chart:document.querySelector('#detailChart')?.getAttribute('src')}));
-                forwardTrace.push({hop:hop+1,mainNavigation:!!nav,...state});
-                if(state.pool===poolB)break;
-              }
-              if(new URL(page.url()).searchParams.get('pool')!==poolB)throw new Error('Browser Forward did not restore pool B after bounded history navigation: '+JSON.stringify(forwardTrace));
+              await page.frameLocator('#detailChart').locator('#chart-ready').waitFor({state:'attached',timeout:10000});
+              await page.goForward({waitUntil:'domcontentloaded',timeout:15000});
+              await page.waitForFunction(pool=>new URL(location.href).searchParams.get('pool')===pool,poolB,{timeout:10000});
+              await page.frameLocator('#detailChart').locator('#chart-ready').waitFor({state:'attached',timeout:10000});
               await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:10000}).catch(async error=>{const state=await page.evaluate(()=>({url:location.href,activeMint:window.activeDetailMint||null,rows:[...document.querySelectorAll('#detailPairs .routecandidate')].map(x=>({pair:x.dataset.pair,selected:x.classList.contains('selected')})),title:document.querySelector('#detailTitle')?.textContent}));throw new Error('DEX Forward selected-pool restore diagnostic: '+JSON.stringify(state)+'; '+error.message)});
               const poolBForwardState=await assertSelectedPool(poolB,poolBExpected);
               if(!poolBForwardState.passed)throw new Error('Browser Forward restored pool B URL/row but not its chart and metrics: '+JSON.stringify(poolBForwardState));
               // Same-pool market refreshes must update provider metrics without reloading the embedded chart.
-              await page.evaluate(()=>{window.__chartSrcChanges=0;const chart=document.querySelector('#detailChart');window.__chartSrcObserver=new MutationObserver(records=>{window.__chartSrcChanges+=records.filter(record=>record.attributeName==='src').length});window.__chartSrcObserver.observe(chart,{attributes:true,attributeFilter:['src']});});
+              await page.evaluate(()=>{window.__chartSrcChanges=0;const chart=document.querySelector('#detailChart');window.__refreshChartFrame=chart;window.__chartSrcObserver=new MutationObserver(records=>{window.__chartSrcChanges+=records.filter(record=>record.attributeName==='src').length});window.__chartSrcObserver.observe(chart,{attributes:true,attributeFilter:['src']});});
               poolData.pairs[1].priceUsd='2.75';
               await page.evaluate(()=>{if(!window.__climboriaRefreshTicks?.length)throw new Error('Could not capture the existing 20-second DEX refresh callback');window.__climboriaRefreshTicks[0]()});
               await page.waitForFunction(()=>document.querySelector('#detailPrice')?.textContent==='$2.75000',{},{timeout:10000});
               poolData.pairs[1].priceUsd='2.80';
               await page.evaluate(()=>{if(!window.__climboriaRefreshTicks?.length)throw new Error('Could not capture the existing 20-second DEX refresh callback');window.__climboriaRefreshTicks[0]()});
               await page.waitForFunction(()=>document.querySelector('#detailPrice')?.textContent==='$2.80000',{},{timeout:10000});
-              const chartRefreshState=await page.evaluate(()=>({srcChanges:window.__chartSrcChanges,chartSrc:document.querySelector('#detailChart')?.getAttribute('src'),price:document.querySelector('#detailPrice')?.textContent,pool:new URL(location.href).searchParams.get('pool')}));
-              if(chartRefreshState.srcChanges!==0||!chartRefreshState.chartSrc?.includes(poolB)||chartRefreshState.price!=='$2.80000'||chartRefreshState.pool!==poolB)throw new Error('Same-pool market refresh reloaded the chart or failed to update live metrics: '+JSON.stringify(chartRefreshState));
+              const chartRefreshState=await page.evaluate(()=>({sameFrame:window.__refreshChartFrame===document.querySelector('#detailChart'),srcChanges:window.__chartSrcChanges,chartSrc:document.querySelector('#detailChart')?.getAttribute('src'),price:document.querySelector('#detailPrice')?.textContent,pool:new URL(location.href).searchParams.get('pool')}));
+              if(!chartRefreshState.sameFrame||chartRefreshState.srcChanges!==0||!chartRefreshState.chartSrc?.includes(poolB)||chartRefreshState.price!=='$2.80000'||chartRefreshState.pool!==poolB)throw new Error('Same-pool market refresh reloaded the chart or failed to update live metrics: '+JSON.stringify(chartRefreshState));
               await page.evaluate(()=>window.__chartSrcObserver?.disconnect?.());
               // Watchlist labels must show provider ticker/name, while href/storage keep the full mint.
               await page.locator('#watchlistTrigger').click();

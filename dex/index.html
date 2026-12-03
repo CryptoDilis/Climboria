@@ -1178,8 +1178,18 @@ document.addEventListener('click',e=>{
 });
 function setDexUrl(mint,pairAddress,options={}){const u=new URL(location.href);if(mint)u.searchParams.set('token',mint);else u.searchParams.delete('token');if(pairAddress)u.searchParams.set('pool',pairAddress);else u.searchParams.delete('pool');const next=u.pathname+u.search+u.hash,current=location.pathname+location.search+location.hash;if(next===current)return;if(options.fromUrl)history.replaceState({climboriaDex:true},'',u);else history.pushState({climboriaDex:true},'',u);}
 let activeDetailMint=null,activeDetailPairs=[],detailRequestId=0;
+// Navigating an existing cross-origin iframe can add entries to the joint
+// browser session history, including while handling Back/Forward. Create a
+// new browsing context only when the selected chart URL changes. Set its
+// initial URL before attachment; retain all sandbox and referrer attributes.
+// Same-pool refresh keeps the existing frame and its chart interaction state.
+function setDexDetailChart(src){
+ const frame=$('detailChart');if(frame.getAttribute('src')===src)return;
+ const replacement=frame.cloneNode(false);replacement.setAttribute('src',src);
+ frame.replaceWith(replacement);
+}
 function applySelectedPoolState(p,pairs,mint){
-  dexTradeSyncToken(p);const chartSrc='https://dexscreener.com/solana/'+encodeURIComponent(p.pairAddress)+'?embed=1&theme=dark&trades=0&info=0&loadChartSettings=0&chartStyle=1&interval=15&chartType=price&chartLeftToolbar=0';if($('detailChart').getAttribute('src')!==chartSrc)$('detailChart').src=chartSrc;
+  dexTradeSyncToken(p);const chartSrc='https://dexscreener.com/solana/'+encodeURIComponent(p.pairAddress)+'?embed=1&theme=dark&trades=0&info=0&loadChartSettings=0&chartStyle=1&interval=15&chartType=price&chartLeftToolbar=0';setDexDetailChart(chartSrc);
   $('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(p.pairAddress);
   loadAdvancedIntel(mint,p);
   const priceValue=reportedPoolNumber(p.priceUsd,{positive:true}),volumeValue=reportedPoolNumber(p.volume?.h24,{nonnegative:true}),liquidityValue=reportedPoolNumber(p.liquidity?.usd,{nonnegative:true}),changeValue=reportedPoolNumber(p.priceChange?.h24);
@@ -1288,7 +1298,7 @@ async function openToken(mint,options={}){
  if(dexResult.status!=='fulfilled'){
   activeDetailPairs=[];$('detailTitle').textContent=pumpMeta?(pumpMeta.name||'Unknown token')+' ('+(pumpMeta.symbol||'TOKEN')+')':'Token market unavailable';
   $('detailUpdated').textContent='DexScreener lookup failed · '+new Date().toLocaleTimeString();
-  $('detailChart').src='about:blank';$('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);
+  setDexDetailChart('about:blank');$('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);
   $('detailPairs').innerHTML='<div class="notice">No pool candidates returned. Check again after liquidity migration or provider indexing.</div>';
   $('trailHint').textContent='Pool list unavailable; token metadata may still be shown below.';
   $('signalGrid').innerHTML='<div class="notice">Pool evidence unavailable until a pool is discovered.</div>';
@@ -1303,7 +1313,7 @@ async function openToken(mint,options={}){
  if(!pairs.length){
   $('detailTitle').textContent=pumpMeta?(pumpMeta.name||'Unknown token')+' ('+(pumpMeta.symbol||'TOKEN')+')':'Token metadata';
   $('detailUpdated').textContent='No indexed Solana pool · '+new Date().toLocaleTimeString();
-  $('detailChart').src='about:blank';$('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);
+  setDexDetailChart('about:blank');$('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);
   $('detailPairs').innerHTML='<div class="notice">No active Solana pools were returned for this mint.</div>';
   $('signalGrid').innerHTML='<div class="notice">Pool evidence unavailable until a pool is discovered.</div>';
   renderPoolFailure(mint,'No Solana pools returned for this mint.',pumpMeta);
@@ -1626,7 +1636,7 @@ function closeDexTokenDetail(event){
  $('tokenDetail').classList.remove('open');
  document.body.classList.remove('mobile-token-view','mobile-base-view');
  setDexUrl(null,null);
- $('detailChart').src='about:blank';
+ setDexDetailChart('about:blank');
  setDexMobileView('solana');
 }
 document.addEventListener('click',event=>{if(event.target?.closest?.('#closeDetail'))closeDexTokenDetail(event)},true);$('refreshDetail').addEventListener('click',()=>{if(!activeDetailMint)return;const b=$('refreshDetail');b.disabled=true;b.textContent='Refreshing…';openToken(activeDetailMint,{refresh:true,fromUrl:true}).finally(()=>{b.disabled=false;b.textContent='↻ Refresh data'});});
@@ -1887,7 +1897,7 @@ if(mobileDetailTabs&&mobileDetailContent){
   activateDetailTab(detailTabButtons[nextIndex],{focus:true});
  });
 }
-window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search),m=p.get('token');if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(m)){/* This listener is inside the token-detail scope. Reuse the current pool set when possible so Back/Forward updates the selected row and chart without creating new history entries. */if(activeDetailMint===m&&restoreDexPoolFromUrl())return;await openToken(m,{fromUrl:true,refresh:true});if(activeDetailMint!==m)return;restoreDexPoolFromUrl();}else{detailRequestId++;activeDetailMint=null;activeDetailPairs=[];$('tokenDetail').classList.remove('open');document.body.classList.remove('mobile-token-view','mobile-base-view');$('detailChart').src='about:blank';setDexMobileView('solana');}});
+window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search),m=p.get('token');if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(m)){/* This listener is inside the token-detail scope. Reuse the current pool set when possible so Back/Forward updates the selected row and chart without creating new history entries. */if(activeDetailMint===m&&restoreDexPoolFromUrl())return;await openToken(m,{fromUrl:true,refresh:true});if(activeDetailMint!==m)return;restoreDexPoolFromUrl();}else{detailRequestId++;activeDetailMint=null;activeDetailPairs=[];$('tokenDetail').classList.remove('open');document.body.classList.remove('mobile-token-view','mobile-base-view');setDexDetailChart('about:blank');setDexMobileView('solana');}});
 })();
 
 const climboriaPanelBackdrop=document.getElementById('climboriaPanelBackdrop');
