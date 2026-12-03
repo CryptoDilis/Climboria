@@ -1268,7 +1268,7 @@ function applySelectedPoolState(p,pairs,mint){
   ["detailPrice","detailVolume","detailLiquidity","detailChange","flowBuySell","flowImbalance","flowTurnover","flowShare"].forEach(id=>$(id).classList.remove("skeleton-value"));
   document.querySelectorAll(".routecandidate").forEach(el=>el.classList.toggle("selected",el.dataset.pair===p.pairAddress));
   $('trailHint').textContent='Selected pool: '+p.pairAddress.slice(0,7)+'…'+p.pairAddress.slice(-5)+' · '+p.dexId+' · '+p.quoteToken.symbol;
-  const age=p.pairCreatedAt?Math.max(0,(Date.now()-Number(p.pairCreatedAt))/86400000):null;
+  const created=marketTimestamp(p.pairCreatedAt),age=Number.isFinite(created)?Math.max(0,(Date.now()-created)/86400000):null;
   const liqValues=pairs.map(x=>reportedPoolNumber(x.liquidity?.usd,{nonnegative:true})).filter(Number.isFinite),maxLiq=Math.max(0,...liqValues),selectedLiq=reportedPoolNumber(p.liquidity?.usd,{nonnegative:true}),liqDepth=Number.isFinite(selectedLiq)&&maxLiq>0?Math.round(selectedLiq/maxLiq*100):null;
   const signalBuys=reportedPoolNumber(p.txns?.h24?.buys,{nonnegative:true}),signalSells=reportedPoolNumber(p.txns?.h24?.sells,{nonnegative:true}),signalTxTotal=signalBuys+signalSells,buyImbalance=Number.isFinite(signalTxTotal)&&signalTxTotal>0?((signalBuys-signalSells)/signalTxTotal)*100:null;
   const ageText=age===null?'Unavailable':age<1?(age*24).toFixed(1)+' hours':age.toFixed(1)+' days';
@@ -1389,7 +1389,7 @@ async function openToken(mint,options={}){
   return;
  }
  const data=dexResult.value;
- const pairs=validatedDetailSolPools(data?.pairs,mint).sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
+ const pairs=validatedDetailSolPools(data?.pairs,mint).sort(compareBaseMetric('liquidity',-1));
  activeDetailPairs=pairs;
  if(pairs[0]?.baseToken?.symbol)rememberClimboriaTokenMeta(mint,pairs[0].baseToken.symbol,pairs[0].baseToken.name||'');
  if(!pairs.length){
@@ -1425,10 +1425,10 @@ async function openToken(mint,options={}){
   renderPoolFailure(mint,'The selected pool was not returned by the provider. Its URL is preserved. Retry or explicitly select another pool from the list.',pumpMeta);
   if(!pumpMeta)$('tokenProfile').innerHTML='<div class="notice">Selected pool metadata unavailable.</div>';
  }
- const maxPoolLiquidity=Math.max(0,...pairs.map(x=>Number(x.liquidity?.usd)).filter(Number.isFinite));
+ const maxPoolLiquidity=Math.max(0,...pairs.map(x=>reportedPoolNumber(x.liquidity?.usd,{nonnegative:true})).filter(Number.isFinite));
  $('detailPairs').innerHTML=pairs.slice(0,15).map(p=>{
-  const age=p.pairCreatedAt?Math.max(0,(Date.now()-Number(p.pairCreatedAt))/86400000):null;
-  const depth=Number(p.liquidity?.usd),depthPct=Number.isFinite(depth)&&maxPoolLiquidity>0?Math.max(2,Math.round(depth/maxPoolLiquidity*100)):0;
+  const created=marketTimestamp(p.pairCreatedAt),age=Number.isFinite(created)?Math.max(0,(Date.now()-created)/86400000):null;
+  const depth=reportedPoolNumber(p.liquidity?.usd,{nonnegative:true}),depthPct=Number.isFinite(depth)&&maxPoolLiquidity>0?Math.round(depth/maxPoolLiquidity*100):0;
   return '<div class="routecandidate '+(p.pairAddress===best?.pairAddress?'selected':'')+'" data-pair="'+esc(p.pairAddress)+'"><button type="button" data-pool="'+esc(p.pairAddress)+'"><span class="trail-route"><i>'+esc(p.quoteToken.symbol||'QUOTE')+'</i><b>→</b><strong>'+esc(p.baseToken.symbol||'TOKEN')+'</strong></span><small>'+esc(p.dexId||'DEX')+' · '+esc(p.pairAddress.slice(0,7)+'…'+p.pairAddress.slice(-5))+'</small></button><div class="trail-depth"><span>Liquidity depth</span><b>'+fmt(p.liquidity?.usd)+'</b><i><em style="width:'+depthPct+'%"></em></i></div><div class="trail-route-metrics"><span>24h vol <b>'+fmt(p.volume?.h24)+'</b></span><span>Price <b>'+price(p.priceUsd)+'</b></span><span>Age <b>'+(age===null?'Unavailable':age.toFixed(1)+'d')+'</b></span></div></div>';
  }).join('');
  $('detailPairs').onclick=e=>{if(requestId!==detailRequestId||activeDetailMint!==mint)return;const b=e.target.closest('button[data-pool]');if(!b)return;const p=activeDetailPairs.find(x=>x.pairAddress===b.dataset.pool&&x.baseToken.address===mint);if(p)selectPool(p)};
