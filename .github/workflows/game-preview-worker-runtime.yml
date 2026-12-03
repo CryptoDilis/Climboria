@@ -52,6 +52,24 @@ jobs:
           assert (p.parent / c["main"]).is_file()
           print("PASS: disabled separate fishing Worker, no routes or shared production bindings")
           PY
+      - name: Require disabled isolated resource preview deployment configuration
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          p = Path("game/multiplayer/worker/wrangler.resource-preview.toml")
+          c = tomllib.loads(p.read_text())
+          assert set(c) == {"name","main","compatibility_date","workers_dev","preview_urls","vars","durable_objects","migrations"}
+          assert c["name"] == "climboria-game-resource-preview"
+          assert c["main"] == "./resource-preview-worker.mjs"
+          assert c["compatibility_date"] == "2026-11-15"
+          assert c["workers_dev"] is False and c["preview_urls"] is False
+          assert c["vars"] == {"RESOURCE_PREVIEW_ENABLED":"false"}
+          assert c["durable_objects"] == {"bindings":[{"name":"RESOURCE_PREVIEW_ROOMS","class_name":"ResourcePreviewRoom"}]}
+          assert c["migrations"] == [{"tag":"resource-preview-v1","new_sqlite_classes":["ResourcePreviewRoom"]}]
+          assert (p.parent / c["main"]).is_file()
+          print("PASS: disabled separate resource Worker, no routes or shared production bindings")
+          PY
       - name: Install local workerd runtime
         run: |
           node --input-type=module - <<'NODE'
