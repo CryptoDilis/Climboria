@@ -113,6 +113,8 @@ async function readRuntimeApproval(response, signal) {
   const reader = response.body?.getReader();
   if (!reader) return false;
   let complete = false;
+  const cancel = () => { try { void reader.cancel().catch(() => {}); } catch {} };
+  signal.addEventListener("abort", cancel, { once: true });
   try {
     signal.throwIfAborted();
     const cachePolicy = response.headers.get("Cache-Control") ?? "";
@@ -133,7 +135,8 @@ async function readRuntimeApproval(response, signal) {
     body += decoder.decode();
     return /^[ \t\r\n]*\{[ \t\r\n]*"enabled"[ \t\r\n]*:[ \t\r\n]*true[ \t\r\n]*\}[ \t\r\n]*$/.test(body);
   } finally {
-    if (!complete) { try { void reader.cancel().catch(() => {}); } catch {} }
+    signal.removeEventListener("abort", cancel);
+    if (!complete) cancel();
     reader.releaseLock();
   }
 }
