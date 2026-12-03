@@ -231,6 +231,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
   // A failed/uncertain executable load or timed-out vendor init is not safe
   // to retry in the same document. Removing a script cannot undo execution.
   let providerQuarantined = false;
+  let pageSuspended = false;
   let lastTrigger = null;
   // Closing invalidates any pending script-load result. A late third-party
   // response must never mount wallet-enabled UI behind a closed panel.
@@ -338,7 +339,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
     button.addEventListener("click", async () => {
       // Keep an already-mounted wallet widget concealed until a NEW
       // uncached approval check passes; never expose stale-tab controls.
-      if (providerQuarantined) return;
+      if (providerQuarantined || pageSuspended) return;
       lastTrigger = button;
       if (loading) {
         status.textContent = "Provider is finishing a previous load. If the panel stays empty, click Swap again.";
@@ -576,7 +577,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
   // approval. This is only an exposure guard: it cannot recall a wallet
   // prompt or a transaction already submitted by third-party software.
   const recheckOnTabReturn = async () => {
-    if (!mounted || loading || panel.hidden || resumeCheckInFlight) return;
+    if (providerQuarantined || pageSuspended || !mounted || loading || panel.hidden || resumeCheckInFlight) return;
     resumeCheckInFlight = true;
     // Fence out an older active-interval response and any in-flight close.
     const requestId = ++openRequestId;
@@ -633,11 +634,38 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
       resumeCheckInFlight = false;
     }
   };
-  doc.addEventListener?.("visibilitychange", () =>
-    doc.visibilityState === "visible" ? recheckOnTabReturn() : undefined);
+  // A BFCache restoration is not a new document: old vendor code, promises
+  // and wallet state may survive. Never resurrect a used or pending session
+  // after navigation. A fresh document is required for another provider load.
+  const quarantineForPageLifecycle = () => {
+    if (providerQuarantined) return;
+    providerQuarantined = true;
+    hideRevoked();
+    status.textContent = "Provider session hidden after leaving the page. Refresh before starting another session. Existing wallet requests and submitted transactions are not cancelled.";
+  };
+  scope.addEventListener?.("pagehide", () => {
+    pageSuspended = true;
+    if (loading || mounted || providerInitInFlight || scriptLoaded || resumeCheckInFlight) {
+      quarantineForPageLifecycle();
+    } else {
+      ++openRequestId;
+      stopActiveApprovalChecks();
+    }
+  });
+  doc.addEventListener?.("visibilitychange", () => {
+    // An unfinished first-time load must not initialize in a hidden tab.
+    // Mounted sessions retain their existing fresh-approval-on-return policy.
+    if (doc.visibilityState === "hidden") {
+      if (loading && !mounted) quarantineForPageLifecycle();
+      return;
+    }
+    if (doc.visibilityState === "visible") return recheckOnTabReturn();
+  });
   scope.addEventListener?.("focus", () => recheckOnTabReturn());
-  scope.addEventListener?.("pageshow", event =>
-    event?.persisted ? recheckOnTabReturn() : undefined);
+  scope.addEventListener?.("pageshow", event => {
+    pageSuspended = false;
+    if (event?.persisted && !providerQuarantined) return recheckOnTabReturn();
+  });
   return { ready: true, reason: "approved-script-configured" };
 }
 

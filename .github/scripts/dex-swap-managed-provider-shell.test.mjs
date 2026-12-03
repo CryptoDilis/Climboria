@@ -764,6 +764,108 @@ test("vendor init timeout closes partial UI and late resolve or reject without a
   }
 });
 
+test("pagehide during pending approval denies late ON even after BFCache restore", async () => {
+  const ui=createDom();
+  const listeners={};
+  let release,init=0,requests=0;
+  const scope={Jupiter:{init(){init++;}},addEventListener(name,fn){listeners[name]=fn;},
+    fetch(){requests++;return new Promise(resolve=>{release=resolve;});}};
+  initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+  const pending=ui.btn.click();
+  assert.equal(typeof release,"function");
+  listeners.pagehide({persisted:true});
+  await listeners.pageshow({persisted:true});
+  release(runtimeResponse({enabled:true}));
+  await pending;
+  await ui.btn.click();
+  assert.equal(ui.panel.hidden,true);
+  assert.equal(ui.btn.hidden,true);
+  assert.equal(ui.created.length,0);
+  assert.equal(init,0);
+  assert.equal(requests,1);
+});
+
+test("pending script cannot initialize after pagehide or hidden-tab transition", async () => {
+  for(const event of ["pagehide","visibilitychange"]){
+    const ui=createDom({deferLoad:true});
+    const listeners={};
+    let init=0;
+    const scope=withRuntime({Jupiter:{init(){init++;}},addEventListener(name,fn){listeners[name]=fn;}});
+    initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+    const pending=ui.btn.click();
+    for(let i=0;i<100&&!ui.created.length;i++)await new Promise(queueMicrotask);
+    assert.equal(ui.created.length,1);
+    if(event==="pagehide"){listeners.pagehide({persisted:true});await listeners.pageshow({persisted:true});}
+    else{ui.doc.visibilityState="hidden";ui.doc.listeners.visibilitychange();ui.doc.visibilityState="visible";await ui.doc.listeners.visibilitychange();}
+    ui.created[0].onload();
+    await pending;
+    await ui.btn.click();
+    assert.equal(init,0);
+    assert.equal(ui.created.length,1);
+    assert.equal(ui.panel.hidden,true);
+    assert.equal(ui.btn.hidden,true);
+  }
+});
+
+test("pagehide during vendor initialization conceals partial and late UI", async () => {
+  const ui=createDom();
+  const listeners={};
+  let start,finish,closes=0,init=0;
+  const started=new Promise(resolve=>{start=resolve;});
+  const scope=withRuntime({Jupiter:{init(){init++;start();return new Promise(resolve=>{finish=resolve;});},close(){closes++;}},
+    addEventListener(name,fn){listeners[name]=fn;}});
+  initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+  const pending=ui.btn.click();
+  await started;
+  listeners.pagehide({persisted:true});
+  assert.equal(closes,1);
+  await listeners.pageshow({persisted:true});
+  finish();await pending;
+  assert.equal(closes,2);
+  await ui.btn.click();
+  assert.equal(init,1);
+  assert.equal(ui.panel.hidden,true);
+  assert.equal(ui.btn.hidden,true);
+});
+
+test("BFCache restoration never resumes a previously mounted provider session", async () => {
+  const ui=createDom();
+  const listeners={};
+  let close=0,resume=0,requests=0,stops=0;
+  const scope=withRuntime({Jupiter:{init(){},close(){close++;},resume(){resume++;}},
+    addEventListener(name,fn){listeners[name]=fn;},setInterval(){return 1;},clearInterval(){stops++;}});
+  const fetch=scope.fetch;scope.fetch=(...args)=>{requests++;return fetch(...args);};
+  initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+  await ui.btn.click();
+  assert.equal(ui.panel.hidden,false);
+  listeners.pagehide({persisted:true});
+  await listeners.pageshow({persisted:true});
+  await listeners.focus();
+  await ui.btn.click();
+  assert.equal(ui.panel.hidden,true);
+  assert.equal(ui.btn.hidden,true);
+  assert.equal(close,1);
+  assert.equal(resume,0);
+  assert.equal(stops,1);
+  assert.equal(requests,2);
+});
+
+test("unused BFCache document requires a fresh explicit click without auto-loading", async () => {
+  const ui=createDom();
+  const listeners={};
+  let init=0;
+  const scope=withRuntime({Jupiter:{init(){init++;}},addEventListener(name,fn){listeners[name]=fn;}});
+  initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+  listeners.pagehide({persisted:true});
+  await ui.btn.click();
+  assert.equal(ui.created.length,0);
+  await listeners.pageshow({persisted:true});
+  assert.equal(ui.created.length,0);
+  await ui.btn.click();
+  assert.equal(init,1);
+  assert.equal(ui.created.length,1);
+});
+
 test("closing during a pending provider script download blocks late invisible wallet initialization", async () => {
   const ui = createDom({ deferLoad: true });
   let initCalls = 0;
@@ -1559,7 +1661,7 @@ test("both Climboria swap interfaces retain quote-only path and use isolated hos
   assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
   for (const file of ["swap/index.html", "dex/index.html"]) {
     const source = readFileSync(new URL("../../" + file, import.meta.url), "utf8");
-    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=12/);
+    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=13/);
     assert.match(source, /\/dex\/provider-managed-swap\.css\?v=2/);
     assert.match(source, /data-climboria-managed-swap-panel hidden/);
     assert.match(source, /data-climboria-managed-swap-open hidden/);
