@@ -585,6 +585,26 @@ jobs:
               const chartRefreshState=await page.evaluate(()=>({sameFrame:window.__refreshChartFrame===document.querySelector('#detailChart'),srcChanges:window.__chartSrcChanges,chartSrc:document.querySelector('#detailChart')?.getAttribute('src'),price:document.querySelector('#detailPrice')?.textContent,pool:new URL(location.href).searchParams.get('pool')}));
               if(!chartRefreshState.sameFrame||chartRefreshState.srcChanges!==0||!chartRefreshState.chartSrc?.includes(poolB)||chartRefreshState.price!=='$2.80000'||chartRefreshState.pool!==poolB)throw new Error('Same-pool market refresh reloaded the chart or failed to update live metrics: '+JSON.stringify(chartRefreshState));
               await page.evaluate(()=>window.__chartSrcObserver?.disconnect?.());
+              // A pending refresh must not restore an older market or revive
+              // its mint intent after the user closes the token detail.
+              let releaseRefresh,refreshStarted;
+              const refreshWaiting=new Promise(resolve=>{refreshStarted=resolve;});
+              const delayedPattern='https://api.dexscreener.com/latest/dex/tokens/'+mint;
+              const delayedRefresh=async route=>{
+                refreshStarted();
+                await new Promise(resolve=>{releaseRefresh=resolve;});
+                await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(poolData)});
+              };
+              await page.route(delayedPattern,delayedRefresh);
+              await page.evaluate(()=>window.__climboriaRefreshTicks[0]());
+              await refreshWaiting;
+              await page.locator('#closeDetail').click();
+              releaseRefresh();
+              await page.unroute(delayedPattern,delayedRefresh);
+              const closed=await page.evaluate(()=>({open:document.querySelector('#tokenDetail').classList.contains('open'),token:new URL(location.href).searchParams.get('token'),chart:document.querySelector('#detailChart').getAttribute('src'),mint:document.querySelector('#dexTradeTokenMint').textContent,providerInput:document.querySelector('#climboriaDexProviderPanel').getAttribute('data-climboria-managed-swap-input-mint')}));
+              if(closed.open||closed.token||closed.chart!=='about:blank'||closed.mint!=='Select a verified market'||closed.providerInput)throw new Error('Closing a pending refresh must clear selected market and provider intent: '+JSON.stringify(closed));
+              await page.goto('http://127.0.0.1:4173/dex/?token='+mint+'&pool='+poolB,{waitUntil:'domcontentloaded'});
+              await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:15000});
               // Watchlist labels must show provider ticker/name, while href/storage keep the full mint.
               await page.locator('#watchlistTrigger').click();
               const selectedLabel=await page.locator('#watchlistCurrentLabel').innerText();
