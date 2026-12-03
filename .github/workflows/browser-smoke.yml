@@ -185,6 +185,7 @@ jobs:
               if(!dexSearchResponse.ok())throw new Error('DEX name search fixture returned HTTP '+dexSearchResponse.status());
               await dexPage.waitForFunction(()=>document.querySelector('#rows')?.innerText.includes('CLIMBTEST'),null,{timeout:5000}).catch(async error=>{const diagnostics=await dexPage.evaluate(()=>({input:document.querySelector('#search')?.value,status:document.querySelector('#status')?.textContent,coverage:document.querySelector('#coverage')?.textContent,rows:document.querySelector('#rows')?.innerText}));throw new Error('DEX name search response succeeded but row did not render. UI='+JSON.stringify(diagnostics)+' requests='+JSON.stringify(dexSearchRequests)+' cause='+error.message)});
               if(!(await dexPage.locator('#rows').innerText()).includes(dexMint.slice(0,5)))throw new Error('DEX name/symbol search did not return the provider-discovered token mint');
+              await dexPage.waitForFunction(()=>document.querySelector('#status')?.textContent.startsWith('Live token search complete'),null,{timeout:10000});
               const searchMints=await dexPage.locator('#rows button[data-mint]').evaluateAll(rows=>rows.map(row=>row.dataset.mint));
               if(searchMints.length!==2||!searchMints.includes(dexMint)||!searchMints.includes(caseVariantMint))throw new Error('Public market identity validation failed: '+JSON.stringify(searchMints));
               await dexPage.locator('#search').fill(dexMint);
