@@ -86,7 +86,17 @@ export function mountPrivateResourcePanel({root,transport,renderView=()=>{}}={})
   event.preventDefault();pressed.set('key:'+event.key,KEYS[event.key]);direction();
  });
  listen(win,'keyup',event=>{if(pressed.delete('key:'+event.key))direction()});
- listen(root,'focusout',event=>{if(!root.contains(event.relatedTarget))release()});
+ listen(root,'focusout',event=>{
+  if(root.contains(event.relatedTarget))return;
+  // Disabling a focused action button during its own queued/submitted
+  // transition can emit focusout with no relatedTarget. That is not a
+  // player cancellation. Release movement, but retain the explicit action.
+  // Real window blur, hidden document, outside focus and leave still cancel.
+  if(event.relatedTarget===null&&[...actionButtons.values()].includes(event.target)&&event.target.disabled){
+   pressed.clear();controller.move(0,0,false);return;
+  }
+  release();
+ });
  listen(win,'blur',release);
  listen(doc,'visibilitychange',()=>{if(doc.hidden)release()});
  listen(win,'pagehide',()=>close());
