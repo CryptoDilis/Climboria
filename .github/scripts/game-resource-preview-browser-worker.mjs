@@ -15,6 +15,8 @@ export default {async fetch(req,env){
   '/game/multiplayer/private-resource-client-controls-projection.mjs':['text/javascript',env.CI_PROJECTION],
   '/game/multiplayer/private-resource-client-controls-scenery.mjs':['text/javascript',env.CI_SCENERY],
   '/game/multiplayer/jarrell-terrain-reference.mjs':['text/javascript',env.CI_TERRAIN],
+  '/game/multiplayer/private-resource-client-controls-animation.mjs':['text/javascript',env.CI_ANIMATION],
+  '/game/npc/npc-activity-clips.mjs':['text/javascript',env.CI_ACTIVITY_CLIPS],
  };
  if(Object.hasOwn(assets,url.pathname)){
   const [type,body]=assets[url.pathname];
