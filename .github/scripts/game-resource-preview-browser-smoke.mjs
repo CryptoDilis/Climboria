@@ -58,7 +58,12 @@ async function player(stub,id,mobile){
   if(mobile)await b.tap({timeout:8000});else await b.click({timeout:8000});
  };
  const expectText=async(id,value)=>{
-  await page.waitForFunction(({id,value})=>document.querySelector('[data-resource-state="'+id+'"]').textContent===value,{id,value},{timeout:10000});
+  try{await page.waitForFunction(({id,value})=>document.querySelector('[data-resource-state="'+id+'"]').textContent===value,{id,value},{timeout:10000})}
+  catch(error){
+   const evidence=await page.evaluate(()=>({view:window.qa?.read(),fields:Object.fromEntries([...document.querySelectorAll('[data-resource-state]')].map(e=>[e.dataset.resourceState,e.textContent]))})).catch(()=>null);
+   console.error('Resource browser assertion failed',JSON.stringify({field:id,expected:value,evidence,errors}));
+   throw error;
+  }
  };
  const finish=async()=>{
   await action('leave');await expectText('status','Session closed');
