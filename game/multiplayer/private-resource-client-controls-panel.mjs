@@ -5,9 +5,9 @@ import {bindPrivateResourceControls} from './private-resource-client-controls.mj
 const DIRECTIONS=Object.freeze({north:[0,-1],south:[0,1],west:[-1,0],east:[1,0]});
 const KEYS=Object.freeze({ArrowUp:'north',w:'north',ArrowDown:'south',s:'south',ArrowLeft:'west',a:'west',ArrowRight:'east',d:'east'});
 const ACTIONS=Object.freeze({gather:'Gather wood',plant:'Plant crop',harvest:'Harvest crop',clear:'Clear crop'});
-export function mountPrivateResourcePanel({root,transport}={}){
+export function mountPrivateResourcePanel({root,transport,renderView=()=>{}}={}){
  const doc=root?.ownerDocument,win=doc?.defaultView;
- if(!win||typeof root.replaceChildren!=='function'||!root.isConnected)
+ if(!win||typeof root.replaceChildren!=='function'||!root.isConnected||typeof renderView!=='function')
   throw Error('Dedicated connected resource preview root required');
  const create=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e};
  const button=(text,id)=>{const e=create('button',text);e.type='button';e.dataset.resourceControl=id;e.disabled=true;return e};
@@ -46,6 +46,7 @@ export function mountPrivateResourcePanel({root,transport}={}){
   for(const e of moveButtons.values())e.disabled=view.closed||!state;
   for(const [id,e] of actionButtons)e.disabled=!view.actions.includes(id);
   disconnect.disabled=view.closed;
+  renderView(view);
  }
  function listen(target,name,fn,options){
   target.addEventListener(name,fn,options);listeners.push(()=>target.removeEventListener(name,fn,options));

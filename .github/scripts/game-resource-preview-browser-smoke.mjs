@@ -8,22 +8,50 @@ const A='f3ead054-abb4-47ba-b311-5aa7fe483f10',B='2790d4fe-1a26-4f5c-96d2-9a0fbc
 const ORIGIN='http://127.0.0.1:4178',INTERNAL='https://resource-preview.internal';
 const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font:16px system-ui;margin:16px}button{min-width:90px;min-height:44px;margin:4px}dl{display:grid;grid-template-columns:100px 1fr;gap:4px}dd{margin:0}button:disabled{opacity:.5}</style>
-<main id="resource"></main>
+<div id="scene"></div><main id="resource"></main>
+<script src="/__ci/three.js"></script><script src="/__ci/GLTFLoader.js"></script>
 <script type="module">
 import {attachPrivateResourceClientTransport} from '/game/multiplayer/private-resource-client-transport.mjs';
 import {mountPrivateResourcePanel} from '/game/multiplayer/private-resource-client-controls-panel.mjs';
+import {createPrivateResourceCharacterProjection} from '/game/multiplayer/private-resource-client-controls-projection.mjs';
 const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);
+const T=window.THREE,scene=new T.Scene(),camera=new T.PerspectiveCamera(45,320/180,.1,100);
+const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(320,180);
+document.querySelector('#scene').append(renderer.domElement);
+scene.add(new T.HemisphereLight(0xffffff,0x777777,1.5));
+const gltf=await new T.GLTFLoader().loadAsync('/assets/characters/Climboria_Jarrell.glb');
+const character=new T.Group();character.add(gltf.scene);
+let meshes=0;character.traverse(o=>{if(o.isMesh)meshes++});
+const height=new T.Box3().setFromObject(character).getSize(new T.Vector3()).y;
+if(!Number.isFinite(height)||height<=0||!meshes)throw Error('Missing Jarrell geometry');
+character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
+const offset=-new T.Box3().setFromObject(character).min.y;scene.add(character);
+const projection=createPrivateResourceCharacterProjection({root:character,footOffset:offset});
+let lastRendered='';
+function renderView(view){
+ projection.render(view);
+ const key=[character.visible,character.position.x,character.position.y,character.position.z].join(',');
+ if(key===lastRendered)return;lastRendered=key;
+ if(character.visible){
+  const p=character.position;camera.position.set(p.x+4,p.y+3,p.z+6);camera.lookAt(p.x,p.y-offset+.9,p.z);
+ }
+ renderer.render(scene,camera);
+}
 if(!/^[a-f0-9]{64}$/.test(ticket))throw Error('Missing private CI ticket');
 const socket=new WebSocket('ws://'+location.host+'/ws',['climboria-resource-preview-v1','t-'+ticket]);
 socket.addEventListener('message',function join(e){
  socket.removeEventListener('message',join);
  const packet=JSON.parse(e.data);
- const panel=mountPrivateResourcePanel({root:document.querySelector('#resource'),transport:attachPrivateResourceClientTransport(socket,packet)});
- window.qa={read:panel.read,socketState:()=>socket.readyState};
+ const panel=mountPrivateResourcePanel({root:document.querySelector('#resource'),transport:attachPrivateResourceClientTransport(socket,packet),renderView});
+ window.qa={read:panel.read,socketState:()=>socket.readyState,geometry(){
+  character.updateMatrixWorld(true);
+  return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,
+   x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y,state:panel.read().state};
+ }};
 });
 </script>`;
-const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL]=await Promise.all(
- ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs']
+const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION]=await Promise.all(
+ ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
 let browser,mf;
 async function start(site){
@@ -33,7 +61,7 @@ async function start(site){
  mf=new Miniflare({host:'127.0.0.1',port:4178,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,ORIGIN);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
@@ -45,11 +73,22 @@ async function player(stub,id,mobile){
  const r=await stub.fetch(INTERNAL+'/_ticket',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({userId:id})});
  assert.equal(r.status,200);const {ticket}=await r.json();assert.match(ticket,/^[a-f0-9]{64}$/);
  const context=await browser.newContext(mobile?{viewport:{width:844,height:390},isMobile:true,hasTouch:true}:{viewport:{width:1280,height:768}});
+ for(const [url,path,type] of [['/__ci/three.js','node_modules/three/build/three.min.js','text/javascript'],
+  ['/__ci/GLTFLoader.js','node_modules/three/examples/js/loaders/GLTFLoader.js','text/javascript'],
+  ['/assets/characters/Climboria_Jarrell.glb','assets/characters/Climboria_Jarrell.glb','model/gltf-binary']])
+  await context.route(ORIGIN+url,route=>route.fulfill({path:resolve(path),contentType:type}));
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,250)));
  assert.equal((await page.goto(ORIGIN+'/__resource_browser_ci__#'+ticket)).status(),200);
- try{await page.waitForFunction(()=>!!window.qa&&!!qa.read().inventory,{},{timeout:8000})}
+ try{await page.waitForFunction(()=>!!window.qa&&!!qa.read().inventory,{},{timeout:25000})}
  catch(e){console.error('resource page errors',errors);throw e}
+ const geometry=async()=>{
+  const g=await page.evaluate(()=>qa.geometry());
+  assert.ok(g.visible&&g.attached&&g.meshes>0&&g.triangles>0);
+  assert.equal(g.x,g.state.position.x);assert.equal(g.z,g.state.position.z);
+  assert.ok(Math.abs(g.ground-g.state.position.y)<.001);
+ };
+ await geometry();
  const control=id=>page.locator('[data-resource-control="'+id+'"]');
  const field=id=>page.locator('[data-resource-state="'+id+'"]');
  const action=async id=>{
@@ -68,13 +107,14 @@ async function player(stub,id,mobile){
  const finish=async()=>{
   await action('leave');await expectText('status','Session closed');
   await page.waitForFunction(()=>qa.socketState()===WebSocket.CLOSED,{},{timeout:5000});
+  const closed=await page.evaluate(()=>qa.geometry());assert.equal(closed.visible,false);assert.equal(closed.triangles,0);
   assert.ok(await control('gather').isDisabled());assert.ok(await control('harvest').isDisabled());
   assert.deepEqual(errors,[]);await context.close();
  };
- return {page,action,control,field,expectText,finish};
+ return {page,action,control,field,expectText,finish,geometry};
 }
 try{
- browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
+ browser=await chromium.launch({headless:true,args:['--no-proxy-server','--enable-webgl','--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
  let stub=await start('forest-log');
  const desktop=await player(stub,A,false);
  await desktop.expectText('inventory','Wood: 0 · Fiber: 0');
@@ -88,6 +128,7 @@ try{
  await desktop.page.keyboard.down('ArrowRight');
  try{await desktop.page.waitForFunction(()=>qa.read().state?.position.x>2.1,{},{timeout:5000})}
  finally{await desktop.page.keyboard.up('ArrowRight')}
+ await desktop.geometry();
  await desktop.finish();
  await mf.dispose();mf=null;
 
@@ -106,6 +147,7 @@ try{
  await touch.expectText('result','Received fiber');
  assert.ok(await touch.control('harvest').isDisabled());
  assert.equal(await touch.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await touch.geometry();
  await touch.finish();
- console.log('PASS: native desktop keyboard and landscape touch resource panel, actual private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
+ console.log('PASS: native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
 }finally{if(browser)await browser.close();if(mf)await mf.dispose()}
