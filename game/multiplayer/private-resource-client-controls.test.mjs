@@ -139,3 +139,19 @@ test('explicit begin denial remains visible after successful background reads',a
  assert.equal(u.read().error,'unverified-resource-contact');
  assert.ok(u.read().actions.includes('gather'));
 });
+
+test('pending resource activity polls status without competing inventory reads',async()=>{
+ const f=fixture(),u=f.ui;
+ await u.frame(0);await u.frame(75);await u.frame(150);
+ assert.equal((await u.begin('gather')).ok,true);
+ f.setStatus({pendingAction:'gather'});
+ for(let t=225;t<=825;t+=75)await u.frame(t);
+ assert.equal(f.calls.filter(c=>c[0]==='inspect').length,1);
+ assert.equal(u.read().inventory,null);
+ f.setStatus({pendingAction:null,completion:{ok:false,reason:'gathering-interrupted'}});
+ for(let t=900;t<=1200;t+=75)await u.frame(t);
+ assert.equal(f.calls.filter(c=>c[0]==='inspect').length,2);
+ assert.equal(u.read().state.completion.reason,'gathering-interrupted');
+ assert.equal(u.read().inventory.materials.wood,0);
+ assert.ok(u.read().actions.includes('gather'));
+});
