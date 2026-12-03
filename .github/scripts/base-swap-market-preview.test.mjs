@@ -207,7 +207,7 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
     if(queryResponses){const q=new URL(path,"https://example.invalid").searchParams.get("q");const response=queryResponses[q];if(response instanceof Error)throw response;return {pairs:response||[]};}
     if(fail)throw Error("offline");
     if(malformedResponse)return {pairs:{unexpected:true}};
-    return {pairs:[valid,{...valid,pairAddress:"0x"+ "C".repeat(40)},second,pair({chainId:"ethereum"}),pair({pairAddress:"bad"}),pair({quoteToken:{address:"USDC"}}),pair({baseToken:{address:"invalid"}})]};
+    return {pairs:[valid,{...valid,pairAddress:"0x"+ "C".repeat(40)},second,pair({chainId:"ethereum"}),pair({pairAddress:"bad"}),pair({pairAddress:"0x"+"7".repeat(40),quoteToken:{address:"USDC"}}),pair({pairAddress:"0x"+"8".repeat(40),baseToken:{address:"invalid"}})]};
   }};
   runInNewContext(`
     let basePairs=[],baseBusy=false,baseLoadError=null,basePartialFailures=0,baseMode="trending",baseMarketLimit=12;
@@ -304,6 +304,30 @@ test("Base DEX rejects malformed pool identities and renders unavailable metrics
   await api.loadBaseMarkets();assert.equal(api.count(),1);assert.ok(nodes.baseRows.innerHTML.includes("$3.75"));
   assert.match(api.baseObservationLabel(up),/DexScreener · Retrieved/);
   assert.ok(!nodes.baseRows.innerHTML.includes("Retained observation"));
+  // A conflicting retained observation must not silently become a new
+  // token identity just because another query has a fresher timestamp.
+  const reversed={...up,baseToken:up.quoteToken,quoteToken:up.baseToken,pairAddress:POOL_A.toUpperCase().replace("0X","0x")};
+  queryResponses={WETH:Error("unavailable"),USDC:[reversed,down]};
+  await api.loadBaseMarkets();assert.equal(api.count(),1);
+  for(const target of [nodes.baseRows,nodes.baseMobileCards]){
+    assert.ok(!target.innerHTML.includes(POOL_A));assert.ok(target.innerHTML.includes(POOL_B));
+  }
+  assert.match(nodes.baseCoverage.textContent,/identities withheld/);
+  assert.match(nodes.baseMobileCards.innerHTML,/identities withheld/);
+  // A successful replacement of both query datasets resolves the conflict.
+  queryResponses={WETH:[up],USDC:[{...up,priceUsd:"4.25"},down]};
+  await api.loadBaseMarkets();assert.equal(api.count(),2);
+  assert.ok(!nodes.baseCoverage.textContent.includes("identities withheld"));
+  // Conflicts within one response and malformed duplicates across queries
+  // are withheld, not normalized into a plausible pool.
+  queryResponses={WETH:[up,reversed],USDC:[down]};
+  await api.loadBaseMarkets();assert.equal(api.count(),1);
+  queryResponses={WETH:[up,down],USDC:[{...up,quoteToken:null}]};
+  await api.loadBaseMarkets();assert.equal(api.count(),1);
+  assert.ok(!nodes.baseRows.innerHTML.includes(POOL_A));
+  queryResponses={WETH:[up,down],USDC:[]};
+  await api.loadBaseMarkets();assert.equal(api.count(),2);
+  assert.ok(!nodes.baseCoverage.textContent.includes("identities withheld"));
   // A genuine successful empty result clears its previous observations.
   queryResponses={WETH:[],USDC:[]};await api.loadBaseMarkets();assert.equal(api.count(),0);
   assert.match(nodes.baseRows.innerHTML,/No Base pairs match/);
