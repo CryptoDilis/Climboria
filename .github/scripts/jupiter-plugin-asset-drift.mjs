@@ -60,31 +60,52 @@ export function validateAssetManifest(assets = AUDITED_ASSETS) {
   }
 }
 
-async function fetchAuditedAsset(asset) {
-  // No redirects to alternate hosts or mutable aliases. Fail closed on a
-  // mismatching byte stream, not just an unexpected Content-Type.
+// Exact historical size is the hard upper bound on decoded response bytes.
+async function readAuditedResponse(response, asset, url, signal) {
+  const reader = response.body?.getReader();
+  assert(reader, "Missing vendor response body");
+  let count = 0;
+  const hash = createHash("sha384");
+  let complete = false;
+  try {
+    assert.equal(response.status, 200, asset.path + " must be HTTP 200");
+    assert.equal(response.url, url, asset.path + " must not redirect");
+    const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    assert(asset.path.endsWith(".css") ? mime === "text/css" : /^(?:text|application)\/(?:java|ecma)script$/.test(mime), "Unexpected vendor MIME");
+    while (true) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) { complete = true; break; }
+      assert(value instanceof Uint8Array, "Invalid vendor response chunk");
+      count += value.byteLength;
+      assert(count <= asset.bytes, "Vendor asset exceeds audited byte length");
+      hash.update(value);
+    }
+    assert.equal(count, asset.bytes, asset.path + " audited byte length drifted");
+    assert.equal("sha384-" + hash.digest("base64"), asset.sri,
+      asset.path + " CHANGED from November 15 audited bytes; do not activate on this evidence");
+  } finally {
+    if (!complete) { try { await reader.cancel(); } catch {} }
+    reader.releaseLock();
+  }
+}
+async function fetchAuditedAsset(asset, fetchImpl = fetch) {
   const url = CDN_ORIGIN + asset.path;
   let lastNetworkError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(url, {
-        redirect: "error",
-        headers: { "Cache-Control": "no-cache" },
-        signal: AbortSignal.timeout(15000)
+      const signal = AbortSignal.timeout(15000);
+      const response = await fetchImpl(url, {
+        method: "GET", redirect: "error", credentials: "omit", cache: "no-store",
+        headers: { "Cache-Control": "no-cache" }, signal
       });
-      assert.equal(response.status, 200, asset.path + " must be HTTP 200");
-      assert.equal(response.url, url, asset.path + " must not redirect");
-      const bytes = Buffer.from(await response.arrayBuffer());
-      const digest = sha384Integrity(bytes);
-      assert.equal(digest, asset.sri,
-        asset.path + " CHANGED from November 15 audited bytes; do not activate on this evidence");
-      assert.equal(bytes.length, asset.bytes, asset.path + " audited byte length drifted");
+      await readAuditedResponse(response, asset, url, signal);
       console.log("PASS: audited vendor file unchanged " + asset.path +
-        " (" + bytes.length + " bytes; SHA-384 match)");
+        " (" + asset.bytes + " bytes; SHA-384 match)");
       return;
     } catch (error) {
-      // A hash mismatch or unexpected HTTP response is not a retryable
-      // transport failure: fail instead of accepting different bytes later.
+      // Integrity, MIME, status and size failures are not retryable.
       if (error?.code === "ERR_ASSERTION") throw error;
       lastNetworkError = error;
     }
@@ -100,7 +121,31 @@ export async function main(args) {
     const bytes = Buffer.from("Climboria verified test input");
     assert.equal(sha384Integrity(bytes), sha384Integrity(Buffer.from(bytes)));
     assert.notEqual(sha384Integrity(bytes), sha384Integrity(Buffer.from("modified")));
-    console.log("PASS offline: exact allowlist schema and SHA-384 comparison utility.");
+    const asset = { path: "/fixture.js", bytes: bytes.length, sri: sha384Integrity(bytes) };
+    const url = CDN_ORIGIN + asset.path;
+    const response = (body, type = "application/javascript", status = 200, finalUrl = url) => {
+      const res = new Response(body, { status, headers: { "content-type": type } });
+      Object.defineProperty(res, "url", { value: finalUrl });
+      return res;
+    };
+    const signal = new AbortController().signal;
+    await readAuditedResponse(response(bytes), asset, url, signal);
+    await assert.rejects(() => readAuditedResponse(response(Buffer.concat([bytes, bytes])), asset, url, signal), /exceeds audited/);
+    await assert.rejects(() => readAuditedResponse(response(bytes.subarray(1)), asset, url, signal), /length drifted/);
+    await assert.rejects(() => readAuditedResponse(response(Buffer.alloc(bytes.length)), asset, url, signal), /CHANGED/);
+    await assert.rejects(() => readAuditedResponse(response(bytes, "text/html"), asset, url, signal), /MIME/);
+    await assert.rejects(() => readAuditedResponse(response(bytes, "application/javascript", 403), asset, url, signal), /HTTP 200/);
+    await assert.rejects(() => readAuditedResponse(response(bytes, "application/javascript", 200, url + "?changed"), asset, url, signal), /redirect/);
+    const cancelled = new AbortController(); cancelled.abort();
+    await assert.rejects(() => readAuditedResponse(response(bytes), asset, url, cancelled.signal), { name: "AbortError" });
+    let calls = 0;
+    await assert.rejects(() => fetchAuditedAsset(asset, async (requested, opts) => {
+      calls++; assert.equal(requested, url); assert.equal(opts.method, "GET");
+      assert.equal(opts.credentials, "omit"); assert.equal(opts.redirect, "error");
+      return response(Buffer.alloc(bytes.length));
+    }), /CHANGED/);
+    assert.equal(calls, 1, "Integrity failure must not retry");
+    console.log("PASS offline: allowlist, bounded streamed digest, MIME, status, redirect, abort and no-retry fixtures.");
     console.log("This did not connect to Jupiter or verify live vendor bytes.");
   } else if (args.length === 1 && args[0] === "--check-live") {
     for (const asset of AUDITED_ASSETS) await fetchAuditedAsset(asset);

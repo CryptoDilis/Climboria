@@ -22,7 +22,19 @@ const local=path=>readFileSync(new URL("../../"+path,import.meta.url));
 const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
 const assetBytes=ref=>local(ref.slice(1).split("?")[0]);
 const decode=bytes=>new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+const reviewedNativeImport="https://esm.sh/@solana/web3.js@1.98.4";
+function verifyExternalCodeInventory(bytes,{nativePage=false,providerHost=false}={}){
+ // Fixed source token inventory: not a general parser or a transitive trust proof.
+ const source=decode(bytes);
+ const calls=[...source.matchAll(/\bimport\s*\(/g)];
+ const literals=[...source.matchAll(/\bimport\s*\(\s*(["\'])([^"\']+)\1\s*\)/g)].map(m=>m[2]);
+ assert.equal(calls.length,literals.length,"Nonliteral or changed dynamic import requires review");
+ assert.deepEqual(literals,nativePage?[reviewedNativeImport]:[],"Dynamic import inventory changed");
+ const inserts=[...source.matchAll(/\bcreateElement\s*\(\s*["\']script["\']\s*\)/gi)];
+ assert.equal(inserts.length,providerHost?1:0,"Literal dynamic script element inventory changed");
+}
 function verifyHtml(bytes,page){
+ verifyExternalCodeInventory(bytes,{nativePage:true});
  const scripts=[...decode(bytes).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m=>m[1]);
  assert.deepEqual([...scripts].sort(),[...page.refs].sort(),"Unexpected, missing, duplicate or stale script reference");
  // Match current quoted link attributes; not a general HTML parser.
@@ -36,6 +48,7 @@ function verifyHtml(bytes,page){
  assert.deepEqual(refs.sort(),[...page.styles].sort(),"Unexpected, missing, duplicate or stale stylesheet reference");
 }
 function verifyDependencies(ref,bytes){
+ verifyExternalCodeInventory(bytes,{providerHost:ref==="/dex/provider-managed-swap.mjs?v=10"});
  // Current modules use single-line static ESM imports. Inventory changes
  // require review; this matcher is not a general JavaScript parser.
  const imports=[...decode(bytes).matchAll(/^\s*import\s+(?:[^\n;]*?\s+from\s+)?["']([^"']+)["']/gm)].map(m=>m[1]);
@@ -100,6 +113,13 @@ async function selfTest(){
   for(const bad of [html.replace(ref,"/stale.css"),html+`<link rel="stylesheet" href="${ref}">`,html+`<link rel="stylesheet" href="https://example.invalid/unknown.css">`])
    assert.throws(()=>verifyHtml(Buffer.from(bad),page),/stylesheet reference/);
  }
+ for(const page of pages){
+  const html=decode(local(page.local));
+  for(const bad of [html.replace(reviewedNativeImport,"https://example.invalid/web3.js"),html+"\nimport(dynamicUrl)",html+"\nimport(\'https://example.invalid/extra.js\')",html+"\n"+reviewedNativeImport.replace(/^/,"import(\'")+"\')"])
+   assert.throws(()=>verifyExternalCodeInventory(Buffer.from(bad),{nativePage:true}),/dynamic import/i);
+ }
+ assert.throws(()=>verifyExternalCodeInventory(Buffer.from("document.createElement(\"script\")")),/script element inventory/);
+ assert.throws(()=>verifyExternalCodeInventory(Buffer.from("import(\"https://example.invalid/extra.js\")")),/Dynamic import inventory/);
  for(const ref of styles){
   await assert.rejects(()=>observe(ref,async()=>new Response(assetBytes(ref),{headers:{"content-type":"application/javascript"}})),/Unexpected content type/);
   for(const bad of ["@import \"extra.css\";","body{background:url(extra.png)}"])
@@ -108,7 +128,7 @@ async function selfTest(){
  await assert.rejects(()=>observe("/swap-config.js",async()=>new Response(decode(assetBytes("/swap-config.js")).replace("enabled: false","enabled: true"),{headers:{"content-type":"application/javascript"}})));
  assert.throws(()=>verifyDependencies("/swap/secondary-evm-wallet-ui.mjs?v=2",Buffer.from('import {createSecondaryEvmWallet} from "./unexpected.mjs";')));
  await assert.rejects(()=>observe("/unknown",mock));
- console.log("PASS: exact HTML, "+scripts.length+" local script and "+styles.length+" stylesheet hashes, static dependency inventory and negative fixtures; no network requests.");
+ console.log("PASS: exact HTML, "+scripts.length+" local script and "+styles.length+" stylesheet hashes, static and literal dynamic-code inventory and negative fixtures; no network requests.");
 }
 const args=process.argv.slice(2);
 if(args.length===0||args.length===1&&args[0]==="--self-test")await selfTest();
