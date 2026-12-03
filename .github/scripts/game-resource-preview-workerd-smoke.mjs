@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Miniflare} from 'miniflare';
 import {attachPrivateResourceClientTransport} from '../../game/multiplayer/private-resource-client-transport.mjs';
+import {bindPrivateResourceControls} from '../../game/multiplayer/private-resource-client-controls.mjs';
 
 const A='f3ead054-abb4-47ba-b311-5aa7fe483f10',B='2790d4fe-1a26-4f5c-96d2-9a0fbcfb3021';
 const OTHER='00000000-0000-4000-8000-000000000000';
@@ -72,11 +73,34 @@ try{
  assert.equal((await command(a.inspect(),'initial A')).backpack.occupied,0);
  assert.equal((await command(b.inspect(),'initial B')).backpack.occupied,0);
  assert.equal((await a.begin('plant')).reason,'invalid-site-action');
- await command(a.begin('gather'),'gather');
- // Use actual Workerd scheduler; no injected or client-controlled ticks.
- let status;
+ let rendered;
+ const controls=bindPrivateResourceControls({transport:a,render:view=>{rendered=view}});
+ // Drive the same controller a browser host will use, through the actual
+ // Workerd socket and server scheduler; never inject server ticks or awards.
+ let began=false;
+ const beginDeadline=Date.now()+5000;
+ while(Date.now()<beginDeadline&&!began){
+  assert.equal(await controls.frame(performance.now()),true);
+  if(rendered.actions.includes('gather')){
+   const result=await controls.begin('gather');
+   began=result.ok===true;
+   if(!began)assert.equal(result.reason,'resource-action-unavailable');
+  }
+  if(!began)await sleep(35);
+ }
+ assert.equal(began,true,'controller must enable and submit gather');
+ assert.equal(rendered.inventory,null,'client must not mint material on begin');
  const end=Date.now()+5000;
- do{await sleep(120);status=await command(a.status(),'status')}while(status.pendingAction!==null&&Date.now()<end);
+ do{
+  await sleep(35);
+  assert.equal(await controls.frame(performance.now()),true);
+ }while(Date.now()<end&&!(rendered.state?.completion?.ok&&rendered.inventory?.materials.wood===1));
+ assert.equal(rendered.state.pendingAction,null);
+ assert.deepEqual(rendered.state.completion,{ok:true,material:'wood'});
+ assert.equal(rendered.inventory.materials.wood,1);
+ assert.equal(rendered.inventory.woodReady,false);
+ assert.deepEqual(rendered.actions,[]);
+ const status=await command(a.status(),'status');
  assert.equal(status.pendingAction,null);
  assert.deepEqual(status.completion,{ok:true,material:'wood'});
  const owned=await command(a.inspect(),'settled A');
