@@ -676,3 +676,67 @@ test("pagehide cancels pending Base and secondary lookups without stale render o
   release();await pending;assert.equal(calls,1);assert.equal(ids[prefix+"Results"].children.length,0);assert.match(ids[prefix+"Status"].textContent,/canceled/);
  }
 });
+
+test("native DEX and Swap UI never equate provider outcome with independently finalized settlement",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ for(const path of ["../../dex/index.html","../../swap/index.html"]){
+  const html=readFileSync(new URL(path,import.meta.url),"utf8");
+  const start=html.indexOf("function renderNativeSwapObservation("),end=html.indexOf("async function signAndExecuteJupiterSwap()",start);
+  assert.ok(start>=0&&end>start);
+  const status=new El(),review=new El();
+  Object.defineProperty(review,"innerHTML",{set(){this.children=[]}});
+  review.append=(...nodes)=>review.children.push(...nodes);
+  const context={$:id=>id==="quoteStatus"?status:review,document:{createElement:()=>new El()}};
+  runInNewContext(html.slice(start,end),context);
+  const signature="a".repeat(88),pending={status:"PendingConfirmation",confirmation:"unverified",settledOnChain:false,signature};
+  for(const [http,result,link] of [[202,pending,true],[202,{...pending,providerStatus:"Failed",code:1},true],[200,{status:"Success",code:0,signature},false],[200,{...pending,settledOnChain:true},false],[202,{...pending,signature:"https://evil.invalid"},false],[202,{...pending,confirmation:"finalized"},false],[200,pending,false],[503,{error:"provider private error"},false],[0,null,false]]){
+   context.renderNativeSwapObservation(http,result);
+   assert.match(status.textContent,/not independently confirmed/);assert.match(status.textContent,/do not blindly resubmit/);
+   assert.equal(review.children.length,link?2:0);
+   if(link){assert.match(review.children[0].textContent,/unverified/);assert.equal(review.children[1].href,"https://solscan.io/tx/"+signature);assert.equal(review.children[1].rel,"noopener noreferrer");}
+  }
+  assert.ok(!html.includes("Swap confirmed by Jupiter."));
+  assert.ok(html.includes("renderNativeSwapObservation(response.status,result)"));
+ }
+});
+
+test("dormant native order lifecycle discards stale preparation and late wallet approval without submission",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ for(const path of ["../../dex/index.html","../../swap/index.html"]){
+  const html=readFileSync(new URL(path,import.meta.url),"utf8");
+  const start=html.indexOf("let pendingSwapOrder=null,nativeOrderEpoch"),end=html.indexOf("async function requestJupiterQuote()",start);
+  assert.ok(start>=0&&end>start);
+  const nodes=Object.fromEntries(["quoteAmount","dexTradeSlippage","swapSlippage","quoteStatus","swapReview","prepareSwap","signExecuteSwap"].map(id=>[id,new El()]));
+  nodes.quoteAmount.value="1";nodes.dexTradeSlippage.value="auto";nodes.swapSlippage.value="auto";
+  const events={};let calls=0,signs=0,serializations=0,release,releaseOrder;
+  const orderBody=new Promise(resolve=>{releaseOrder=resolve});
+  const context={$:id=>nodes[id],window:{addEventListener(name,fn){events[name]=fn},ClimboriaSwapAmount:{toRaw:()=>"1000000"}},swapConfig:{proxyEnabled:true,enabled:false,apiBase:"https://api.example.invalid"},walletProvider:{signTransaction(){signs++;return new Promise(r=>release=r)}},connectedWallet:"wallet-a",walletConnectionEpoch:1,dexQuoteRequestSequence:1,quoteRequestSequence:1,selectedChain:"solana",quoteTokens:{from:{id:"mint-a",decimals:6},to:{id:"mint-b",decimals:6}},fetch:async()=>{calls++;return {ok:true,json:()=>orderBody}}};
+  runInNewContext(html.slice(start,end),context);
+  await context.prepareJupiterSwap();assert.equal(calls,0);
+  // Synthetic gate only: no real wallet, provider or network is used.
+  context.swapConfig.enabled=true;
+  const preparing=context.prepareJupiterSwap();
+  assert.equal(calls,1);context.invalidateNativeOrder();nodes.quoteStatus.textContent="new context";
+  releaseOrder({requestId:"stale",orderToken:"stale",transaction:"stale"});await preparing;
+  assert.equal(nodes.quoteStatus.textContent,"new context");
+  assert.equal(runInNewContext("pendingSwapOrder",context),null);
+  for(const change of ["cancel","account","amount","pagehide","quote","gate",...(path.includes("/swap/")?["chain"]:[])]){
+   context.swapConfig.enabled=true;context.connectedWallet="wallet-a";context.selectedChain="solana";nodes.quoteAmount.value="1";
+   runInNewContext("pendingSwapOrder={context:captureNativeOrderContext(),transaction:{},order:{orderToken:'synthetic'}}",context);
+   release=undefined;const signCount=signs;
+   const signing=context.signAndExecuteJupiterSwap();
+   assert.equal(signs,signCount+1);assert.equal(typeof release,"function");
+   const previous=signs;await context.signAndExecuteJupiterSwap();assert.equal(signs,previous);
+   if(change==="cancel")context.invalidateNativeOrder();
+   if(change==="account")context.connectedWallet="wallet-b";
+   if(change==="amount")nodes.quoteAmount.value="2";
+   if(change==="pagehide")events.pagehide();
+   if(change==="quote"){context.dexQuoteRequestSequence++;context.quoteRequestSequence++;}
+   if(change==="gate")context.swapConfig.enabled=false;
+   if(change==="chain")context.selectedChain="base";
+   release({serialize(){serializations++;throw Error("stale signature must not be serialized")}});
+   await signing;assert.equal(calls,1);assert.equal(serializations,0);
+   assert.equal(runInNewContext("nativeSigning",context),false);
+  }
+ }
+});

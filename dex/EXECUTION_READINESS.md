@@ -1,6 +1,6 @@
 # Climboria DEX — swap execution readiness
 
-Status: **quote-only; execution intentionally disabled**.
+Status: **native Climboria execution intentionally disabled** (source audit 2026-12-02 UTC). Separate managed Jupiter Swap provider runtime is not native execution; independent DEX provider remains source-OFF. Public deployment and actual settlement are not established by this source document.
 
 ## Current architecture
 
@@ -27,11 +27,11 @@ Status: **quote-only; execution intentionally disabled**.
 
 3. **Jupiter execution**
    - Send the wallet-signed base64 transaction and matching `requestId` to Jupiter `POST /execute` through the backend proxy.
-   - Validate the response schema and show Success only when Jupiter reports `status: "Success"` and `code: 0`.
-   - Treat Failed, timeout, malformed response, or unknown status as unresolved/failed; never infer success from an HTTP 200 alone.
+   - Validate the response schema, but never treat Jupiter `status: "Success"` and `code: 0` as authenticated blockchain finality. The native Worker classifies both provider success and failure as unconfirmed; return HTTP 202 `PendingConfirmation` and `settledOnChain:false` after a verified one-time claim.
+   - Treat provider failure, timeout, malformed response or unknown status after claim as unresolved, not final failure. Do not blindly resubmit.
    - Persist a minimal, privacy-conscious audit record: request ID, wallet public key, mints, amounts, router, signature, timestamps and final status. Never log credentials or signed transaction payloads.
 
-4. **Frontend flow implemented, feature-gated**\n   - The DEX page now has a separate Prepare Wallet-Reviewed Swap step. It requests an order only when a wallet is connected and the explicit runtime configuration enables execution.\n   - The browser accepts v0 transactions only, deserializes with Solana web3.js, verifies the transaction fee payer matches the connected wallet, and displays the token mints, amounts, router/fee and instruction count before wallet approval.\n   - The user must explicitly press the wallet-review/sign button. The browser then sends the signed transaction plus request ID to the backend. A success message requires Jupiter status Success, code 0, and a signature.\n   - Execution is disabled by default because the Worker is not deployed or verified. The UI does not enable mainnet trading merely because the code exists.\n\n5. **Network and release gates**
+4. **Frontend flow implemented, feature-gated**\n   - The DEX page now has a separate Prepare Wallet-Reviewed Swap step. It requests an order only when a wallet is connected and the explicit runtime configuration enables execution.\n   - The browser accepts v0 transactions only, deserializes with Solana web3.js, verifies the transaction fee payer matches the connected wallet, and displays the token mints, amounts, router/fee and instruction count before wallet approval.\n   - The user must explicitly press the wallet-review/sign button. The browser then sends the signed transaction plus request ID to the backend. Both native UI paths now render only an unconfirmed outcome; a well-shaped HTTP 202 response may expose a reported transaction ID for independent inspection, not proof of settlement. A separately audited finality path is required before any confirmed label.\n   - Execution remains disabled in source, Wrangler and frontend because the CPI, provenance and independent settlement gates are unresolved. The UI does not enable mainnet trading merely because the code exists.\n\n5. **Network and release gates**
    - Implement and test on Devnet or a controlled local validator with a supported test route before mainnet.
    - Verify wallet rejection, insufficient balance, insufficient SOL for fees, stale/expired order, unsupported transaction version, duplicate click, network timeout, Jupiter execution failure, and successful confirmation.
    - Add rate limits, request validation, monitoring, key rotation, and a documented incident/rollback procedure.
@@ -47,5 +47,5 @@ Status: **quote-only; execution intentionally disabled**.
 
 - Jupiter's current Order & Execute flow uses `/order` to return an unsigned transaction and `requestId`; the `taker` wallet address is required for an assembled transaction.
 - Jupiter's `/execute` accepts the signed transaction and matching request ID and returns an execution status.
-- A successful RPC submission alone is not confirmation. Do not display a successful swap unless the selected execution/confirmation provider reports a verified success.
+- A successful RPC submission alone is not confirmation. Do not display a successful native swap until a separately audited, authenticated on-chain finality and balance reconciliation process establishes settlement. A provider report or an RPC submission is insufficient.
 - The public frontend must not contain a Jupiter API key. A static-site-only implementation cannot safely conceal a provider credential.

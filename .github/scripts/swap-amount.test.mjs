@@ -304,7 +304,8 @@ test("Swap and DEX expire successful read-only quote snapshots after 30s, includ
       selectedChain: "solana",
       quoteRequestSequence: 0,
       dexQuoteRequestSequence: 0,
-      pendingSwapOrder: { test: true }
+      pendingSwapOrder: { test: true },
+      invalidateNativeOrder: () => { ctx.pendingSwapOrder = null; }
     };
     const freshness = runInNewContext(
       source + "\n({armQuoteFreshnessTimer,clearQuoteFreshnessTimer,expireQuotePreviewOnReturn})",
@@ -328,6 +329,7 @@ test("Swap and DEX expire successful read-only quote snapshots after 30s, includ
     docListeners.visibilitychange();
     assert.match(elements.quoteStatus.textContent, /over 30 seconds old/);
     assert.equal(elements.swapReview.hidden, true);
+    assert.equal(ctx.pendingSwapOrder, null);
     assert.equal(elements.getQuote.disabled, false);
     assert.ok(cancelled.length > 0, "expiry clears pending timer");
     assert.doesNotMatch(elements.quoteResults.innerHTML, /Fresh quote/);

@@ -1350,17 +1350,17 @@ function removeWalletEventListeners(){
  walletEventProvider=null;walletEventHandlers=null;
 }
 function clearWalletSession(message){
- ++walletConnectionEpoch;removeWalletEventListeners();connectedWallet=null;walletProvider=null;pendingSwapOrder=null;
+ ++walletConnectionEpoch;removeWalletEventListeners();connectedWallet=null;walletProvider=null;invalidateNativeOrder();
  renderDexWalletSession();$('connectWallet').disabled=false;$('swapReview').hidden=true;$('swapReview').innerHTML='';if(message)$('quoteStatus').textContent=message;
 }
 function bindWalletEvents(provider){
  removeWalletEventListeners();walletEventProvider=provider;
- const disconnect=()=>{if(walletProvider===provider)clearWalletSession('Wallet disconnected. Any prepared order was cleared; no transaction was submitted.');};
+ const disconnect=()=>{if(walletProvider===provider)clearWalletSession('Wallet disconnected. Any prepared order was cleared locally. If submission was already in progress, verify wallet activity before retrying.');};
  const accountChanged=value=>{
   const address=walletAddress(Array.isArray(value)?value[0]:value);
   if(!address){disconnect();return;}
   if(walletProvider!==provider||address===connectedWallet)return;
-  connectedWallet=address;pendingSwapOrder=null;$('swapReview').hidden=true;$('swapReview').innerHTML='';renderDexWalletSession();
+  connectedWallet=address;invalidateNativeOrder();$('swapReview').hidden=true;$('swapReview').innerHTML='';renderDexWalletSession();
   $('quoteStatus').textContent='Wallet account changed. Any prepared order was cleared; request a fresh quote before signing.';
  };
  const accountsChanged=accounts=>accountChanged(Array.isArray(accounts)?accounts[0]:accounts);
@@ -1383,7 +1383,7 @@ async function connectClimboriaWallet(){
   if(attempt===walletConnectionEpoch){connectedWallet=null;walletProvider=null;renderDexWalletSession();$('quoteStatus').textContent='Wallet connection failed: '+error.message;}
  }finally{if(attempt===walletConnectionEpoch)button.disabled=false;}
 }
-async function disconnectClimboriaWallet(){const provider=walletProvider;++walletConnectionEpoch;removeWalletEventListeners();try{if(provider?.disconnect)await provider.disconnect();}catch(e){}clearWalletSession('Wallet disconnected. Any prepared order was cleared; no transaction was submitted.');}
+async function disconnectClimboriaWallet(){const provider=walletProvider;++walletConnectionEpoch;removeWalletEventListeners();try{if(provider?.disconnect)await provider.disconnect();}catch(e){}clearWalletSession('Wallet disconnected. Any prepared order was cleared locally. If submission was already in progress, verify wallet activity before retrying.');}
 const quoteTokens={from:{id:'So11111111111111111111111111111111111111112',symbol:'SOL',name:'Solana',decimals:9},to:{id:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',symbol:'USDC',name:'USD Coin',decimals:6}};
 async function searchQuoteToken(side){
  const input=$(side==='from'?'quoteFromSearch':'quoteToSearch'),box=$(side==='from'?'fromResults':'toResults'),query=input.value.trim();
@@ -1432,7 +1432,7 @@ window.addEventListener('focus',expireQuotePreviewOnReturn);
 window.addEventListener('pageshow',expireQuotePreviewOnReturn);
 function invalidateDexQuote(reason='Quote invalidated. Request a fresh quote for the selected tokens and amount.'){clearQuoteFreshnessTimer();
   dexQuoteRequestSequence++;
-  pendingSwapOrder=null;
+  invalidateNativeOrder();
   $('swapReview').hidden=true;
   $('getQuote').disabled=false;
   $('getQuote').textContent='Get live quote';
@@ -1441,29 +1441,42 @@ function invalidateDexQuote(reason='Quote invalidated. Request a fresh quote for
 }
 function chooseQuoteToken(side,token){if(!token||!token.id||!Number.isInteger(Number(token.decimals))||Number(token.decimals)<0||Number(token.decimals)>18){$('quoteStatus').textContent='Token metadata is incomplete; selection rejected.';return}quoteTokens[side]={id:token.id,symbol:token.symbol||'TOKEN',name:token.name||'Unknown token',decimals:Number(token.decimals),isVerified:token.isVerified===true};$(side==='from'?'quoteFromSearch':'quoteToSearch').value=(token.symbol||token.id);$(side==='from'?'fromSelected':'toSelected').textContent=(token.symbol||'TOKEN')+' · '+token.decimals+' decimals · '+(token.isVerified===true?'Jupiter verified':'Unverified');$(side==='from'?'fromResults':'toResults').innerHTML='';invalidateDexQuote('Token changed. Request a fresh quote before relying on estimated output.');}
 const swapConfig=window.CLIMBORIA_SWAP_CONFIG||{};
-let pendingSwapOrder=null;
+let pendingSwapOrder=null,nativeOrderEpoch=0,nativeSigning=false;
+function invalidateNativeOrder(){nativeOrderEpoch++;pendingSwapOrder=null;}
+function captureNativeOrderContext(){
+ return {epoch:nativeOrderEpoch,walletEpoch:walletConnectionEpoch,provider:walletProvider,wallet:connectedWallet,quoteEpoch:dexQuoteRequestSequence,amount:$('quoteAmount').value,slippage:$('dexTradeSlippage')?.value||'auto',from:quoteTokens.from.id,to:quoteTokens.to.id,fromDecimals:quoteTokens.from.decimals,toDecimals:quoteTokens.to.decimals,chain:'solana'};
+}
+function nativeOrderContextCurrent(c){
+ if(!c||!c.provider||!c.wallet||!swapExecutionReady()||c.chain!=='solana')return false;
+ const now=captureNativeOrderContext();
+ return Object.keys(c).every(key=>c[key]===now[key]);
+}
+window.addEventListener('pagehide',()=>invalidateNativeOrder());
 function swapProxyReady(){return swapConfig.proxyEnabled===true&&typeof swapConfig.apiBase==="string"&&/^https:\/\//.test(swapConfig.apiBase);}
 function swapExecutionReady(){return swapProxyReady()&&swapConfig.enabled===true;}
 const QUOTE_REQUEST_TIMEOUT_MS=15000;
 async function fetchSwapProxy(url,timeoutMessage){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),QUOTE_REQUEST_TIMEOUT_MS);try{return await fetch(url,{headers:{accept:'application/json'},signal:controller.signal});}catch(error){if(controller.signal.aborted)throw new Error(timeoutMessage);throw error;}finally{clearTimeout(timer);}}
 async function prepareJupiterSwap(){
  const status=$('quoteStatus'),button=$('prepareSwap'),review=$('swapReview');
+ if(button.disabled||nativeSigning)return;
  if(!connectedWallet||!walletProvider){status.textContent='Connect your Solana wallet first. No transaction has been requested.';return;}
  if(typeof walletProvider.signTransaction!=='function'){status.textContent='This wallet does not expose signTransaction. No transaction has been requested.';return;}
  if(!swapExecutionReady()){status.textContent='Swap execution is safely disabled until the Climboria backend is deployed and verified.';return;}
- const amount=Number($('quoteAmount').value),from=quoteTokens.from,to=quoteTokens.to;
+ const amount=Number($('quoteAmount').value),from={...quoteTokens.from},to={...quoteTokens.to};
  if(!Number.isFinite(amount)||amount<=0||from.id===to.id){status.textContent='Enter a valid amount and choose two different token mints.';return;}
  let raw;
  try{raw=window.ClimboriaSwapAmount.toRaw($('quoteAmount').value,from.decimals);}
  catch(e){status.textContent=e.message;return;}
- button.disabled=true;button.textContent='Preparing…';pendingSwapOrder=null;review.hidden=true;
+ button.disabled=true;button.textContent='Preparing…';invalidateNativeOrder();const context=captureNativeOrderContext();review.hidden=true;review.innerHTML='';
  try{
-  const response=await fetch(swapConfig.apiBase.replace(/\/$/,'')+'/api/swap/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inputMint:from.id,outputMint:to.id,amount:String(raw),taker:connectedWallet})});
+  const response=await fetch(swapConfig.apiBase.replace(/\/$/,'')+'/api/swap/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inputMint:from.id,outputMint:to.id,amount:String(raw),taker:context.wallet})});
   const order=await response.json();
+  if(!nativeOrderContextCurrent(context))return;
   if(!response.ok)throw new Error(order.error||'Climboria swap backend rejected the order (HTTP '+response.status+')');
   if(!order.requestId||!order.orderToken||!order.transaction)throw new Error(order.errorMessage||'Climboria did not return a securely stored signable order. Error code: '+(order.errorCode??'unknown'));
   if(order.transactionVersion!==0)throw new Error('This wallet flow currently accepts Solana transaction version 0 only.');
   const web3=await import('https://esm.sh/@solana/web3.js@1.98.4');
+  if(!nativeOrderContextCurrent(context))return;
   const bytes=Uint8Array.from(atob(order.transaction),ch=>ch.charCodeAt(0));
   const transaction=web3.VersionedTransaction.deserialize(bytes);
   const payer=transaction.message.staticAccountKeys?.[0]?.toBase58?.();
@@ -1472,39 +1485,51 @@ async function prepareJupiterSwap(){
   const out=Number(order.outAmount)/Math.pow(10,to.decimals);
   if(!Number.isFinite(out)||out<=0)throw new Error('Jupiter returned an invalid output amount.');
   const instructionRows=transaction.message.compiledInstructions.map((ix,index)=>{const programId=transaction.message.staticAccountKeys?.[ix.programIdIndex]?.toBase58?.()||'Unresolved program index '+ix.programIdIndex;const dataLength=typeof ix.data==='string'?ix.data.length:0;return '<div class="notice" style="margin-top:6px;overflow-wrap:anywhere"><b>Instruction '+(index+1)+'</b><br>Program ID: '+esc(programId)+'<br>Account indexes: '+esc((ix.accountKeyIndexes||[]).join(', ')||'none')+'<br>Encoded data length: '+dataLength+' characters</div>'}).join('');
-  pendingSwapOrder={order,transaction,from,to,amount,instructionRows};
+  pendingSwapOrder={order,transaction,from,to,amount,instructionRows,context};
   review.hidden=false;
   review.innerHTML='<div class="quote-result"><small>Review · You pay</small><b>'+esc(amount+' '+from.symbol)+'</b></div><div class="quote-result"><small>Review · Estimated receive</small><b>'+esc(out.toLocaleString('en-US',{maximumFractionDigits:8})+' '+to.symbol)+'</b></div><div class="quote-result"><small>Route / fee</small><b>'+esc((order.router||'Jupiter')+' · '+(order.feeBps??'—')+' bps')+'</b></div><div class="quote-result"><small>Input mint</small><b>'+esc(from.id)+'</b></div><div class="quote-result"><small>Output mint</small><b>'+esc(to.id)+'</b></div><div class="quote-result"><small>Transaction checks</small><b>Version 0 · wallet fee payer matches · '+transaction.message.compiledInstructions.length+' instruction(s)</b></div><div class="quote-warning">Raw instruction metadata is shown below for inspection; it is not a semantic decode or a security guarantee. Verify the wallet\'s own transaction summary and reject anything unexpected.</div><div style="grid-column:1/-1"><b>Instruction-level details</b>'+instructionRows+'</div><div class="quote-warning">Review these details carefully. The next button opens your wallet for explicit approval. Do not approve if your wallet summary differs. This quote can expire or change.</div><button class="tab" id="signExecuteSwap" type="button">Review in wallet & sign</button><button class="tab" id="cancelPreparedSwap" type="button">Cancel</button>';
   $('signExecuteSwap').addEventListener('click',signAndExecuteJupiterSwap);
-  $('cancelPreparedSwap').addEventListener('click',()=>{pendingSwapOrder=null;review.hidden=true;review.innerHTML='';status.textContent='Prepared order cancelled. Nothing was signed or submitted.';});
+  $('cancelPreparedSwap').addEventListener('click',()=>{invalidateNativeOrder();review.hidden=true;review.innerHTML='';status.textContent='Prepared order cleared locally. If a wallet prompt or submission was already in progress, check wallet activity; do not blindly resubmit.';});
   status.textContent='Order prepared. Review the details above before opening your wallet.';
- }catch(e){status.textContent='Swap preparation failed: '+e.message;review.hidden=true;review.innerHTML='';}
+ }catch(e){if(nativeOrderContextCurrent(context)){status.textContent='Swap preparation unavailable. No transaction submitted by this preparation.';review.hidden=true;review.innerHTML='';}}
  finally{button.disabled=false;button.textContent='Prepare wallet-reviewed swap';}
+}
+function renderNativeSwapObservation(httpStatus,result){
+ const status=$('quoteStatus'),review=$('swapReview');
+ const pending=httpStatus===202&&result&&result.status==='PendingConfirmation'&&result.confirmation==='unverified'&&result.settledOnChain===false&&typeof result.signature==='string'&&/^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(result.signature);
+ status.textContent='Swap outcome is not independently confirmed. Check wallet and transaction status; do not blindly resubmit.';
+ review.innerHTML='';
+ if(pending){
+  const label=document.createElement('p');
+  label.textContent='Reported transaction ID (unverified): '+result.signature;
+  const link=document.createElement('a');
+  link.href='https://solscan.io/tx/'+encodeURIComponent(result.signature);
+  link.target='_blank';link.rel='noopener noreferrer';link.textContent='Inspect transaction on Solscan';
+  review.append(label,link);
+ }
 }
 async function signAndExecuteJupiterSwap(){
  const status=$('quoteStatus'),button=$('signExecuteSwap');
+ if(nativeSigning)return;
  if(!pendingSwapOrder||!walletProvider||!connectedWallet){status.textContent='Prepared order or wallet session is missing. Prepare a fresh order.';return;}
  if(!swapExecutionReady()){status.textContent='Execution backend is not enabled.';return;}
- button.disabled=true;button.textContent='Waiting for wallet approval…';
+ const prepared=pendingSwapOrder,context=prepared.context;
+ if(!nativeOrderContextCurrent(context)){invalidateNativeOrder();status.textContent='Prepared order context changed. Signing blocked.';return;}
+ nativeSigning=true;button.disabled=true;button.textContent='Waiting for wallet approval…';
  try{
-  const signed=await walletProvider.signTransaction(pendingSwapOrder.transaction);
+  const signed=await context.provider.signTransaction(prepared.transaction);
+  if(!nativeOrderContextCurrent(context)||pendingSwapOrder!==prepared)return;
   if(!signed||typeof signed.serialize!=='function')throw new Error('Wallet did not return a signed Solana transaction.');
   const signedTransaction=btoa(String.fromCharCode(...signed.serialize()));
   button.textContent='Submitting to Jupiter…';
-  const payload={signedTransaction,orderToken:pendingSwapOrder.order.orderToken};
-  if(pendingSwapOrder.order.lastValidBlockHeight!==undefined&&pendingSwapOrder.order.lastValidBlockHeight!==null){const blockHeight=Number(pendingSwapOrder.order.lastValidBlockHeight);if(!Number.isSafeInteger(blockHeight)||blockHeight<=0)throw new Error('Jupiter returned an invalid last-valid block height.');payload.lastValidBlockHeight=blockHeight;}
+  const payload={signedTransaction,orderToken:prepared.order.orderToken};
+  if(prepared.order.lastValidBlockHeight!==undefined&&prepared.order.lastValidBlockHeight!==null){const blockHeight=Number(prepared.order.lastValidBlockHeight);if(!Number.isSafeInteger(blockHeight)||blockHeight<=0)throw new Error('Jupiter returned an invalid last-valid block height.');payload.lastValidBlockHeight=blockHeight;}
   const response=await fetch(swapConfig.apiBase.replace(/\/$/,'')+'/api/swap/execute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const result=await response.json();
-  if(!response.ok)throw new Error(result.error||'Execution request failed (HTTP '+response.status+')');
-  if(result.status==='Success'&&result.code===0&&result.signature){
-   status.textContent='Swap confirmed by Jupiter. Signature: '+result.signature;
-   $('swapReview').innerHTML='<div class="quote-result"><small>Confirmed transaction</small><b>'+esc(result.signature)+'</b></div><a target="_blank" rel="noopener" href="https://solscan.io/tx/'+encodeURIComponent(result.signature)+'">View on Solscan</a>';
-  }else{
-   status.textContent='Swap not confirmed: '+(result.error||'Jupiter reported '+(result.status||'unknown')+' / code '+result.code)+'. Do not retry until wallet and transaction status are checked.';
-  }
-  pendingSwapOrder=null;
- }catch(e){status.textContent='Swap was not confirmed: '+e.message+'. Check wallet activity before attempting another swap.';pendingSwapOrder=null;}
- finally{button.disabled=false;button.textContent='Review in wallet & sign';}
+  // Native execution is gated. Even a provider Success is not authenticated chain finality.
+  if(nativeOrderContextCurrent(context)&&pendingSwapOrder===prepared){renderNativeSwapObservation(response.status,result);invalidateNativeOrder();}
+ }catch(e){if(nativeOrderContextCurrent(context)&&pendingSwapOrder===prepared){renderNativeSwapObservation(0,null);invalidateNativeOrder();}}
+ finally{nativeSigning=false;button.disabled=false;button.textContent='Review in wallet & sign';}
 }
 async function requestJupiterQuote(){
   const status=$('quoteStatus'),button=$('getQuote');

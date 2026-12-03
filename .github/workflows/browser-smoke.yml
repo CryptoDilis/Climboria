@@ -432,7 +432,8 @@ jobs:
           if(/JUPITER_API_KEY|x-api-key/i.test(page)) throw new Error('A Jupiter API credential/header must never be exposed in the public DEX page');
           if(!/quote-only/i.test(page)||!/Swap execution is not enabled/i.test(page)) throw new Error('DEX must clearly disclose quote-only status');
           if(!/CLIMBORIA_SWAP_CONFIG/.test(page)||!/enabled===true/.test(page)) throw new Error('Swap execution must remain disabled by default until backend verification');
-          if(!/signTransaction/.test(page)||!/VersionedTransaction\.deserialize/.test(page)||!/requestId/.test(page)||!/status==='Success'/.test(page)) throw new Error('Wallet-reviewed Jupiter Order/Execute flow is incomplete');
+          if(!/signTransaction/.test(page)||!/VersionedTransaction\.deserialize/.test(page)||!/requestId/.test(page)||!/status==='PendingConfirmation'/.test(page)||!/settledOnChain===false/.test(page)||!/renderNativeSwapObservation\(response.status,result\)/.test(page)) throw new Error('Wallet-reviewed Jupiter Order/Execute flow must preserve unconfirmed settlement evidence');
+          if(/status==='Success'|Swap confirmed by Jupiter\./.test(page)) throw new Error('Provider-only confirmation must never imply native settlement');
           if(/JUPITER_API_KEY|x-api-key/i.test(page)) throw new Error('Public DEX must not contain provider credentials');
           for(const term of ['taker','requestId','/execute','Devnet','private key','seed phrase']) if(!readiness.includes(term)) throw new Error('Execution readiness document missing: '+term);
           console.log('PASS: public DEX exposes no Jupiter credential; wallet signing and execution require explicit backend feature enablement; security gates documented.');
