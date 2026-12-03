@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity 0.8.19;
+// Copied temporarily into test/ by consent_controller_size_experiment.py.
+// Never a canonical bootstrap or production deployment.
+import {Safe} from "safe-contracts/Safe.sol";
+import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
+import {Enum} from "safe-contracts/common/Enum.sol";
+import {ECDSA} from "openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
+import {V4LocalGuardBootstrap} from "../src/V4LocalEpochGuard.sol";
+import {V4VoteSourceLocal} from "../src/V4DaoAuthorizationLocal.sol";
+import {V4BurnAwareWitnessPolicyFactoryLocal} from "../src/V4BurnAwareWitnessPolicyFactoryLocal.sol";
+import {V4BurnAwareEpochWitnessVerifierLocal} from "../src/V4BurnAwareEpochWitnessVerifierLocal.sol";
+import {V4ConsentControllerSizeExperiment} from "./V4ConsentControllerSizeExperiment.generated.sol";
+
+interface VmModularConsent {
+    function chainId(uint256) external;
+    function warp(uint256) external;
+    function addr(uint256) external returns(address);
+    function sign(uint256,bytes32) external returns(uint8,bytes32,bytes32);
+    function expectRevert() external;
+    function etch(address,bytes calldata) external;
+}
+contract V4ModularConsentConstructorTest {
+    VmModularConsent constant vm=VmModularConsent(address(uint160(uint256(keccak256("hevm cheat code")))));
+    bytes32 constant PIN=0x595c141337215bc8aba077ffc1d904e91269a927f9d160022ef951f48064cc97;
+    uint256 constant START=100 days;
+    uint256 constant NEXT_KEY=0x89012;
+    address constant REVIEWER=address(0x100003);
+    address constant VOTER=address(0x100004);
+    address constant OLD=address(0x100005);
+    uint256[3] keys=[uint256(0x12345),0x23456,0x34567];
+    address[3] witnesses;
+    bytes32[4] context;
+    Safe singleton;
+    Safe wallet;
+    V4VoteSourceLocal source;
+    V4BurnAwareWitnessPolicyFactoryLocal factory;
+    V4BurnAwareEpochWitnessVerifierLocal verifier;
+    V4ConsentControllerSizeExperiment guard;
+    address previous;
+    address next;
+    function setUp() public {
+        vm.chainId(31337);vm.warp(START);
+        for(uint256 i;i<3;++i)for(uint256 j=i+1;j<3;++j)
+            if(vm.addr(keys[i])>vm.addr(keys[j]))(keys[i],keys[j])=(keys[j],keys[i]);
+        witnesses=[vm.addr(0x45678),vm.addr(0x56789),vm.addr(0x67890)];
+        context=[bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+        address[] memory voters=new address[](1);voters[0]=VOTER;
+        uint256[] memory weights=new uint256[](1);weights[0]=1;
+        source=new V4VoteSourceLocal(voters,weights,1,1 days);
+        singleton=new Safe();wallet=Safe(payable(address(new SafeProxy(address(singleton)))));
+        factory=new V4BurnAwareWitnessPolicyFactoryLocal();
+        verifier=new V4BurnAwareEpochWitnessVerifierLocal();
+        require(address(verifier).codehash==PIN);
+        next=vm.addr(NEXT_KEY);
+    }
+    function deploy(address helper) private returns(V4ConsentControllerSizeExperiment) {
+        return new V4ConsentControllerSizeExperiment(wallet,address(singleton),REVIEWER,source,address(factory),witnesses,context,helper);
+    }
+    function initialize() private {
+        guard=deploy(address(verifier));
+        address[] memory owners=new address[](5);
+        for(uint256 i;i<3;++i)owners[i]=vm.addr(keys[i]);
+        previous=owners[2];owners[3]=OLD;owners[4]=address(0x100006);
+        V4LocalGuardBootstrap installer=new V4LocalGuardBootstrap();
+        wallet.setup(owners,3,address(installer),abi.encodeCall(installer.install,(address(guard))),
+            address(0),address(0),0,payable(address(0)));
+        guard.validateConfig();
+    }
+    function sign(uint256 k,bytes32 d) private returns(bytes memory) {
+        (uint8 v,bytes32 r,bytes32 s)=vm.sign(k,d);return abi.encodePacked(r,s,v);
+    }
+    function signatures(address to,bytes memory data) private returns(bytes memory out) {
+        bytes32 d=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+        for(uint256 i;i<3;++i)out=abi.encodePacked(out,sign(keys[i],d));
+    }
+    function execute(address to,bytes memory data) private {
+        bytes memory q=signatures(to,data);
+        require(wallet.execTransaction(to,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),q));
+    }
+    function reject(address to,bytes memory data) private {
+        uint256 n=wallet.nonce();
+        bytes memory q=signatures(to,data);
+        vm.expectRevert();wallet.execTransaction(to,0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),q);
+        require(wallet.nonce()==n&&wallet.isOwner(OLD)&&!wallet.isOwner(next)&&!guard.transactionActive());
+        guard.validateConfig();
+    }
+    function nomination(address candidate) private view returns(bytes memory) {
+        return abi.encodeCall(guard.scheduleRotation,(guard.epoch(),previous,OLD,candidate,block.timestamp,block.timestamp+1 hours));
+    }
+    function rotationProof() private returns(bytes memory) {
+        bytes memory p=abi.encodePacked(abi.encodeCall(wallet.swapOwner,(previous,OLD,next)),guard.rotationSerial());
+        uint256 from=block.timestamp;uint256 until=from+1 hours;
+        bytes32 d=keccak256(abi.encode("CLIMB_V4_ROTATION_CONSENT_EXPERIMENT_V1",block.chainid,
+            address(guard),address(wallet),guard.epoch(),keccak256(p),wallet.nonce(),from,until));
+        bytes memory s=sign(NEXT_KEY,ECDSA.toEthSignedMessageHash(d));
+        return abi.encodePacked(p,from,until,s);
+    }
+    function testModularExactVerifierConstructionAndConfiguration() public {
+        initialize();
+        require(address(guard.epochVerifier())==address(verifier)&&guard.epochVerifierHash()==PIN);
+        require(address(guard.token())==address(0)&&guard.epoch()==1&&wallet.nonce()==0);
+        require(address(guard.witnessPolicy()).codehash==guard.witnessPolicyHash());
+        require(wallet.getThreshold()==3&&wallet.getOwners().length==5);
+    }
+    function testModularRejectsMissingWrongAndMutatedVerifier() public {
+        vm.expectRevert();deploy(address(0));
+        vm.expectRevert();deploy(address(factory));
+        bytes memory original=address(verifier).code;
+        vm.etch(address(verifier),hex"60006000f3");
+        vm.expectRevert();deploy(address(verifier));
+        vm.etch(address(verifier),original);
+        initialize();
+        require(guard.epochVerifierHash()==PIN);
+    }
+    function testModularPrebindingRoleSeparationAndConsentRotation() public {
+        initialize();
+        reject(address(guard),nomination(REVIEWER));
+        reject(address(guard),nomination(VOTER));
+        for(uint256 i;i<3;++i)reject(address(guard),nomination(witnesses[i]));
+        require(guard.expenseContext(OLD)==0&&guard.expenseContext(next)==0);
+        execute(address(guard),nomination(next));
+        require(guard.expenseContext(OLD)==1&&guard.expenseContext(next)==1);
+        vm.warp(START+2 days);
+        bytes memory oldPayload=abi.encodePacked(abi.encodeCall(wallet.swapOwner,(previous,OLD,next)),guard.rotationSerial());
+        reject(address(wallet),oldPayload);
+        execute(address(wallet),rotationProof());
+        require(guard.epoch()==2&&wallet.isOwner(next)&&!wallet.isOwner(OLD));
+        require(guard.expenseContext(OLD)==1&&guard.expenseContext(next)==1);
+        require(address(guard.token())==address(0)&&guard.epochVerifierHash()==PIN);
+        guard.validateConfig();
+    }
+}
