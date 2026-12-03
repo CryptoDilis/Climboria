@@ -114,7 +114,7 @@ def successor_provenance(modular, base):
             "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
-        if result.returncode or not re.search(r"10 tests passed, 0 failed, 0 skipped",result.stdout):
+        if result.returncode or not re.search(r"13 tests passed, 0 failed, 0 skipped",result.stdout):
             raise RuntimeError("successor atomic bootstrap suite failed")
         # Prove the test actually used the identical compiler artifacts.
         for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
@@ -132,8 +132,8 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds and ten synthetic local bootstrap tests; no production authorization",
-              "bootstrapTestsPassed":10}
+              "scope":"two isolated compiler builds and thirteen synthetic local bootstrap and composition tests; no production authorization",
+              "bootstrapTestsPassed":13}
     print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
     if os.environ.get("RUNNER_TEMP"):
         directory = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment"
