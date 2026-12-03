@@ -606,6 +606,35 @@ jobs:
               if(closed.open||closed.token||closed.chart!=='about:blank'||closed.mint!=='Select a verified market'||closed.providerInput)throw new Error('Closing a pending refresh must clear selected market and provider intent: '+JSON.stringify(closed));
               await page.goto('http://127.0.0.1:4173/dex/?token='+mint+'&pool='+poolB,{waitUntil:'domcontentloaded'});
               await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:15000});
+              // Explicit pool identity must survive a provider omission, including
+              // retries and direct links. A different pool requires user consent.
+              const omittedPool=poolData.pairs.pop();
+              const expectUnavailablePool=async()=>{
+                await page.waitForFunction(()=>!document.querySelector('#tokenLoadState')?.hidden&&document.querySelector('#detailPrice')?.textContent==='Unavailable',null,{timeout:15000});
+                const state=await page.evaluate(()=>({
+                  pool:new URL(location.href).searchParams.get('pool'),
+                  selected:document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair||null,
+                  chart:document.querySelector('#detailChart').getAttribute('src'),
+                  status:document.querySelector('#tokenLoadState').textContent,
+                  mint:document.querySelector('#dexTradeTokenMint').textContent,
+                  providerInput:document.querySelector('#climboriaDexProviderPanel').getAttribute('data-climboria-managed-swap-input-mint'),
+                  share:document.querySelector('#poolShareBarLabel').textContent
+                }));
+                if(state.pool!==poolB||state.selected||state.chart!=='about:blank'||!state.status.includes('Its URL is preserved')||state.mint!=='Select a verified market'||state.providerInput||state.share!=='Unavailable')throw new Error('Unavailable pool must not fall back implicitly: '+JSON.stringify(state));
+              };
+              await page.locator('#refreshDetail').click();
+              await expectUnavailablePool();
+              await page.locator('#retryTokenLoad').click();
+              await expectUnavailablePool();
+              await page.locator('#detailPairs button[data-pool="'+poolA+'"]').click();
+              const alternative=await assertSelectedPool(poolA,poolAExpected);
+              if(!alternative.passed||!await page.locator('#tokenLoadState').isHidden()||new URL(page.url()).searchParams.get('pool')!==poolA)throw new Error('Explicit alternative pool selection failed: '+JSON.stringify(alternative));
+              await page.goto('http://127.0.0.1:4173/dex/?token='+mint+'&pool='+poolB,{waitUntil:'domcontentloaded'});
+              await expectUnavailablePool();
+              poolData.pairs.push(omittedPool);
+              await page.locator('#retryTokenLoad').click();
+              await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:15000});
+              if(new URL(page.url()).searchParams.get('pool')!==poolB||!await page.locator('#tokenLoadState').isHidden()||!await page.locator('#detailChart').getAttribute('src').then(src=>src.includes(poolB)))throw new Error('Recovered exact pool was not restored');
               // Watchlist labels must show provider ticker/name, while href/storage keep the full mint.
               await page.locator('#watchlistTrigger').click();
               const selectedLabel=await page.locator('#watchlistCurrentLabel').innerText();
