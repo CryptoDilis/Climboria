@@ -72,7 +72,11 @@ export function createResourcePreviewBudget({storage,clock=Date.now}={}){
     !Object.keys(LIMITS).every(k=>integer(row.counts[k],0,LIMITS[k])))
     return deny('resource-budget-denied');
    const expiresAt=row.startedAt+WINDOW;
-   if(now>=expiresAt||(kind==='admission'&&expiresAt-now<ADMISSION_HEADROOM))
+   if(now>=expiresAt){
+    if(row.lastAt<expiresAt)await tx.put(BUDGET_KEY,{...row,lastAt:expiresAt});
+    return deny('resource-budget-expired');
+   }
+   if(kind==='admission'&&expiresAt-now<ADMISSION_HEADROOM)
     return deny('resource-budget-expired');
    if(row.counts[kind]>=LIMITS[kind])return deny('resource-budget-denied');
    await tx.put(BUDGET_KEY,{...row,lastAt:now,counts:{...row.counts,[kind]:row.counts[kind]+1}});
