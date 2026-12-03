@@ -700,6 +700,70 @@ test("provider load or integrity failure cannot invoke widget", async () => {
 });
 
 
+test("script append failure quarantines the document and detaches handlers", async () => {
+  const ui=createDom();
+  let init=0;
+  ui.doc.head.appendChild=()=>{throw Error("append failed");};
+  initializeManagedSwapHost({doc:ui.doc,scope:withRuntime({Jupiter:{init(){init++;}}}),config:approved});
+  await ui.btn.click();
+  assert.equal(ui.created.length,1);
+  assert.equal(ui.created[0].removed,true);
+  assert.equal(ui.created[0].onload,null);
+  assert.equal(ui.created[0].onerror,null);
+  assert.equal(ui.btn.hidden,true);
+  await ui.btn.click();
+  assert.equal(ui.created.length,1);
+  assert.equal(init,0);
+});
+
+test("script timeout rejects late events and forbids same-document retry", async t => {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const ui=createDom({deferLoad:true});
+  let init=0,stopped=0;
+  initializeManagedSwapHost({doc:ui.doc,scope:withRuntime({Jupiter:{init(){init++;}},
+    setInterval(){return 41;},clearInterval(){stopped++;}}),config:approved});
+  const opening=ui.btn.click();
+  for(let i=0;i<100&&!ui.created.length;i++)await new Promise(queueMicrotask);
+  assert.equal(ui.created.length,1);
+  const late=ui.created[0].onload;
+  t.mock.timers.tick(12000);
+  await opening;
+  late();
+  assert.equal(ui.created[0].removed,true);
+  assert.equal(ui.created[0].onload,null);
+  assert.equal(ui.created[0].onerror,null);
+  assert.equal(ui.btn.hidden,true);
+  assert.equal(stopped,1);
+  await ui.btn.click();
+  assert.equal(init,0);
+  assert.equal(ui.created.length,1);
+});
+
+test("vendor init timeout closes partial UI and late resolve or reject without a second init", async t => {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  for(const rejectLate of [false,true]){
+    const ui=createDom();
+    let finish,init=0,closes=0;
+    let started;
+    const ready=new Promise(resolve=>{started=resolve;});
+    const scope=withRuntime({Jupiter:{init(){init++;started();return new Promise((resolve,reject)=>{finish=rejectLate?()=>reject(Error("late vendor failure")):resolve;});},close(){closes++;}}});
+    initializeManagedSwapHost({doc:ui.doc,scope,config:approved});
+    const opening=ui.btn.click();
+    await ready;
+    t.mock.timers.tick(12000);
+    await opening;
+    assert.equal(ui.panel.hidden,true);
+    assert.equal(ui.btn.hidden,true);
+    assert.equal(closes,1);
+    finish();await new Promise(queueMicrotask);
+    assert.equal(closes,2);
+    await ui.btn.click();
+    assert.equal(init,1);
+    assert.equal(ui.created.length,1);
+    assert.match(ui.status.textContent,/Provider initialization failed/);
+  }
+});
+
 test("closing during a pending provider script download blocks late invisible wallet initialization", async () => {
   const ui = createDom({ deferLoad: true });
   let initCalls = 0;
@@ -1495,7 +1559,7 @@ test("both Climboria swap interfaces retain quote-only path and use isolated hos
   assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
   for (const file of ["swap/index.html", "dex/index.html"]) {
     const source = readFileSync(new URL("../../" + file, import.meta.url), "utf8");
-    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=11/);
+    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=12/);
     assert.match(source, /\/dex\/provider-managed-swap\.css\?v=2/);
     assert.match(source, /data-climboria-managed-swap-panel hidden/);
     assert.match(source, /data-climboria-managed-swap-open hidden/);

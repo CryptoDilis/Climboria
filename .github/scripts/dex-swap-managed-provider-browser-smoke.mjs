@@ -111,8 +111,8 @@ async function runPage(browser, path, {badHash = false, apiStatus = false} = {})
     await selectDexSolana(page,path);
     const button = page.locator("[data-climboria-managed-swap-open]:visible").first();
     await button.waitFor({timeout:15000});
-    assert.deepEqual(hostModuleRequests, [ORIGIN + "/dex/provider-managed-swap.mjs?v=11"],
-      "Swap and DEX must load exactly the reviewed cache-busted v11 host module");
+    assert.deepEqual(hostModuleRequests, [ORIGIN + "/dex/provider-managed-swap.mjs?v=12"],
+      "Swap and DEX must load exactly the reviewed cache-busted v12 host module");
     // Every launcher, including the DEX token-detail action, must point to the
     // actual expandable region, never the embedded third-party SDK mount node.
     const panelId = path === "/swap/" ? "climboriaSwapProviderPanel" : "climboriaDexProviderPanel";

@@ -177,17 +177,23 @@ function loadReviewedScript(doc, source) {
     script.referrerPolicy = "no-referrer";
     script.async = true;
     script.dataset.climboriaProviderScript = "jupiter-terminal";
-    const timeout = setTimeout(() => {
-      script.remove();
-      reject(new Error("Provider script did not finish loading"));
-    }, 12000);
-    script.onload = () => { clearTimeout(timeout); resolve(); };
-    script.onerror = () => {
+    let settled = false;
+    const finish = error => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timeout);
-      script.remove();
-      reject(new Error("Reviewed provider script failed the load or integrity check"));
+      script.onload = null;
+      script.onerror = null;
+      if (error) {
+        try { script.remove(); } catch { /* cannot undo vendor execution */ }
+        reject(error);
+      } else resolve();
     };
-    doc.head.appendChild(script);
+    const timeout = setTimeout(() => finish(new Error("Provider script did not finish loading")), 12000);
+    script.onload = () => finish();
+    script.onerror = () => finish(new Error("Reviewed provider script failed the load or integrity check"));
+    try { doc.head.appendChild(script); }
+    catch (error) { finish(error); }
   });
 }
 
@@ -222,6 +228,9 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
   // A fresh, explicitly approved reopen must invoke the official resume().
   let providerConcealedByClose = false;
   let scriptLoaded = false;
+  // A failed/uncertain executable load or timed-out vendor init is not safe
+  // to retry in the same document. Removing a script cannot undo execution.
+  let providerQuarantined = false;
   let lastTrigger = null;
   // Closing invalidates any pending script-load result. A late third-party
   // response must never mount wallet-enabled UI behind a closed panel.
@@ -329,6 +338,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
     button.addEventListener("click", async () => {
       // Keep an already-mounted wallet widget concealed until a NEW
       // uncached approval check passes; never expose stale-tab controls.
+      if (providerQuarantined) return;
       lastTrigger = button;
       if (loading) {
         status.textContent = "Provider is finishing a previous load. If the panel stays empty, click Swap again.";
@@ -411,8 +421,15 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
         }
         status.textContent = "Loading verified provider integration. No wallet transaction has been requested by Climboria.";
         if (!scriptLoaded) {
-          await loadReviewedScript(doc, approved);
-          scriptLoaded = true;
+          try {
+            await loadReviewedScript(doc, approved);
+            scriptLoaded = true;
+          } catch (error) {
+            providerQuarantined = true;
+            stopActiveApprovalChecks();
+            buttons.forEach(control => { control.hidden = true; });
+            throw error;
+          }
         }
         if (requestId !== openRequestId || panel.hidden) return;
         // Approval may also be revoked during the external script download.
@@ -443,7 +460,30 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
         // A close/revoke during the vendor's asynchronous init must hide any
         // partially mounted provider root immediately, not only on resolution.
         providerInitInFlight = true;
-        await Promise.resolve(scope.Jupiter.init(options));
+        let initTimer;
+        let initTimedOut = false;
+        const provider = scope.Jupiter;
+        const closeLateInit = () => {
+          if (initTimedOut) {
+            try { provider.close?.(); } catch { /* best effort only */ }
+          }
+        };
+        try {
+          const initialization = Promise.resolve(provider.init(options));
+          // A vendor promise cannot be cancelled; conceal late success AND
+          // rejection after a timeout, without allowing a second init.
+          initialization.then(closeLateInit, closeLateInit);
+          const deadline = new Promise((_, reject) => {
+            initTimer = setTimeout(() => {
+              initTimedOut = true;
+              providerQuarantined = true;
+              reject(new Error("Provider initialization deadline exceeded"));
+            }, 12000);
+          });
+          await Promise.race([initialization, deadline]);
+        } finally {
+          clearTimeout(initTimer);
+        }
         // Even when the first-party selector misses its pair-change event,
         // a vendor init can resolve after the user changed mints/network.
         // Do not expose or record a mounted wallet form for the old selection.
@@ -486,6 +526,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
           stopActiveApprovalChecks();
           // A partially mounted provider instance may be in an unknown state.
           // Require a new page load instead of retrying the same instance.
+          providerQuarantined = true;
           buttons.forEach(control => { control.hidden = true; });
         }
         if (requestId === openRequestId) {
@@ -503,7 +544,7 @@ export function initializeManagedSwapHost({ doc, scope, config }) {
             expanded(true);
             status.textContent = "Jupiter Plugin supports Solana swaps only. Return to the Solana tab; no wallet request was made.";
           } else if (!panel.hidden) {
-            status.textContent = "Provider integration unavailable. Review outstanding wallet prompts or activity before retrying. Climboria did not submit a swap.";
+            status.textContent = "Provider integration unavailable. Review outstanding wallet prompts or activity before retrying. Refresh the page before another attempt. Climboria did not submit a swap.";
           }
         }
       } finally {
