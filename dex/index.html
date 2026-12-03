@@ -1285,7 +1285,8 @@ function renderPoolFailure(mint,message,meta){
  $('profileSocials').textContent='';
  $('poolShareBarLabel').textContent='Unavailable';$('poolShareBar').style.width='0%';
  $('turnoverBarLabel').textContent='Unavailable';$('turnoverBar').style.width='0%';
- $('tokenOverviewChange').className='';
+ $('tokenOverviewChange').className='';$('flowImbalance').textContent='Unavailable';
+ $('signalFoot').textContent='Selected pool evidence unavailable. No composite safety score is issued.';
  ['tokenOverviewPrice','tokenOverviewChange','tokenOverviewVolume','tokenOverviewLiquidity','tokenOverviewVenue','detailPrice','detailVolume','detailLiquidity','detailChange','flowBuySell','flowImbalance','flowTurnover','flowShare'].forEach(id=>{const el=$(id);if(el){el.classList.remove('skeleton-value');el.textContent='Unavailable';}});
  const state=$('tokenLoadState');state.hidden=false;
  const dex='https://dexscreener.com/solana/'+encodeURIComponent(mint),sol='https://solscan.io/token/'+encodeURIComponent(mint);
