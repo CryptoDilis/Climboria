@@ -29,7 +29,7 @@ function snapshot(r){
 function inventory(r){
  const b=r?.backpack,w=r?.world;
  if(r?.ok!==true||w?.ok!==true||typeof w.woodReady!=='boolean'||
-  !['empty','growing','ripe'].includes(w.plot)||!Number.isSafeInteger(b?.occupied)||
+  !['empty','growing','ripe'].includes(w.plot)||typeof w.ownedByYou!=='boolean'||!Number.isSafeInteger(b?.occupied)||
   b.occupied<0||b.occupied>10000||!Array.isArray(b.stacks)||b.stacks.length!==b.occupied)return null;
  // Project only recognized fixture material amounts, never ownership IDs.
  const counts={wood:0,fiber:0};
@@ -37,19 +37,19 @@ function inventory(r){
   if(!Object.hasOwn(counts,stack?.item)||!Number.isSafeInteger(stack.quantity)||stack.quantity<1||stack.quantity>10000)return null;
   counts[stack.item]+=stack.quantity;
  }
- return Object.freeze({woodReady:w.woodReady,plot:w.plot,occupied:b.occupied,materials:Object.freeze(counts)});
+ return Object.freeze({woodReady:w.woodReady,plot:w.plot,ownedByYou:w.ownedByYou,occupied:b.occupied,materials:Object.freeze(counts)});
 }
 export function bindPrivateResourceControls({transport,render}={}){
  if(typeof render!=='function'||!['move','begin','status','inspect','close'].every(k=>typeof transport?.[k]==='function'))
   throw Error('Explicit private resource transport and renderer required');
- let closed=false,busy=false,lastFrame=-1,lastRequest=-Infinity,lastStatus=-Infinity,lastMove=-Infinity;
+ let closed=false,busy=false,lastFrame=-1,lastRequest=-Infinity,lastStatus=-Infinity,lastMove=-Infinity,lastInspect=-Infinity;
  let state=null,stock=null,error=null,needsInventory=true,awaitingAction=false,stopNeeded=false;
  let intent={x:0,z:0,sprint:false};
  const moving=()=>intent.x!==0||intent.z!==0;
  function view(){
   const actions=!closed&&!busy&&state?.inRange&&!state.pendingAction&&!awaitingAction&&!moving()&&!stopNeeded&&stock?
    (state.site==='forest-log'?(stock.woodReady?['gather']:[]):
-    stock.plot==='empty'?['plant']:stock.plot==='ripe'?['harvest','clear']:['clear']):[];
+    stock.plot==='empty'?['plant']:!stock.ownedByYou?[]:stock.plot==='ripe'?['harvest','clear']:['clear']):[];
   return Object.freeze({closed,busy,state,inventory:stock,error,actions:Object.freeze(actions)});
  }
  function draw(){render(view())}
@@ -68,6 +68,7 @@ export function bindPrivateResourceControls({transport,render}={}){
     if(!boundedReason(r?.reason)||fatal.has(r.reason)){close('resource-session-unavailable');return deny('resource-session-closed')}
     error=r.reason;
     if(kind==='begin')awaitingAction=false;
+    if(kind==='inspect'){stock=null;needsInventory=true}
     return r;
    }
    error=null;
@@ -84,7 +85,7 @@ export function bindPrivateResourceControls({transport,render}={}){
    }else if(kind==='inspect'){
     const next=inventory(r);
     if(!next){close('invalid-resource-inventory');return deny('resource-session-closed')}
-    stock=next;needsInventory=false;
+    stock=next;needsInventory=false;lastInspect=now;
    }
    return r;
   }catch{close('resource-session-unavailable');return deny('resource-session-closed')}
@@ -103,7 +104,7 @@ export function bindPrivateResourceControls({transport,render}={}){
   }else if(moving()&&now-lastMove>=100){
    const input={...intent};lastMove=now;
    await request('move',()=>transport.move(input.x,input.z,input.sprint),now);
-  }else if(needsInventory||(!moving()&&!state.pendingAction&&!awaitingAction&&now-lastMove>=1000&&now-lastStatus>=75)){
+  }else if(needsInventory||(!moving()&&!state.pendingAction&&!awaitingAction&&now-lastInspect>=500)){
    await request('inspect',()=>transport.inspect(),now);
   }
   return !closed;
