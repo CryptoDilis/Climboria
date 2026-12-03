@@ -65,7 +65,7 @@ export function bindPrivateResourceControls({transport,render}={}){
    const r=await call();
    if(closed)return deny('resource-session-closed');
    if(r?.ok!==true){
-    if(!boundedReason(r?.reason)||fatal.has(r.reason)){close('resource-session-unavailable');return deny('resource-session-closed')}
+    if(kind==='status'||!boundedReason(r?.reason)||fatal.has(r.reason)){close('resource-session-unavailable');return deny('resource-session-closed')}
     error=r.reason;
     if(kind==='begin')awaitingAction=false;
     if(kind==='inspect'){stock=null;needsInventory=true}
