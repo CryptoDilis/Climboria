@@ -47,7 +47,7 @@ export function bindPrivateResourceControls({transport,render}={}){
  let intent={x:0,z:0,sprint:false};
  const moving=()=>intent.x!==0||intent.z!==0;
  function view(){
-  const actions=!closed&&!busy&&state?.inRange&&!state.pendingAction&&!awaitingAction&&!moving()&&!stopNeeded&&stock?
+  const actions=!closed&&!busy&&lastFrame-lastRequest>=75&&state?.inRange&&!state.pendingAction&&!awaitingAction&&!moving()&&!stopNeeded&&stock?
    (state.site==='forest-log'?(stock.woodReady?['gather']:[]):
     stock.plot==='empty'?['plant']:!stock.ownedByYou?[]:stock.plot==='ripe'?['harvest','clear']:['clear']):[];
   return Object.freeze({closed,busy,state,inventory:stock,error,actions:Object.freeze(actions)});
@@ -106,7 +106,7 @@ export function bindPrivateResourceControls({transport,render}={}){
    await request('move',()=>transport.move(input.x,input.z,input.sprint),now);
   }else if(needsInventory||(!moving()&&!state.pendingAction&&!awaitingAction&&now-lastInspect>=500)){
    await request('inspect',()=>transport.inspect(),now);
-  }
+  }else{draw()}
   return !closed;
  }
  function move(x,z,sprint=false){
