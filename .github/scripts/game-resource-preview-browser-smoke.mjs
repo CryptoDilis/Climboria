@@ -18,7 +18,7 @@ import {createPrivateResourceScenery} from '/game/multiplayer/private-resource-c
 import {createPrivateResourceActivityAnimation} from '/game/multiplayer/private-resource-client-controls-animation.mjs';
 const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);
 const T=window.THREE,scene=new T.Scene(),camera=new T.PerspectiveCamera(45,320/180,.1,100);
-const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(320,180);
+const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(160,90);renderer.domElement.style.width='320px';renderer.domElement.style.height='180px';
 document.querySelector('#scene').append(renderer.domElement);
 scene.add(new T.HemisphereLight(0xffffff,0x777777,1.5));
 const gltf=await new T.GLTFLoader().loadAsync('/assets/characters/Climboria_Jarrell.glb');
@@ -34,18 +34,25 @@ const animation=createPrivateResourceActivityAnimation({T,root:gltf.scene});
 const observedActivity=new Map();
 const animatedBones=[];gltf.scene.traverse(b=>{if(b.isBone) animatedBones.push(b)});
 const bindPose=animatedBones.map(b=>b.quaternion.clone());
-let lastRendered='';
+let lastRendered='',lastScene='',lastDrawAt=-Infinity,lastObservedRevision=-1;
 function renderView(view){
  projection.render(view);scenery.render(view);animation.frame(view,performance.now());
  const anim=animation.audit();
- if(anim.action){
+ if(anim.action&&anim.revision!==lastObservedRevision){
+  lastObservedRevision=anim.revision;
   const changed=animatedBones.some((b,i)=>1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
   const previous=observedActivity.get(anim.action);
   observedActivity.set(anim.action,{clipName:anim.clipName,seconds:Math.max(previous?.seconds??0,anim.seconds),changed:changed||previous?.changed===true});
  }
  const visual=scenery.audit();
- const key=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState,anim.revision].join(',');
- if(key===lastRendered)return;lastRendered=key;
+ const sceneKey=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState,anim.action].join(',');
+ const key=sceneKey+','+anim.revision;
+ if(key===lastRendered)return;
+ // Software WebGL shares the hosted runner with the authoritative DO.
+ // Draw state changes immediately, but cap intermediate animated redraws.
+ const at=performance.now();
+ if(sceneKey===lastScene&&at-lastDrawAt<100)return;
+ lastScene=sceneKey;lastDrawAt=at;lastRendered=key;
  if(character.visible){
   const p=character.position;camera.position.set(p.x+4,p.y+3,p.z+6);camera.lookAt(p.x,p.y-offset+.9,p.z);
  }
