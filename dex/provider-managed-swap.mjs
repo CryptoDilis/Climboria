@@ -103,17 +103,65 @@ export function integratedTerminalOptions(targetId, pair = null) {
  * A previously approved page must not bypass a later production rollback.
  * Recheck before every widget open and immediately before provider init.
  */
+const RUNTIME_APPROVAL_TIMEOUT_MS = 3000;
+const RUNTIME_APPROVAL_MAX_BYTES = 1024;
+
+// The current status contract is one JSON boolean field. Reject duplicate
+// keys and ambiguous/extended payloads rather than letting JSON.parse pick
+// the last enabled field. Any contract change requires a reviewed update.
+async function readRuntimeApproval(response, signal) {
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  let complete = false;
+  try {
+    signal.throwIfAborted();
+    const cachePolicy = response.headers.get("Cache-Control") ?? "";
+    const mime = (response.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+    if (response.status !== 200 || response.redirected || mime !== "application/json" ||
+        !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(cachePolicy)) return false;
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    let count = 0, body = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) { complete = true; break; }
+      if (!(value instanceof Uint8Array)) return false;
+      count += value.byteLength;
+      if (count > RUNTIME_APPROVAL_MAX_BYTES) return false;
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+    return /^[ \t\r\n]*\{[ \t\r\n]*"enabled"[ \t\r\n]*:[ \t\r\n]*true[ \t\r\n]*\}[ \t\r\n]*$/.test(body);
+  } finally {
+    if (!complete) { try { void reader.cancel().catch(() => {}); } catch {} }
+    reader.releaseLock();
+  }
+}
+
 export async function isManagedSwapRuntimeApproved(scope, statusUrl = "/swap-runtime-status.json") {
   if (!scope || typeof scope.fetch !== "function" || !RUNTIME_STATUS_URLS.has(statusUrl)) return false;
+  const controller = new AbortController();
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(false); }, RUNTIME_APPROVAL_TIMEOUT_MS);
+  });
   try {
-    const response = await scope.fetch(statusUrl, {
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000)
-    });
-    const cachePolicy = response.headers.get("Cache-Control") ?? "";
-    return response.status === 200 && /(?:^|,)\s*no-store\s*(?:,|$)/i.test(cachePolicy) &&
-      (await response.json())?.enabled === true;
-  } catch {
-    return false;
+    const check = (async () => {
+      try {
+        const response = await scope.fetch(statusUrl, {
+          method: "GET", credentials: "omit", cache: "no-store", redirect: "error",
+          signal: controller.signal
+        });
+        return await readRuntimeApproval(response, controller.signal);
+      } catch {
+        return false;
+      }
+    })();
+    // Explicit deadline also settles the UI if a mocked/nonconforming
+    // transport fails to honor AbortSignal. Late approval is discarded.
+    return await Promise.race([check, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
