@@ -33,3 +33,7 @@ The resource runtime now exposes a per-session command capability for an authent
 ### Protected resource socket adapter
 
 The adapter in `game/multiplayer/private-resource-socket.mjs` connects an admitted host session to socket messages and owner-scoped replies, caps messages at 24 per second, and releases admission on close or revocation. Tests cover response delivery, denied registration, flood closure and suppression of an outstanding reply after close. The authenticated Worker upgrade route and browser controls remain open. No public route or deployment.
+
+### Browser transport
+
+Added `game/multiplayer/private-resource-client-transport.mjs`. The transport requires a server admission, permits one outstanding command, and closes on disconnected, malformed, or timed-out responses. Node integration tests pair it with the resource socket adapter. The next player-facing step is the authenticated Worker upgrade followed by wiring protected movement and interaction controls into the browser. Production remains disabled.

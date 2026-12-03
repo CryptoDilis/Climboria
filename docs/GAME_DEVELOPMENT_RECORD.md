@@ -4375,3 +4375,9 @@ Added `game/multiplayer/private-resource-session-commands.mjs` and owner-checked
 ### Protected resource socket adapter
 
 Added host-side resource socket lifecycle, message rate limiting and cleanup on authorization loss or disconnect. Stack follows #1373. Next bind the authenticated Worker upgrade and verify browser controls through a protected route.
+
+### Resource integration checkpoint — 2026-12-03 PHT
+
+[#1369](https://github.com/CryptoDilis/Climboria/pull/1369) merged at `c81a27e0f8b61ff997bcc5bf3af1af8128cd2f0d`. The verified head `2e0982caf6cfcf93441b01cf63674badfaf0f7f9` passed [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46924493366) and [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46924484138). Retargeted combined session and socket [#1375](https://github.com/CryptoDilis/Climboria/pull/1375) to main. Before that merge, the public guest play document matched `28b0709e` byte for byte. No protected deployment was performed.
+
+The private browser transport sends directional movement and site action intents, reads status and authoritative inventory, and closes on lost or invalid replies. Socket-pair integration verifies the actual browser/server message contract. The enabled Worker/DO upgrade, interactive Game controls and real-player acceptance remain open.
