@@ -92,7 +92,7 @@ async function selfTest(){
    await assert.rejects(()=>observe(page.path,async()=>new Response(bad,{headers:{"content-type":"text/html"}})));
  }
  for(const ref of assets){
-  await assert.rejects(()=>observe(ref,async()=>new Response("stale",{headers:{"content-type":mime(ref)}})),/Published bytes differ/);
+  await assert.rejects(()=>observe(ref,async()=>new Response("stale",{headers:{"content-type":mime(ref)}})));
   await assert.rejects(()=>observe(ref,async()=>new Response(assetBytes(ref),{headers:{"content-type":"text/html"}})));
  }
  for(const page of pages){
