@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Miniflare} from 'miniflare';
@@ -21,11 +21,11 @@ function bounded(p,ms=10000){
   Promise.resolve(p).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
  });
 }
-async function start(enabled='true',allowlist=A+','+B){
+async function start(enabled='true',allowlist=A+','+B,fixture=config,persist=dir){
  mf=new Miniflare({modules:true,scriptPath:resolve('game/multiplayer/worker/resource-preview-worker.mjs'),
   compatibilityDate:'2026-08-06',durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}},
-  durableObjectsPersist:dir,bindings:{RESOURCE_PREVIEW_ENABLED:enabled,RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:allowlist,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),SUPABASE_PUBLISHABLE_KEY:'test-public-key-not-real'}});
+  durableObjectsPersist:persist,bindings:{RESOURCE_PREVIEW_ENABLED:enabled,RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:allowlist,
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(fixture),SUPABASE_PUBLISHABLE_KEY:'test-public-key-not-real'}});
  const ns=await mf.getDurableObjectNamespace('RESOURCE_PREVIEW_ROOMS');
  return ns.get(ns.idFromName('resource-preview-v1'));
 }
@@ -44,7 +44,7 @@ async function ticket(stub,userId){
  assert.match(data.ticket,/^[a-f0-9]{64}$/);return data.ticket;
 }
 const upgrade=token=>bounded(mf.dispatchFetch(HOST+'/ws',{headers:{Origin:HOST,Upgrade:'websocket','Sec-WebSocket-Protocol':PROTOCOL+',t-'+token}}));
-async function connect(token){
+async function connect(token,expectedX=2){
  const r=await upgrade(token);assert.equal(r.status,101);assert.ok(r.webSocket);
  const ws=r.webSocket;sockets.add(ws);
  let listener;
@@ -54,7 +54,7 @@ async function connect(token){
  });
  ws.accept();let joined;
  try{joined=await bounded(joinedPromise)}finally{ws.removeEventListener('message',listener)}
- assert.equal(joined.snapshot.position.x,2);
+ assert.equal(joined.snapshot.position.x,expectedX);
  const client=attachPrivateResourceClientTransport(ws,joined);
  clients.add(client);return client;
 }
@@ -89,7 +89,7 @@ try{
   if(!began)await sleep(35);
  }
  assert.equal(began,true,'controller must enable and submit gather');
- assert.equal(rendered.inventory,null,'client must not mint material on begin');
+ assert.equal(rendered.inventory?.materials.wood??0,0,'queued or submitted intent cannot mint material');
  const end=Date.now()+5000;
  do{
   await sleep(35);
@@ -117,5 +117,42 @@ try{
  await stop();stub=await start('false');
  assert.equal((await mf.dispatchFetch(HOST+'/ws',{headers:{Origin:HOST,Upgrade:'websocket'}})).status,503);
  assert.equal((await privateFetch(stub,'/_auth',{method:'POST'})).status,503);
- console.log('PASS: actual isolated resource Worker, WebSocket admission, server gathering, SQLite material settlement, account isolation, restart and disabled gates');
+ await stop();
+ // Separate SQLite fixture, so the forest's durable state and one-shot
+ // operation budget cannot be reset or reused by the farm test.
+ const farmDir=join(dir,'farm');await mkdir(farmDir);
+ const farmConfig={...config,site:'farm-plot',regrowthTickMs:1000};
+ stub=await start('true',A+','+B,farmConfig,farmDir);
+ const farmer=await connect(await ticket(stub,A),552);
+ const neighbor=await connect(await ticket(stub,B),552);
+ async function finishAction(client,action,material){
+  await command(client.begin(action),action);
+  const deadline=Date.now()+6000;let observed;
+  do{await sleep(120);observed=await command(client.status(),action+' status')}
+  while(observed.pendingAction!==null&&Date.now()<deadline);
+  assert.equal(observed.pendingAction,null);
+  assert.deepEqual(observed.completion,{ok:true,material},action+' server completion');
+ }
+ await finishAction(farmer,'plant',null);
+ let crop=await command(farmer.inspect(),'planted crop');
+ assert.equal(crop.world.plot,'growing');assert.equal(crop.world.ownedByYou,true);
+ const ripeDeadline=Date.now()+8000;
+ while(crop.world.plot==='growing'&&Date.now()<ripeDeadline){
+  await sleep(150);crop=await command(farmer.inspect(),'growth observation');
+ }
+ assert.equal(crop.world.plot,'ripe');
+ const neighborView=await command(neighbor.inspect(),'neighbor crop');
+ assert.equal(neighborView.world.ownedByYou,false);assert.equal(neighborView.backpack.occupied,0);
+ await finishAction(farmer,'harvest','fiber');
+ const harvest=await command(farmer.inspect(),'harvest settlement');
+ assert.equal(harvest.world.plot,'empty');
+ assert.equal(harvest.backpack.occupied,1);assert.equal(harvest.backpack.stacks[0].item,'fiber');
+ assert.equal(harvest.backpack.stacks[0].quantity,1);
+ assert.equal((await command(neighbor.inspect(),'neighbor after harvest')).backpack.occupied,0);
+ await stop();stub=await start('true',A+','+B,farmConfig,farmDir);
+ const restoredFarmer=await connect(await ticket(stub,A),552);
+ const restoredHarvest=await command(restoredFarmer.inspect(),'restored fiber');
+ assert.equal(restoredHarvest.backpack.stacks[0].item,'fiber');assert.equal(restoredHarvest.backpack.stacks[0].quantity,1);
+ assert.equal(restoredHarvest.world.plot,'empty');
+ console.log('PASS: actual isolated resource Worker, WebSocket admission, server gathering and timed farming, SQLite wood/fiber settlement, account isolation, restart and disabled gates');
 }finally{await stop();await rm(dir,{recursive:true,force:true})}
