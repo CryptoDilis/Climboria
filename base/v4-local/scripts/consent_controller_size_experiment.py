@@ -168,8 +168,8 @@ def main():
                 "--optimizer-runs", "200", "--out", str(tmp/"out"), "--cache-path", str(tmp/"cache"), "-vv"],
                 cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             print(result.stdout, flush=True)
-            if result.returncode or not re.search(r"3 tests passed, 0 failed, 0 skipped", result.stdout):
-                raise RuntimeError("modular controller constructor and role suite failed")
+            if result.returncode or not re.search(r"6 tests passed, 0 failed, 0 skipped", result.stdout):
+                raise RuntimeError("modular controller constructor, role and settlement suite failed")
     finally:
         GENERATED.unlink(missing_ok=True)
         COMPACT.unlink(missing_ok=True)
