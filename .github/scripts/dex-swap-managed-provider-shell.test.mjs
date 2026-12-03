@@ -24,6 +24,11 @@ const approved = Object.freeze({
   integrity: "sha384-" + "A".repeat(64)
 });
 
+function runtimeResponse(payload, {status=200, cache="no-store", mime="application/json; charset=utf-8", raw=false}={}) {
+  return new Response(status===204?null:raw?payload:JSON.stringify(payload),
+    {status,headers:{"Cache-Control":cache,"Content-Type":mime}});
+}
+
 // A fresh no-store status response is mandatory both at boot and on each open.
 function withRuntime(scope, allowed = () => true) {
   return {
@@ -33,11 +38,7 @@ function withRuntime(scope, allowed = () => true) {
         "Only the selected Swap or independent DEX approval service may be checked");
       assert.equal(options.cache, "no-store");
       assert.equal(options.redirect, "error");
-      return {
-        status: 200,
-        headers: { get: header => header === "Cache-Control" ? "no-store" : null },
-        json: async () => ({ enabled: allowed() })
-      };
+      return runtimeResponse({enabled:allowed()});
     }
   };
 }
@@ -53,9 +54,7 @@ test("runtime approval fails closed on missing fetch, bad status, cache policy, 
     [200, "no-store", { enabled: 1 }]
   ]) {
     assert.equal(await isManagedSwapRuntimeApproved({
-      fetch: async () => ({
-        status, headers: { get: () => cache }, json: async () => payload
-      })
+      fetch: async () => runtimeResponse(payload,{status,cache})
     }), false);
   }
   assert.equal(await isManagedSwapRuntimeApproved(withRuntime({})), true);
@@ -63,9 +62,7 @@ test("runtime approval fails closed on missing fetch, bad status, cache policy, 
   const apiScope = {
     async fetch(url, options) {
       calls.push({url, options});
-      return {status:200,
-        headers:{get:header=>header==="Cache-Control"?"no-store, max-age=0":null},
-        json:async()=>({enabled:true})};
+      return runtimeResponse({enabled:true},{cache:"no-store, max-age=0"});
     }
   };
   assert.equal(await isManagedSwapRuntimeApproved(apiScope, EXISTING_API_STATUS_URL),true);
@@ -86,6 +83,41 @@ test("runtime approval fails closed on missing fetch, bad status, cache policy, 
       "unknown runtime source must be denied before any network call");
   }
   assert.equal(calls.length,1, "unapproved runtime source must never be fetched");
+});
+
+test("runtime approval requires exact bounded JSON, and denies malformed or ambiguous bytes", async () => {
+  const check = response => isManagedSwapRuntimeApproved({fetch:async(path,opts)=>{
+    assert.equal(opts.method,"GET");assert.equal(opts.credentials,"omit");
+    return response;
+  }});
+  assert.equal(await check(runtimeResponse(' { "enabled" : true }\n',{raw:true})),true);
+  for(const raw of ['{"enabled":false,"enabled":true}','{"enabled":true,"error":"denied"}','[{"enabled":true}]','{"enabled":true}x','{"enabled":true','null','{"enabled":true}'+" ".repeat(1024)]) {
+    assert.equal(await check(runtimeResponse(raw,{raw:true})),false,raw.slice(0,80));
+  }
+  assert.equal(await check(runtimeResponse({enabled:true},{mime:"text/html"})),false);
+  assert.equal(await check(runtimeResponse(new Uint8Array([0xff]),{raw:true})),false);
+  const redirected=runtimeResponse({enabled:true});Object.defineProperty(redirected,"redirected",{value:true});
+  assert.equal(await check(redirected),false);
+  let cancelled=false;
+  const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array(1025));},cancel(){cancelled=true;}});
+  assert.equal(await check(new Response(stream,{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}})),false);
+  assert.equal(cancelled,true,"oversized stream must be cancelled");
+});
+
+test("approval deadline covers headers and stalled bodies even if transport ignores abort", async () => {
+  let release, signal;
+  const pendingHeader = isManagedSwapRuntimeApproved({fetch:(url,opts)=>{
+    signal=opts.signal;return new Promise(resolve=>{release=resolve;});
+  }});
+  let bodySignal;
+  const stalledBody = isManagedSwapRuntimeApproved({fetch:async(url,opts)=>{
+    bodySignal=opts.signal;
+    return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"enabled":true}'));}}),
+      {headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+  }});
+  assert.deepEqual(await Promise.all([pendingHeader,stalledBody]),[false,false]);
+  assert.equal(signal.aborted,true);assert.equal(bodySignal.aborted,true);
+  release(runtimeResponse({enabled:true})); // late ON is not an approval
 });
 
 test("Swap-only Plugin candidate has a literal source gate; native trading stays disabled", () => {
@@ -854,9 +886,7 @@ test("closing during a pending approval request never loads a hidden widget", as
   const opening = ui.btn.click();
   assert.equal(ui.panel.hidden, true, "pending approval must not expose the wallet panel");
   ui.close.click();
-  resolveApproval({
-    status: 200, headers: { get: () => "no-store" }, json: async () => ({ enabled: true })
-  });
+  resolveApproval(runtimeResponse({enabled:true}));
   await opening;
   assert.equal(ui.created.length, 0);
   assert.equal(initCalls, 0);
@@ -868,9 +898,7 @@ test("a mounted provider remains concealed while its fresh reopen status check i
   let calls = 0;
   let statusRequests = 0;
   let resolvePendingStatus;
-  const response = enabled => ({
-    status: 200, headers: { get: () => "no-store" }, json: async () => ({ enabled })
-  });
+  const response = enabled => runtimeResponse({enabled});
   const scope = {
     Jupiter: { init() { ++calls; } },
     fetch() {
@@ -1152,16 +1180,14 @@ test("late failed active-panel poll cannot revoke a newly reapproved reopening",
   let tick;
   let counter = 0;
   let started = 0;
-  const yes = { status: 200,
-    headers: { get: () => "no-store" }, json: async () => ({ enabled: true }) };
-  const no = { status: 200,
-    headers: { get: () => "no-store" }, json: async () => ({ enabled: false }) };
+  const yes = () => runtimeResponse({enabled:true});
+  const no = () => runtimeResponse({enabled:false});
   const scope = {
     Jupiter: { init() {} },
     fetch() {
       ++counter;
       if (counter === 3) return new Promise(resolve => { pendingResolve = resolve; });
-      return Promise.resolve(yes);
+      return Promise.resolve(yes());
     },
     setInterval(fn, period) {
       assert.equal(period, 15000);
@@ -1180,7 +1206,7 @@ test("late failed active-panel poll cannot revoke a newly reapproved reopening",
   await ui.btn.click();
   assert.equal(started, 2);
   assert.equal(ui.panel.hidden, false);
-  pendingResolve(no);
+  pendingResolve(no());
   await stalePoll;
   assert.equal(ui.panel.hidden, false, "old response may not close a newer approved session");
   assert.equal(ui.btn.hidden, false);
@@ -1198,10 +1224,7 @@ test("a background tab return immediately hides mounted provider until fresh no-
   let vendorResumeCalls = 0;
   let vendorVisible = false;
   const listeners = {};
-  const response = enabled => ({
-    status:200, headers:{get:() => "no-store"},
-    json:async () => ({enabled})
-  });
+  const response = enabled => runtimeResponse({enabled});
   const scope = {
     Jupiter:{
       init() {initCalls++;vendorVisible=true;},
@@ -1364,7 +1387,7 @@ test("a stale successful tab-resume response cannot resurrect a manually closed 
   let resolveStale;
   let calls = 0;
   const listeners = {};
-  const yes = {status:200,headers:{get:() => "no-store"},json:async () => ({enabled:true})};
+  const yes = () => runtimeResponse({enabled:true});
   let providerVisible = false;
   let resumeCalls = 0;
   const scope = {
@@ -1378,7 +1401,7 @@ test("a stale successful tab-resume response cannot resurrect a manually closed 
       calls++;
       return calls===3
         ? new Promise(resolve => {resolveStale = resolve;})
-        : Promise.resolve(yes);
+        : Promise.resolve(yes());
     },
     setInterval() {return 1;},
     clearInterval() {}
@@ -1390,7 +1413,7 @@ test("a stale successful tab-resume response cannot resurrect a manually closed 
   assert.equal(providerVisible,false);
   ui.close.click();
   const closedStatus = ui.status.textContent;
-  resolveStale(yes);
+  resolveStale(yes());
   await pending;
   assert.equal(ui.panel.hidden,true);
   assert.equal(ui.status.textContent,closedStatus);
@@ -1408,8 +1431,8 @@ test("a stale denied tab-resume response cannot revoke a newer approved reopenin
   let resumeCalls = 0;
   let providerVisible = false;
   const listeners = {};
-  const yes = {status:200,headers:{get:() => "no-store"},json:async () => ({enabled:true})};
-  const no = {status:200,headers:{get:() => "no-store"},json:async () => ({enabled:false})};
+  const yes = () => runtimeResponse({enabled:true});
+  const no = () => runtimeResponse({enabled:false});
   const scope = {
     Jupiter:{
       init() {initCalls++;providerVisible=true;},
@@ -1421,7 +1444,7 @@ test("a stale denied tab-resume response cannot revoke a newer approved reopenin
       calls++;
       return calls===3
         ? new Promise(resolve => {resolveStale = resolve;})
-        : Promise.resolve(yes);
+        : Promise.resolve(yes());
     },
     setInterval() {return 1;},
     clearInterval() {}
@@ -1436,7 +1459,7 @@ test("a stale denied tab-resume response cannot revoke a newer approved reopenin
   assert.equal(ui.panel.hidden,false);
   assert.equal(resumeCalls,1);
   assert.equal(providerVisible,true);
-  resolveStale(no);
+  resolveStale(no());
   await pending;
   assert.equal(ui.panel.hidden,false,"older denied response cannot hide newer authorized panel");
   assert.equal(ui.btn.hidden,false);
@@ -1472,7 +1495,7 @@ test("both Climboria swap interfaces retain quote-only path and use isolated hos
   assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
   for (const file of ["swap/index.html", "dex/index.html"]) {
     const source = readFileSync(new URL("../../" + file, import.meta.url), "utf8");
-    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=10/);
+    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=11/);
     assert.match(source, /\/dex\/provider-managed-swap\.css\?v=2/);
     assert.match(source, /data-climboria-managed-swap-panel hidden/);
     assert.match(source, /data-climboria-managed-swap-open hidden/);
@@ -1526,7 +1549,7 @@ test("Solana DEX uses only its independent, exact source-OFF status URL, never l
     assert.equal(url,DEX_API_STATUS_URL);
     assert.equal(options.cache,"no-store");
     assert.equal(options.redirect,"error");
-    return {status:200,headers:{get:()=> "no-store"},json:async()=>({enabled:false})};
+    return runtimeResponse({enabled:false});
   }};
   assert.equal(await isManagedSwapRuntimeApproved(dexScope,DEX_API_STATUS_URL),false);
   assert.deepEqual(seen,[DEX_API_STATUS_URL],"DEX must never read Swap's ON status");
