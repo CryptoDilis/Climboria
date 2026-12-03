@@ -113,3 +113,29 @@ test('queued intent is discarded if fresh status denies range or session closes'
  g.ui.close();assert.equal(await g.ui.frame(150),false);
  assert.equal(g.calls.filter(c=>c[0]==='begin').length,0);
 });
+
+test('focus-driven movement release preserves queued action but real blur cancels it',async()=>{
+ const f=fixture(),u=f.ui;
+ await u.frame(0);await u.frame(75);
+ assert.deepEqual(await u.begin('gather'),{ok:true,queued:true});
+ assert.equal(u.move(0,0,false),true);
+ assert.equal(u.read().queuedAction,'gather');
+ await u.frame(150);
+ assert.deepEqual(f.calls.filter(c=>c[0]==='begin'),[['begin','gather']]);
+ const g=fixture();await g.ui.frame(0);await g.ui.frame(75);
+ assert.deepEqual(await g.ui.begin('gather'),{ok:true,queued:true});
+ g.ui.blur();
+ assert.equal(g.ui.read().queuedAction,null);
+ await g.ui.frame(200);
+ assert.equal(g.ui.read().error,'resource-action-cancelled');
+ assert.equal(g.calls.filter(c=>c[0]==='begin').length,0);
+});
+test('explicit begin denial remains visible after successful background reads',async()=>{
+ const f=fixture(),u=f.ui;
+ f.transport.begin=async()=>({ok:false,reason:'unverified-resource-contact'});
+ await u.frame(0);await u.frame(75);await u.frame(150);
+ assert.equal((await u.begin('gather')).ok,false);
+ await u.frame(225);await u.frame(300);
+ assert.equal(u.read().error,'unverified-resource-contact');
+ assert.ok(u.read().actions.includes('gather'));
+});
