@@ -19,7 +19,9 @@ function fixture(site='forest-log'){
 test('resource controls use only authoritative position, material inventory and completion',async()=>{
  const f=fixture(),u=f.ui;
  assert.deepEqual(u.read().actions,[]);
- await u.frame(0);await u.frame(75);await u.frame(150);
+ await u.frame(0);await u.frame(75);
+ assert.deepEqual(u.read().actions,[],'inspect reply is still inside the rate window');
+ await u.frame(150);
  assert.deepEqual(u.read().actions,['gather']);
  assert.equal((await u.begin('plant')).ok,false);
  assert.equal((await u.begin('gather')).ok,true);
@@ -42,10 +44,10 @@ test('farm actions respect crop ownership and ripeness',async()=>{
  await u.frame(0);await u.frame(75);
  assert.deepEqual(u.read().actions,[]);
  f.setBag(bag('growing',true));
- await u.frame(600);await u.frame(675);
+ await u.frame(600);await u.frame(675);await u.frame(750);
  assert.deepEqual(u.read().actions,['clear']);
  f.setBag(bag('ripe',true));
- await u.frame(1200);await u.frame(1275);
+ await u.frame(1200);await u.frame(1275);await u.frame(1350);
  assert.deepEqual(u.read().actions,['harvest','clear']);
  f.setStatus({inRange:false});
  await u.frame(1500);
