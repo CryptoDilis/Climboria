@@ -21,7 +21,7 @@ def replace_once(s, old, new):
         raise ValueError("unexpected source divergence: " + old)
     return s.replace(old, new, 1)
 
-def sizes(path):
+def sizes(path, args=ARGS):
     a = json.loads(path.read_text())
     def read(part):
         code = a[part]["object"]
@@ -32,9 +32,9 @@ def sizes(path):
     creation, creation_hash = read("bytecode")
     runtime, runtime_hash = read("deployedBytecode")
     return {"creationBytes": creation, "runtimeBytes": runtime,
-            "initcodeBytesWithArgs": creation + ARGS,
+            "initcodeBytesWithArgs": creation + args,
             "creationSha256": creation_hash, "runtimeTemplateSha256": runtime_hash,
-            "runtimeHeadroom": 24576-runtime, "initcodeHeadroom": 49152-creation-ARGS}
+            "runtimeHeadroom": 24576-runtime, "initcodeHeadroom": 49152-creation-args}
 
 def main():
     if GENERATED.exists() or COMPACT.exists():
@@ -79,11 +79,46 @@ def main():
     compact = text.replace("RotationConsentExperiment", "CompactConsentBase")
     compact = replace_once(compact, 'from "./V4CompactConsentBase.t.sol"',
                            'from "./V4CompactConsentBase.generated.sol"')
-    variants = [("original", 200, text), ("compact", 200, compact),
-                ("compact", 1, compact)]
+    # The witness verifier is stateless and has no immutable references.
+    # Capture its exact canonical compiled runtime, not a caller-selected hash.
+    verifier_artifact = ROOT / "out/V4BurnAwareEpochWitnessVerifierLocal.sol/V4BurnAwareEpochWitnessVerifierLocal.json"
+    part = json.loads(verifier_artifact.read_text())["deployedBytecode"]
+    if part.get("immutableReferences") or part.get("linkReferences"):
+        raise ValueError("verifier runtime is not a stateless exact template")
+    code = part["object"]
+    if not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+", code):
+        raise ValueError("invalid verifier runtime")
+    verifier_hash = subprocess.check_output(["cast", "keccak", code], cwd=ROOT, text=True).strip()
+    if not re.fullmatch(r"0x[0-9a-f]{64}", verifier_hash):
+        raise ValueError("invalid verifier hash")
+    modular = replace_once(compact, "bytes32[4] memory context) CompactConsentBase(w,implementation)",
+                           "bytes32[4] memory context,address prebuiltEpochVerifier) CompactConsentBase(w,implementation)")
+    modular = replace_once(modular,
+        "V4BurnAwareEpochWitnessVerifierLocal e=new V4BurnAwareEpochWitnessVerifierLocal();",
+        "if(prebuiltEpochVerifier.codehash!=" + verifier_hash + ")revert InvalidConfig();\n"
+        "        V4BurnAwareEpochWitnessVerifierLocal e=V4BurnAwareEpochWitnessVerifierLocal(prebuiltEpochVerifier);")
+    variants = [("original", 200, text, ARGS), ("compact", 200, compact, ARGS),
+                ("compact", 1, compact, ARGS), ("compact-prebuilt-verifier", 200, modular, ARGS+32)]
     try:
+        # Run the original rotation suite against the exact compact guard source.
+        # The test digest is independently assembled, since the guard's digest is private.
+        fixture = EXPERIMENT.read_text().split("interface VmConsentExperiment {", 1)[1]
+        fixture = ("interface VmConsentExperiment {" + fixture).replace("RotationConsentExperiment", "CompactConsentBase")
+        fixture = replace_once(fixture, "contract V4CompactConsentBaseTest", "contract V4CompactConsentBaseTest")
+        fixture = replace_once(fixture, "guard.consentDigest(keccak256(p),nonce,from,until)",
+            'ECDSA.toEthSignedMessageHash(keccak256(abi.encode("CLIMB_V4_ROTATION_CONSENT_EXPERIMENT_V1",'
+            'block.chainid,address(guard),address(wallet),guard.epoch(),keccak256(p),nonce,from,until)))')
+        COMPACT.write_text(base + fixture)
+        with tempfile.TemporaryDirectory(prefix="v4-compact-tests-") as d:
+            tmp = pathlib.Path(d)
+            result = subprocess.run(["forge", "test", "--match-contract", "V4CompactConsentBaseTest",
+                "--out", str(tmp/"out"), "--cache-path", str(tmp/"cache"), "-vv"],
+                cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(result.stdout, flush=True)
+            if result.returncode or not re.search(r"7 tests passed, 0 failed, 0 skipped", result.stdout):
+                raise RuntimeError("compact rotation equivalence suite failed")
         COMPACT.write_text(base)
-        for label, runs, source in variants:
+        for label, runs, source, args in variants:
             with tempfile.TemporaryDirectory(prefix="v4-consent-size-") as d:
                 tmp = pathlib.Path(d)
                 GENERATED.write_text(source)
@@ -91,14 +126,15 @@ def main():
                                 "--optimizer-runs", str(runs),
                                 "--out", str(tmp/"out"), "--cache-path", str(tmp/"cache")],
                                cwd=ROOT, check=True)
-                candidate = sizes(tmp/"out"/GENERATED.name/(NAME+".json"))
+                candidate = sizes(tmp/"out"/GENERATED.name/(NAME+".json"), args)
             fits = candidate["runtimeHeadroom"] >= 0 and candidate["initcodeHeadroom"] >= 0
             result = {"scope": "compile-only local successor; no deployment or authorization",
                       "checkout": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                       "variant": label, "optimizerRuns": runs,
                       "baseline": baseline, "candidate": candidate,
                       "generatedSourceSha256": hashlib.sha256(source.encode()).hexdigest(),
-                      "compactBaseSha256": hashlib.sha256(base.encode()).hexdigest() if label == "compact" else None,
+                      "compactBaseSha256": hashlib.sha256(base.encode()).hexdigest() if label.startswith("compact") else None,
+                      "prebuiltVerifierRuntimeKeccak": verifier_hash if label == "compact-prebuilt-verifier" else None,
                       "sizeScreen": "FITS_STATIC_LIMITS_ONLY" if fits else "EXCEEDS_STATIC_LIMITS",
                       "releaseStatus": "TESTNET_NO_GO_MAINNET_NO_GO"}
             print("V4_CONSENT_CONTROLLER_SIZE_EVIDENCE", json.dumps(result, sort_keys=True), flush=True)
