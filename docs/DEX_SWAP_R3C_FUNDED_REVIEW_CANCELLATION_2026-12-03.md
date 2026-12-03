@@ -1,0 +1,8 @@
+# R3c — Bounded funded quote review (2026-12-03)
+
+Offline Base execution preparation only. Existing R3a/R3b #1374 remains independent; no edits to its shared checklist on this branch to avoid a concurrent merge conflict.
+
+- Reviewed `firm-quote-observation.mjs`, `firm-quote-pool-observation.mjs`, `funded-composed-simulation.mjs` and composition regression fixtures. The trusted review callback was awaited without a deadline; a non-cooperative asynchronous reviewer could hold the caller indefinitely after cancellation.
+- [Implementation](https://github.com/CryptoDilis/Climboria/commit/30f9b8e7dfb293a449406e845856342ba71698ed): bound the asynchronous reviewer wait to 15 seconds, combine caller and timeout signals, race against cancellation, remove the listener on exit, reject late results before funded RPC begins, sanitize errors. The 15-second review limit is separate from the existing 15-second provider request timeout; it is not a total simulation deadline. Does not stop a synchronously blocking callback or cancel its independent external side effects.
+- [Regression](https://github.com/CryptoDilis/Climboria/commit/b282ee43e7b2bae25d74aa34123e034708a21fa7): synthetic reviewer ignoring cancellation resolves or rejects late; caller rejects before it settles, provider invoked once, no funded RPC calls. No real provider, wallet, quote or transaction invoked.
+- Fresh exact-head offline CI required before merge. Preserve native Base execution=false, no automatic retries, separate quote and funded review authorization, unauthenticated external evidence status, no production dispatch. Next: verify R3a/b and R3c CI, record exact merges in master checklist and historical record, then inspect remaining release evidence gaps.
