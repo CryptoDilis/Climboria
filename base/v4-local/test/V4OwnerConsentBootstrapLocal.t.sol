@@ -3,6 +3,7 @@ pragma solidity 0.8.19;
 import {Enum} from "safe-contracts/common/Enum.sol";
 import {V4ReplacementConsentLocal} from "../src/V4ReplacementConsentLocal.sol";
 import {Safe} from "safe-contracts/Safe.sol";
+import {SafeProxy} from "safe-contracts/proxies/SafeProxy.sol";
 import {V4TransferGatedSafeLocal} from "../src/V4TransferGatedSafeLocal.sol";
 import {V4BurnAwareWitnessPolicyFactoryLocal} from "../src/V4BurnAwareWitnessPolicyFactoryLocal.sol";
 import {V4VoteSourceLocal} from "../src/V4DaoAuthorizationLocal.sol";
@@ -291,5 +292,44 @@ contract V4OwnerConsentBootstrapLocalTest {
         require(consent.inspect(x,sig)!=0);
         vm.chainId(8453);vm.expectRevert();consent.inspect(x,sig);
         vm.chainId(31337);require(consent.inspect(x,sig)!=0);
+    }
+
+    // ABI characterization only: the unguarded Safe is a local test fixture,
+    // never a candidate custody architecture. The suffix has no authority.
+    function testReplacementConsentExtendedSwapAbiOnPinnedSafe() public {
+        Safe account=Safe(payable(address(new SafeProxy(address(singleton)))));
+        address[] memory owners=new address[](5);
+        for(uint256 i;i<5;++i)owners[i]=intended[i];
+        account.setup(owners,3,address(0),hex"",address(0),address(0),0,payable(address(0)));
+        address next=vm.addr(0x89012);
+        bytes memory prefix=abi.encodePacked(abi.encodeCall(account.swapOwner,
+            (replacement(account,intended[3]),intended[3],next)),uint256(1));
+        // Synthetic 129-byte suffix: two uint256 timestamps and 65 signature bytes.
+        // Not verified consent, only a test of ABI dispatch and signed calldata.
+        bytes memory data=abi.encodePacked(prefix,START,START+1 hours,new bytes(65));
+        require(prefix.length==132&&data.length==261);
+        bytes memory sigs=recoverySignatures(account,address(account),data,surviving(),3);
+        bytes memory changed=abi.encodePacked(prefix,START,START+2 hours,new bytes(65));
+        vm.expectRevert();account.execTransaction(address(account),0,changed,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        require(account.nonce()==0&&account.isOwner(intended[3])&&!account.isOwner(next));
+        submit(account,address(account),data,sigs);
+        require(account.nonce()==1&&account.getThreshold()==3&&account.getOwners().length==5);
+        require(!account.isOwner(intended[3])&&account.isOwner(next));
+    }
+    function testReplacementConsentExtendedSwapDeniedByCanonicalGuard() public {
+        consentFixture();vm.warp(START+2 days);
+        V4ReplacementConsentLocal.Terms memory x=consentTerms();
+        bytes memory sig=consentSig(consent,x,0x89012);
+        require(consent.inspect(x,sig)!=0);
+        bytes memory canonical=rotationData(recoveryWallet,recoveryGuard,x.oldOwner,x.replacement);
+        bytes memory extended=abi.encodePacked(canonical,x.from,x.until,sig);
+        require(canonical.length==132&&extended.length==261);
+        bytes memory quorum=recoverySignatures(recoveryWallet,address(recoveryWallet),extended,surviving(),3);
+        vm.expectRevert();recoveryWallet.execTransaction(address(recoveryWallet),0,extended,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),quorum);
+        require(recoveryWallet.nonce()==1&&recoveryGuard.epoch()==1&&!recoveryGuard.transactionActive());
+        require(recoveryWallet.isOwner(x.oldOwner)&&!recoveryWallet.isOwner(x.replacement));
+        require(consent.inspect(x,sig)!=0);
+        submit(recoveryWallet,address(recoveryWallet),canonical,recoverySignatures(recoveryWallet,address(recoveryWallet),canonical,surviving(),3));
+        require(recoveryWallet.nonce()==2&&recoveryGuard.epoch()==2&&recoveryWallet.isOwner(x.replacement));
     }
 }
