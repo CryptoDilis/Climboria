@@ -39,10 +39,10 @@ export function createPrivateResourceScenery({T,scene}={}){
    if(!node)throw Error('Missing authored fallen log');
    log=mesh(new T.CylinderGeometry(.32,.38,node.r*1.8,10),new T.MeshLambertMaterial({color:0x795438}));
    log.rotation.z=Math.PI/2;log.position.set(node.x,sampleJarrellGround(node.x,node.z)+.36,node.z);
-   log.visible=false;
+   log.visible=true;
   }else{
    soil=mesh(new T.BoxGeometry(1.7,.08,1.7),new T.MeshLambertMaterial({color:0x66503a}));
-   soil.position.set(center.x,sampleJarrellGround(center.x,center.z)+.04,center.z);soil.visible=false;
+   soil.position.set(center.x,sampleJarrellGround(center.x,center.z)+.04,center.z);
    const geo=new T.CylinderGeometry(.055,.075,.65,5);
    plantMaterial=new T.MeshLambertMaterial({color:0x81ad45});
    for(const dx of [-.52,0,.52])for(const dz of [-.52,0,.52]){
@@ -51,7 +51,7 @@ export function createPrivateResourceScenery({T,scene}={}){
   }
  }
  function hideResource(){
-  if(log)log.visible=false;if(soil)soil.visible=false;for(const p of plants)p.visible=false;
+  if(log)log.material.color.setHex(0x68635a);for(const p of plants)p.visible=false;
   resourceState=null;
  }
  function render(view){
@@ -63,14 +63,16 @@ export function createPrivateResourceScenery({T,scene}={}){
   }
   if(!site){try{initialize(s.site)}catch(error){close();throw error}}
   group.visible=true;
-  // While settlement is unresolved, show terrain but no speculative node
-  // availability or crop stage. Only the inspected server state is drawn.
+  // Keep fixed physical scenery present even when depleted or reconciling.
+  // Do not imply resource availability or crop stage without a server read.
   if(!b||typeof b.woodReady!=='boolean'||!['empty','growing','ripe'].includes(b.plot)){
    hideResource();return true;
   }
-  if(log){log.visible=b.woodReady;resourceState=b.woodReady?'ready':'depleted'}
+  const next=log?(b.woodReady?'ready':'depleted'):b.plot;
+  if(next===resourceState)return true;
+  resourceState=next;
+  if(log){log.material.color.setHex(b.woodReady?0x795438:0x49443e)}
   else{
-   soil.visible=true;resourceState=b.plot;
    const scale=b.plot==='ripe'?1:b.plot==='growing'?.4:0;
    plantMaterial.color.setHex(b.plot==='ripe'?0xe1bc5e:0x81ad45);
    for(const p of plants){
