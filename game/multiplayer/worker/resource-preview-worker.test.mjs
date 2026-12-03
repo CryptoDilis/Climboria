@@ -74,10 +74,13 @@ test('ticket protocol and internal-only paths cannot be bypassed',async()=>{
  assert.equal((await worker.fetch(ws('climboria-resource-preview-v1'),e)).status,401);
  assert.equal((await worker.fetch(ws('climboria-resource-preview-v1,t-'+'a'.repeat(64)),e)).status,200);
  assert.deepEqual(calls,[INTERNAL+'/ws']);
- const f=fixture(),room=new ResourcePreviewRoom({storage:f.storage},e);
+ const f=fixture();let room=new ResourcePreviewRoom({storage:f.storage},e);
  assert.equal((await room.fetch(req('/_auth'))).status,403);
  const internal=(path,body)=>new Request(INTERNAL+path,{method:'POST',body});
  assert.equal((await room.fetch(internal('/_ticket',JSON.stringify({userId:A})))).status,429);
+ // A denied budget quarantines the room instance. Reconstruct with the
+ // same isolated store; no ticket or budget was initialized by the denial.
+ room=new ResourcePreviewRoom({storage:f.storage},e);
  assert.equal((await room.fetch(internal('/_auth'))).status,204);
  assert.equal((await room.fetch(internal('/_ticket',JSON.stringify({userId:A,site:'farm-plot'})))).status,403);
  assert.equal((await room.fetch(internal('/_ticket',JSON.stringify({userId:A})))).status,200);
