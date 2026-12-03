@@ -18,6 +18,8 @@ COMPACT = ROOT / "test/V4CompactConsentBase.generated.sol"
 EXPERIMENT = ROOT / "test/V4RotationConsentExperiment.t.sol"
 BOOTSTRAP = ROOT / "test/V4SuccessorOwnerConsentBootstrap.generated.sol"
 BOOTSTRAP_NAME = "V4SuccessorOwnerConsentBootstrapExperiment"
+BOOTSTRAP_TEST = ROOT / "test/V4SuccessorOwnerConsentBootstrap.generated.t.sol"
+BOOTSTRAP_FIXTURE = ROOT / "scripts/fixtures/V4SuccessorOwnerConsentBootstrap.t.sol.template"
 MODULAR_TEST = ROOT / "test/V4ModularConsentConstructor.generated.t.sol"
 MODULAR_FIXTURE = ROOT / "scripts/fixtures/V4ModularConsentConstructor.t.sol.template"
 VERIFIER_PIN = "0x595c141337215bc8aba077ffc1d904e91269a927f9d160022ef951f48064cc97"
@@ -103,6 +105,24 @@ def successor_provenance(modular, base):
     max_args = (5+2+2*64)*32
     if first["creationBytes"]+max_args > 49152:
         raise ValueError("successor bootstrap worst-case constructor size")
+    if first["creationKeccak"] != "0xf8bad64b1a27d19d934f6b5a2a541cdfabb9dd6ea17a85b0c6770e1050a1d77d":
+        raise ValueError("reviewed successor bootstrap creation identity mismatch")
+    BOOTSTRAP_TEST.write_text(BOOTSTRAP_FIXTURE.read_text())
+    with tempfile.TemporaryDirectory(prefix="v4-successor-bootstrap-tests-") as d:
+        tmp = pathlib.Path(d)
+        result = subprocess.run(["forge","test","--match-contract","^V4SuccessorOwnerConsentBootstrapExperimentTest$",
+            "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
+            cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        print(result.stdout,flush=True)
+        if result.returncode or not re.search(r"10 tests passed, 0 failed, 0 skipped",result.stdout):
+            raise RuntimeError("successor atomic bootstrap suite failed")
+        # Prove the test actually used the identical compiler artifacts.
+        for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
+            actual = compiler_identity(tmp/"out"/path.name/(name+".json"),args)
+            # AST ids in immutable references may vary when compiling additional tests.
+            for field in ("creationKeccak","creationSha256","runtimeTemplateSha256","metadataSha256","abiSha256","creationBytes","runtimeBytes"):
+                if actual[field] != expected[field]:
+                    raise ValueError("test compiler identity mismatch: "+name+" "+field)
     report = {"schema":"climb-v4-local-successor-provenance-experiment-v1",
               "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
               "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
@@ -112,7 +132,8 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds; bootstrap execution not verified"}
+              "scope":"two isolated compiler builds and ten synthetic local bootstrap tests; no production authorization",
+              "bootstrapTestsPassed":10}
     print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
     if os.environ.get("RUNNER_TEMP"):
         directory = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment"
@@ -121,9 +142,11 @@ def successor_provenance(modular, base):
         (directory/BOOTSTRAP.name).write_text(src)
         (directory/GENERATED.name).write_text(modular)
         (directory/COMPACT.name).write_text(base)
+        (directory/BOOTSTRAP_TEST.name).write_text(BOOTSTRAP_TEST.read_text())
+        (directory/"bootstrap-tests.log").write_text(result.stdout)
 
 def main():
-    if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists() or BOOTSTRAP.exists():
+    if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists() or BOOTSTRAP.exists() or BOOTSTRAP_TEST.exists():
         raise RuntimeError("refuse to overwrite generated source")
     baseline = sizes(BASELINE_ARTIFACT)
     if baseline["creationBytes"] != 48152:
@@ -259,6 +282,7 @@ def main():
         COMPACT.unlink(missing_ok=True)
         MODULAR_TEST.unlink(missing_ok=True)
         BOOTSTRAP.unlink(missing_ok=True)
+        BOOTSTRAP_TEST.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     main()
