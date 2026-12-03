@@ -104,6 +104,8 @@ jobs:
           V4_REVIEW_BUNDLE="$RUNNER_TEMP/v4-artifacts" \
           V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
           node --test scripts/review_bundle_verify.test.mjs
+      - name: Measure isolated consent-controller compiler size
+        run: python3 scripts/consent_controller_size_experiment.py
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-reproducible-artifacts
