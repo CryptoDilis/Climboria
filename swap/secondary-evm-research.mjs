@@ -1,5 +1,5 @@
 // Secondary EVM research only. Never switches wallet or Swap network.
-import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse,marketCooldownSeconds,noteMarketRateLimit,marketCooldownMessage} from "./base-market-preview.mjs?v=6";
+import {canonicalBaseAddress,baseMarketUrl,parseEvmMarketPairs,readEvmMarketResponse,marketCooldownSeconds,noteMarketRateLimit,marketCooldownMessage} from "./base-market-preview.mjs?v=7";
 const CHAINS=Object.freeze({"1":{id:1,name:"Ethereum",provider:"ethereum"},"56":{id:56,name:"BNB Chain",provider:"bsc"}});
 export function initSecondaryEvmResearch({doc=globalThis.document,scope=globalThis.window,fetchImpl=scope?.fetch?.bind(scope)}={}){
  const get=id=>doc?.getElementById(id);
