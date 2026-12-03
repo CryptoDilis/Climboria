@@ -105,9 +105,24 @@ def main():
         fixture = EXPERIMENT.read_text().split("interface VmConsentExperiment {", 1)[1]
         fixture = ("interface VmConsentExperiment {" + fixture).replace("RotationConsentExperiment", "CompactConsentBase")
         fixture = replace_once(fixture, "contract V4CompactConsentBaseTest", "contract V4CompactConsentBaseTest")
+        # Keep digest assembly outside proof's nested encodePacked/sign expression.
+        # This avoids Solidity 0.8.19's legacy-codegen stack limit without changing
+        # compiler settings, signed fields, or any guard checks.
         fixture = replace_once(fixture, "guard.consentDigest(keccak256(p),nonce,from,until)",
-            'ECDSA.toEthSignedMessageHash(keccak256(abi.encode("CLIMB_V4_ROTATION_CONSENT_EXPERIMENT_V1",'
-            'block.chainid,address(guard),address(wallet),guard.epoch(),keccak256(p),nonce,from,until)))')
+                               "fixtureConsentDigest(keccak256(p),nonce,from,until)")
+        fixture = replace_once(fixture,
+            "    function proof(uint256 nonce,uint256 key) private returns(bytes memory){",
+            """    function fixtureConsentDigest(bytes32 p,uint256 nonce,uint256 from,uint256 until) private view returns(bytes32){
+        bytes32 d=keccak256(abi.encode("CLIMB_V4_ROTATION_CONSENT_EXPERIMENT_V1",
+            block.chainid,address(guard),address(wallet),guard.epoch(),p,nonce,from,until));
+        return ECDSA.toEthSignedMessageHash(d);
+    }
+    function proof(uint256 nonce,uint256 key) private returns(bytes memory){""")
+        fixture = replace_once(fixture,
+            "        return abi.encodePacked(p,from,until,sign(key,fixtureConsentDigest(keccak256(p),nonce,from,until)));",
+            """        bytes32 d=fixtureConsentDigest(keccak256(p),nonce,from,until);
+        bytes memory signature=sign(key,d);
+        return abi.encodePacked(p,from,until,signature);""")
         COMPACT.write_text(base + fixture)
         with tempfile.TemporaryDirectory(prefix="v4-compact-tests-") as d:
             tmp = pathlib.Path(d)
