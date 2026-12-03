@@ -13,12 +13,13 @@ contract ReplacementCallbackProbe is BaseGuard {
     Safe immutable wallet;
     bytes32 immutable prefixHash;
     address immutable replacement;
+    bool immutable rejectAfter;
     uint256 public observedNonce;
     bytes32 public observedPayload;
     bytes32 public observedTxHash;
-    constructor(Safe w,bytes32 h,address r) {
+    constructor(Safe w,bytes32 h,address r,bool failAfter) {
         require(block.chainid==31337);
-        wallet=w;prefixHash=h;replacement=r;
+        wallet=w;prefixHash=h;replacement=r;rejectAfter=failAfter;
     }
     function digest(uint256 nonce,uint256 from,uint256 until) public view returns(bytes32) {
         return ECDSA.toEthSignedMessageHash(keccak256(abi.encode(
@@ -50,6 +51,7 @@ contract ReplacementCallbackProbe is BaseGuard {
         require(msg.sender==address(wallet)&&success);
         require(wallet.nonce()==observedNonce&&wallet.isOwner(replacement));
         observedTxHash=txHash;
+        require(!rejectAfter,"synthetic post-execution failure");
     }
 }
 interface VmReplacementCallback {
@@ -69,7 +71,8 @@ contract V4ReplacementCallbackLocalTest {
     address oldOwner=address(0x100004);
     address next;
     bytes prefix;
-    function setUp() public {
+    function setUp() public { setupProbe(false); }
+    function setupProbe(bool failAfter) private {
         vm.chainId(31337);vm.warp(START);
         Safe singleton=new Safe();
         account=Safe(payable(address(new SafeProxy(address(singleton)))));
@@ -78,7 +81,7 @@ contract V4ReplacementCallbackLocalTest {
         owners[3]=oldOwner;owners[4]=address(0x100005);
         next=vm.addr(REPLACEMENT_KEY);
         prefix=abi.encodePacked(abi.encodeCall(account.swapOwner,(owners[2],oldOwner,next)),uint256(1));
-        probe=new ReplacementCallbackProbe(account,keccak256(prefix),next);
+        probe=new ReplacementCallbackProbe(account,keccak256(prefix),next,failAfter);
         V4LocalGuardBootstrap installer=new V4LocalGuardBootstrap();
         account.setup(owners,3,address(installer),abi.encodeCall(installer.install,(address(probe))),
             address(0),address(0),0,payable(address(0)));
@@ -132,6 +135,31 @@ contract V4ReplacementCallbackLocalTest {
         bytes memory altered=payload(0,START,START+1 hours,REPLACEMENT_KEY);
         altered[131]=bytes1(uint8(2));
         reject(altered);
+        execute(good,quorum(good));
+        require(account.nonce()==1&&account.isOwner(next));
+    }
+
+    function testCallbackRejectsMalleableAndMalformedReplacementSignature() public {
+        uint256 order=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+        (uint8 v,bytes32 r,bytes32 s)=vm.sign(REPLACEMENT_KEY,probe.digest(0,START,START+1 hours));
+        bytes memory highS=abi.encodePacked(prefix,START,START+1 hours,r,bytes32(order-uint256(s)),uint8(55-v));
+        reject(highS);
+        reject(abi.encodePacked(prefix,START,START+1 hours,r,s,uint8(0)));
+        reject(abi.encodePacked(prefix,START,START+1 hours,bytes32(0),bytes32(0),uint8(27)));
+        reject(abi.encodePacked(prefix,START,START+1 hours,r,s));
+        bytes memory good=payload(0,START,START+1 hours,REPLACEMENT_KEY);
+        execute(good,quorum(good));
+        require(account.nonce()==1&&account.isOwner(next));
+    }
+    function testCallbackPostExecutionFailureRollsBackSwapAndProbeWrites() public {
+        setupProbe(true);
+        bytes memory good=payload(0,START,START+1 hours,REPLACEMENT_KEY);
+        // The replacement signature and quorum are valid; the probe deliberately
+        // fails only after observing the completed swap inside the after hook.
+        reject(good);
+        require(account.getThreshold()==3&&account.getOwners().length==5);
+        setupProbe(false);
+        good=payload(0,START,START+1 hours,REPLACEMENT_KEY);
         execute(good,quorum(good));
         require(account.nonce()==1&&account.isOwner(next));
     }
