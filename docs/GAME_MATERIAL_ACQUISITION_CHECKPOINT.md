@@ -25,3 +25,11 @@ The protected server runtime in `game/multiplayer/private-forest-gathering-runti
 ### Protected settlement merged — 2026-12-03 PHT
 
 [#1366](https://github.com/CryptoDilis/Climboria/pull/1366) passed all eight checks at `5c7353e3732afa142be8003d09d60ef84bab0452` and merged at `14f58a43142dbcfb2f4e1a88bad86aace11f460c`. [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46829690811) and [Workerd](https://github.com/CryptoDilis/Climboria/actions/runs/46829690763) both passed. [#1369](https://github.com/CryptoDilis/Climboria/pull/1369) now targets main for fresh integration checks. Protected route activation and deployment remain unverified.
+
+### Protected resource session commands — 2026-12-03 PHT
+
+The resource runtime now exposes a per-session command capability for an authenticated host. The host selects the site and drives ticks. Bounded packets can send movement input, begin a site action, or read the admitted player's status and backpack. A pending activity stays reserved through settlement, and closing a session invalidates its command capability. Local integration covers the full admit, gather, settle, inspect, close, and reconnect sequence plus malformed packets and revoked ownership. A protected Worker WebSocket binding, rate limits and browser controls are the next integration steps. No production route or activation.
+
+### Protected resource socket adapter
+
+The adapter in `game/multiplayer/private-resource-socket.mjs` connects an admitted host session to socket messages and owner-scoped replies, caps messages at 24 per second, and releases admission on close or revocation. Tests cover response delivery, denied registration, flood closure and suppression of an outstanding reply after close. The authenticated Worker upgrade route and browser controls remain open. No public route or deployment.

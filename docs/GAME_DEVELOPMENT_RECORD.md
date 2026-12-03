@@ -4367,3 +4367,11 @@ Added `game/multiplayer/private-forest-gathering-runtime.mjs`, its integrated te
 ### Protected material settlement merge — 2026-12-03 PHT
 
 [#1366](https://github.com/CryptoDilis/Climboria/pull/1366) merged at `14f58a43142dbcfb2f4e1a88bad86aace11f460c` after eight checks passed on `5c7353e3732afa142be8003d09d60ef84bab0452`, including [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46829690811) and [Workerd](https://github.com/CryptoDilis/Climboria/actions/runs/46829690763). The guest verification record [#1259](https://github.com/CryptoDilis/Climboria/pull/1259) also merged at `eae271ed0276646511e75155ffabd193c7f69106` after seven checks passed on `410c109e25c9a23cb65b6f5282d45c580d9af9a8`. Retargeted [#1369](https://github.com/CryptoDilis/Climboria/pull/1369) to main. Next connect the protected resource runtime to authenticated Game controls and verify storage settlement through the resulting player flow.
+
+### Resource session command boundary — 2026-12-03 PHT
+
+Added `game/multiplayer/private-resource-session-commands.mjs` and owner-checked status in the activity runtime. Registered host admission fixes the site, commands accept bounded gameplay intents only, the scheduler retains exclusive ticking authority, and completion is delivered only to the matching session. Integration tests verify reconnect persistence and revoked access. Pending exact hosted verification and protected host/browser wiring.
+
+### Protected resource socket adapter
+
+Added host-side resource socket lifecycle, message rate limiting and cleanup on authorization loss or disconnect. Stack follows #1373. Next bind the authenticated Worker upgrade and verify browser controls through a protected route.

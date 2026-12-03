@@ -79,6 +79,14 @@ export function createPrivateResourceActivityRuntime({
   region?.movement.disconnect(sessionId);
   if(!sessions.size)nextGrowthTick=null;
  }
+ function status(sessionId){
+  if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
+  const {site}=sessions.get(sessionId),region=regions.get(site);
+  const snapshot=region.movement.trustedSnapshot(sessionId,ROOM);
+  if(!snapshot)return deny('unverified-resource-position');
+  return {ok:true,site,position:{...snapshot.position},inRange:contact(sessionId,clock())!==null,
+   pendingAction:activities.get(sessionId)?.action??null};
+ }
  function begin(sessionId,action='gather'){
   if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
   const site=sessions.get(sessionId)?.site;
@@ -100,7 +108,8 @@ export function createPrivateResourceActivityRuntime({
     if(!moved.ok)return moved;
    }
    const now=clock(),awards=[];
-   for(const [sessionId,cast] of activities){
+   for(const [sessionId,cast] of [...activities]){
+    if(activities.get(sessionId)!==cast)continue;
     const observedAt=contact(sessionId,now);
     if(observedAt===null||now<cast.now||now-cast.now>MAX_GAP||
        (now>cast.now&&observedAt<=cast.observedAt)){
@@ -111,17 +120,21 @@ export function createPrivateResourceActivityRuntime({
     cast.now=now;
     cast.observedAt=observedAt;
     if(now-cast.startedAt<gatherMs)continue;
-    activities.delete(sessionId);
     const admission=sessions.get(sessionId);
-    const world=await resources.inspect(sessionId);
-    if(!world.ok){awards.push({sessionId,result:world});continue}
-    if(sessions.get(sessionId)!==admission)continue;
-    const {accountId,site}=admission;
-    actionAdmission=admission;
-    actionProof={sessionId,accountId,actionId:newId(),action:cast.action,
-     site,revision:world.revision,completed:true,inRangeThroughout:true,verified:true};
-    try{awards.push({sessionId,result:await resources.act(sessionId,actionProof.actionId)})}
-    finally{actionProof=null;actionAdmission=null}
+    try{
+     const world=await resources.inspect(sessionId);
+     if(sessions.get(sessionId)!==admission)continue;
+     if(!world.ok){awards.push({sessionId,result:world});continue}
+     const {accountId,site}=admission;
+     actionAdmission=admission;
+     actionProof={sessionId,accountId,actionId:newId(),action:cast.action,
+      site,revision:world.revision,completed:true,inRangeThroughout:true,verified:true};
+     awards.push({sessionId,result:await resources.act(sessionId,actionProof.actionId)});
+    }finally{
+     if(activities.get(sessionId)===cast)activities.delete(sessionId);
+     actionProof=null;
+     actionAdmission=null;
+    }
    }
    const [sessionId]=sessions.keys();
    if(sessionId!==undefined){
@@ -141,7 +154,7 @@ export function createPrivateResourceActivityRuntime({
   }finally{busy=false}
  }
  return Object.freeze({
-  join,leave,begin,tick,inspect:resources.inspect,inspectBackpack:inventory.inspect,
+  join,leave,begin,tick,status,inspect:resources.inspect,inspectBackpack:inventory.inspect,
   initializeBackpack:inventory.initialize,
   input(sessionId,input){
    if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
