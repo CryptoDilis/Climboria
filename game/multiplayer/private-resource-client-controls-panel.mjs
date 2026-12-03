@@ -35,7 +35,7 @@ export function mountPrivateResourcePanel({root,transport}={}){
  const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value};
  function render(view){
   const state=view.state,bag=view.inventory;
-  setText(status,view.closed?'Session closed':!state?'Synchronizing':state.pendingAction?'Working: '+state.pendingAction:state.inRange?'In range':'Move closer');
+  setText(status,view.closed?'Session closed':!state?'Synchronizing':view.queuedAction?'Queued: '+view.queuedAction:state.pendingAction?'Working: '+state.pendingAction:state.inRange?'In range':'Move closer');
   setText(position,state?['x','y','z'].map(k=>state.position[k].toFixed(2)).join(', '):'—');
   setText(world,!state||!bag?'—':state.site==='forest-log'?(bag.woodReady?'Wood ready':'Wood depleted'):
    'Crop '+bag.plot+(bag.plot!=='empty'&&!bag.ownedByYou?' (another player)':''));
