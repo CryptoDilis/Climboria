@@ -1178,6 +1178,9 @@ document.addEventListener('click',e=>{
 });
 function setDexUrl(mint,pairAddress,options={}){const u=new URL(location.href);if(mint)u.searchParams.set('token',mint);else u.searchParams.delete('token');if(pairAddress)u.searchParams.set('pool',pairAddress);else u.searchParams.delete('pool');const next=u.pathname+u.search+u.hash,current=location.pathname+location.search+location.hash;if(next===current)return;if(options.fromUrl)history.replaceState({climboriaDex:true},'',u);else history.pushState({climboriaDex:true},'',u);}
 let activeDetailMint=null,activeDetailPairs=[],detailRequestId=0;
+// State must exist before the initial deep-link lookup starts.
+let dexTradeSide='buy',dexTradeOrderType='market',dexTradeToken=null;
+let dexTradeTokenSelectionSequence=0;
 // Navigating an existing cross-origin iframe can add entries to the joint
 // browser session history, including while handling Back/Forward. Create a
 // new browsing context only when the selected chart URL changes. Set its
@@ -1218,8 +1221,8 @@ function applySelectedPoolState(p,pairs,mint){
 }
 function restoreDexPoolFromUrl(){
  const selected=new URLSearchParams(location.search).get('pool');
- if(!selected)return false;
- const pair=activeDetailPairs.find(p=>p.pairAddress===selected);
+ if(!selected||new URLSearchParams(location.search).get('token')!==activeDetailMint)return false;
+ const pair=activeDetailPairs.find(p=>p.pairAddress===selected&&p.baseToken.address===activeDetailMint);
  if(!pair)return false;
  applySelectedPoolState(pair,activeDetailPairs,activeDetailMint);
  return true;
@@ -1278,7 +1281,11 @@ function renderPoolFailure(mint,message,meta){
  if(meta)renderPumpProfile(mint,meta);
 }
 async function openToken(mint,options={}){
- const requestId=++detailRequestId;activeDetailMint=mint;invalidateSelectedIntel();if(!options.fromUrl)setDexUrl(mint,null);openTokenRoom(mint);
+ const requestId=++detailRequestId,changedMint=activeDetailMint!==mint;
+ activeDetailMint=mint;activeDetailPairs=[];invalidateSelectedIntel();
+ invalidateDexTradeSelection('Market lookup pending. Verify the selected mint before requesting a fresh quote.');
+ if(changedMint){setDexDetailChart('about:blank');$('detailChartExternal').href='https://dexscreener.com/solana/'+encodeURIComponent(mint);$('detailSocialRail').textContent='Official links pending provider metadata.';$('profileSocials').textContent='';}
+ if(!options.fromUrl)setDexUrl(mint,null);openTokenRoom(mint);
  const box=$('tokenDetail');box.classList.add('open');document.body.classList.add('mobile-token-view');document.body.classList.remove('mobile-base-view');$('tokenLoadState').hidden=true;
  // Avoid a moving mobile Close tap target while a remote chart iframe loads.
  // Keep desktop contextual smooth scrolling; mobile token view opens immediately.
@@ -1292,7 +1299,7 @@ async function openToken(mint,options={}){
   get('/latest/dex/tokens/'+encodeURIComponent(mint)),
   fetchPumpCoin(mint)
  ]);
- if(requestId!==detailRequestId)return;
+ if(requestId!==detailRequestId||activeDetailMint!==mint||new URLSearchParams(location.search).get('token')!==mint)return;
  const pumpMeta=pumpResult.status==='fulfilled'?pumpResult.value:pumpCoinCache.get(mint)||null;
  if(pumpMeta?.symbol)rememberClimboriaTokenMeta(mint,pumpMeta.symbol,pumpMeta.name||'');
  if(dexResult.status!=='fulfilled'){
@@ -1337,7 +1344,7 @@ async function openToken(mint,options={}){
   const depth=Number(p.liquidity?.usd),depthPct=Number.isFinite(depth)&&maxPoolLiquidity>0?Math.max(2,Math.round(depth/maxPoolLiquidity*100)):0;
   return '<div class="routecandidate '+(p.pairAddress===best.pairAddress?'selected':'')+'" data-pair="'+esc(p.pairAddress)+'"><button type="button" data-pool="'+esc(p.pairAddress)+'"><span class="trail-route"><i>'+esc(p.quoteToken.symbol||'QUOTE')+'</i><b>→</b><strong>'+esc(p.baseToken.symbol||'TOKEN')+'</strong></span><small>'+esc(p.dexId||'DEX')+' · '+esc(p.pairAddress.slice(0,7)+'…'+p.pairAddress.slice(-5))+'</small></button><div class="trail-depth"><span>Liquidity depth</span><b>'+fmt(p.liquidity?.usd)+'</b><i><em style="width:'+depthPct+'%"></em></i></div><div class="trail-route-metrics"><span>24h vol <b>'+fmt(p.volume?.h24)+'</b></span><span>Price <b>'+price(p.priceUsd)+'</b></span><span>Age <b>'+(age===null?'Unavailable':age.toFixed(1)+'d')+'</b></span></div></div>';
  }).join('');
- $('detailPairs').onclick=e=>{const b=e.target.closest('button[data-pool]');if(!b)return;const p=pairs.find(x=>x.pairAddress===b.dataset.pool);if(p)selectPool(p)};
+ $('detailPairs').onclick=e=>{if(requestId!==detailRequestId||activeDetailMint!==mint)return;const b=e.target.closest('button[data-pool]');if(!b)return;const p=activeDetailPairs.find(x=>x.pairAddress===b.dataset.pool&&x.baseToken.address===mint);if(p)selectPool(p)};
  ['tokenOverviewPrice','tokenOverviewChange','tokenOverviewVolume','tokenOverviewLiquidity','tokenOverviewVenue','detailPrice','detailVolume','detailLiquidity','detailChange'].forEach(id=>{const el=$(id);if(el)el.classList.remove('skeleton-value')});
 }
 
@@ -1632,7 +1639,7 @@ $('copyTokenMint').addEventListener('click',async()=>{if(!activeCommunityMint)re
 $('watchToken').addEventListener('click',()=>{if(!activeCommunityMint)return;try{ClimboriaSolanaWatchlist.change(localStorage,activeCommunityMint,readWatchlist().includes(activeCommunityMint)?'remove':'add');openTokenRoom(activeCommunityMint);renderClimboriaWatchlist()}catch(e){$('watchTokenNote').textContent=e.message==='Watchlist full'?'Watchlist full. Remove a token first.':'Invalid mint or storage unavailable.'}});
 function closeDexTokenDetail(event){
  event?.preventDefault?.();event?.stopPropagation?.();event?.stopImmediatePropagation?.();
- detailRequestId++;activeDetailMint=null;activeDetailPairs=[];invalidateSelectedIntel();
+ detailRequestId++;activeDetailMint=null;activeDetailPairs=[];invalidateSelectedIntel();invalidateDexTradeSelection('Market closed. Request a fresh quote before relying on an estimate.');
  $('tokenDetail').classList.remove('open');
  document.body.classList.remove('mobile-token-view','mobile-base-view');
  setDexUrl(null,null);
@@ -1700,8 +1707,6 @@ window.addEventListener('storage',e=>{if(e.key===CLIMBORIA_WATCHLIST_KEY||e.key=
 // activate the trading terminal. The separate Jupiter quote preview remains
 // available; signing/order preparation needs its own security release.
 const DEX_TRADE_TERMINAL_INTERACTION_ENABLED=false;
-let dexTradeSide='buy',dexTradeOrderType='market',dexTradeToken=null;
-let dexTradeTokenSelectionSequence=0;
 function discardDexTradeQuote(reason){
  document.dispatchEvent(new CustomEvent('climboria:dex-quote-invalidate',{detail:{reason}}));
 }
@@ -1731,6 +1736,14 @@ function syncDexJupiterMarketPair(){
  }
 }
 const DEX_SOL_TOKEN={id:'So11111111111111111111111111111111111111112',symbol:'SOL',name:'Solana',decimals:9,isVerified:true};
+function invalidateDexTradeSelection(reason){
+ ++dexTradeTokenSelectionSequence;dexTradeToken=null;
+ syncDexJupiterMarketPair();
+ discardDexTradeQuote(reason);
+ $('dexTradeTokenSymbol').textContent='TOKEN';$('dexTradeTokenMint').textContent='Select a verified market';
+ $('dexTradeGetQuote').disabled=true;$('dexTradePrepare').disabled=true;
+ dexTradeSetStatus(reason);
+}
 async function dexTradeSyncToken(pair){
  const token=pair?.baseToken;if(!token?.address)return;
  const selection=++dexTradeTokenSelectionSequence;
@@ -1757,7 +1770,9 @@ async function dexTradeSyncToken(pair){
   if(!data)throw new Error('All public Solana RPCs failed. '+lastRpcError);
   const decimals=Number(data.result?.value?.decimals);
   if(!Number.isInteger(decimals)||decimals<0||decimals>18)throw new Error('The selected mint did not return valid on-chain decimals.');
-  dexTradeToken.decimals=decimals;dexTradeApplyDirection();
+  dexTradeToken.decimals=decimals;
+  discardDexTradeQuote('Verified mint selection changed. Request a fresh quote for the current pair.');
+  dexTradeApplyDirection();
   $('dexTradeGetQuote').disabled=!DEX_TRADE_TERMINAL_INTERACTION_ENABLED;
   $('dexTradePrepare').disabled=!DEX_TRADE_TERMINAL_INTERACTION_ENABLED;
   dexTradeSetStatus('On-chain mint verified · '+decimals+' decimals. Use read-only Quote Preview; trading terminal remains disabled until its independent security release.');
@@ -1897,7 +1912,7 @@ if(mobileDetailTabs&&mobileDetailContent){
   activateDetailTab(detailTabButtons[nextIndex],{focus:true});
  });
 }
-window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search),m=p.get('token');if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(m)){/* This listener is inside the token-detail scope. Reuse the current pool set when possible so Back/Forward updates the selected row and chart without creating new history entries. */if(activeDetailMint===m&&restoreDexPoolFromUrl())return;await openToken(m,{fromUrl:true,refresh:true});if(activeDetailMint!==m)return;restoreDexPoolFromUrl();}else{detailRequestId++;activeDetailMint=null;activeDetailPairs=[];$('tokenDetail').classList.remove('open');document.body.classList.remove('mobile-token-view','mobile-base-view');setDexDetailChart('about:blank');setDexMobileView('solana');}});
+window.addEventListener('popstate',async()=>{const p=new URLSearchParams(location.search),m=p.get('token');if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(m)){/* This listener is inside the token-detail scope. Reuse the current pool set when possible so Back/Forward updates the selected row and chart without creating new history entries. */if(activeDetailMint===m&&restoreDexPoolFromUrl())return;await openToken(m,{fromUrl:true,refresh:true});if(activeDetailMint!==m)return;restoreDexPoolFromUrl();}else{detailRequestId++;activeDetailMint=null;activeDetailPairs=[];invalidateSelectedIntel();invalidateDexTradeSelection('Market closed by navigation. Request a fresh quote before relying on an estimate.');$('tokenDetail').classList.remove('open');document.body.classList.remove('mobile-token-view','mobile-base-view');setDexDetailChart('about:blank');setDexMobileView('solana');}});
 })();
 
 const climboriaPanelBackdrop=document.getElementById('climboriaPanelBackdrop');
