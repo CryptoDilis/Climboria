@@ -38,6 +38,8 @@ on:
       - "game/multiplayer/private-fishing-client-transport.test.mjs"
       - "game/multiplayer/worker/fishing-preview-worker.mjs"
       - "game/multiplayer/worker/fishing-preview-worker.test.mjs"
+      - "game/multiplayer/worker/resource-preview-worker*.mjs"
+      - "game/multiplayer/worker/wrangler.resource-preview.toml"
       - "game/multiplayer/server-ground-movement.mjs"
       - "game/multiplayer/server-ground-movement.test.mjs"
       - "game/multiplayer/server-fishing-cast.mjs"
@@ -99,4 +101,4 @@ jobs:
         with:
           node-version: "22"
       - name: Assert no client-authoritative combat/loot or unsafe spawn PvP
-        run: node --test game/multiplayer/*.test.mjs game/multiplayer/worker/transactional-gateway-preview.test.mjs game/multiplayer/worker/preview-ticket-store.test.mjs game/multiplayer/worker/preview-worker.test.mjs game/multiplayer/worker/preview-websocket-lifecycle.test.mjs game/multiplayer/worker/fishing-preview-worker.test.mjs
+        run: node --test game/multiplayer/*.test.mjs game/multiplayer/worker/transactional-gateway-preview.test.mjs game/multiplayer/worker/preview-ticket-store.test.mjs game/multiplayer/worker/preview-worker.test.mjs game/multiplayer/worker/preview-websocket-lifecycle.test.mjs game/multiplayer/worker/fishing-preview-worker.test.mjs game/multiplayer/worker/resource-preview-worker.test.mjs
