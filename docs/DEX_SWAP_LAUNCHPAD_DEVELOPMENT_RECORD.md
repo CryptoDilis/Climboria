@@ -4337,3 +4337,9 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1386](https://github.com/CryptoDilis/Climboria/pull/1386), exact head `b1a46c37a3da4271e8144fc3dab761bf44a4e185`: unchanged-head [browser retry](https://github.com/CryptoDilis/Climboria/actions/runs/47040031593), job `144042213936`, succeeded; 10/10 workflows successful. Original Forward pool failure retained; underlying cause not established. Squash merge `6131795149d34e8595473bec810ccfb7316824de`; master checklist `927d0b91dd0714cd7ac49a7e133cdd0789c4c872`. No manual production dispatch or gate change.
 - NEXT R3i: prevent pending/mounted provider resurrection across pagehide/BFCache, test late approval/load/init and no automatic resume. DEX/Swap only.
+
+
+### 2026-12-03 UTC — R3i page lifecycle candidate
+
+- [#1387](https://github.com/CryptoDilis/Climboria/pull/1387), exact candidate head `e1ba5dfa23497fe5af48a355f6d3731db9ad63f9`: [host](https://github.com/CryptoDilis/Climboria/commit/4b7f49d52fa5fe435872ef78ee856531f23ff064) quarantines used/pending managed-provider session on pagehide, fences late approval/script/init and disables automatic BFCache resume; pending first-time load is invalidated when tab becomes hidden. An unused cached document still requires explicit click and fresh approval. [Synthetic tests](https://github.com/CryptoDilis/Climboria/commit/48cfa9e563ad27bfb6afbe33bfdbdced41d1bae3) cover pending approval, script, init, mounted and unused cached document. Cache v13 synchronized. No Worker, release gate or fee changes; concealment cannot undo executed vendor code or cancel wallet requests/transactions. Exact-head CI required.
+- NEXT: verify #1387 CI and merge only when green; investigate recurring DEX Forward pool restoration failure, preserving failing evidence and assertions. No manual production dispatch. DEX/Swap only.
