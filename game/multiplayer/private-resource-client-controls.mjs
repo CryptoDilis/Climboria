@@ -111,7 +111,7 @@ export function bindPrivateResourceControls({transport,render}={}){
   }else if(moving()&&now-lastMove>=100){
    const input={...intent};lastMove=now;
    await request('move',()=>transport.move(input.x,input.z,input.sprint),now);
-  }else if(needsInventory||(!moving()&&!state.pendingAction&&!awaitingAction&&now-lastInspect>=500)){
+  }else if(!state.pendingAction&&!awaitingAction&&(needsInventory||(!moving()&&now-lastInspect>=500))){
    await request('inspect',()=>transport.inspect(),now);
   }else{draw()}
   return !closed;
