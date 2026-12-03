@@ -14,6 +14,8 @@ on:
       - ".github/scripts/game-authored-browser-native-glb-smoke.mjs"
       - ".github/scripts/game-authored-pilot-browser-worker.mjs"
       - ".github/scripts/game-authored-pilot-browser-smoke.mjs"
+      - ".github/scripts/game-resource-preview-browser-worker.mjs"
+      - ".github/scripts/game-resource-preview-browser-smoke.mjs"
       - ".github/workflows/gameplay-smoke.yml"
   pull_request:
     branches: [main]
@@ -28,6 +30,8 @@ on:
       - ".github/scripts/game-authored-browser-native-glb-smoke.mjs"
       - ".github/scripts/game-authored-pilot-browser-worker.mjs"
       - ".github/scripts/game-authored-pilot-browser-smoke.mjs"
+      - ".github/scripts/game-resource-preview-browser-worker.mjs"
+      - ".github/scripts/game-resource-preview-browser-smoke.mjs"
       - ".github/workflows/gameplay-smoke.yml"
   workflow_dispatch:
 
@@ -114,6 +118,9 @@ jobs:
       - name: Verify actual private pilot browser GLB session
         timeout-minutes: 4
         run: node .github/scripts/game-authored-pilot-browser-smoke.mjs
+      - name: Verify actual private resource desktop and landscape-touch browser controls
+        timeout-minutes: 3
+        run: node .github/scripts/game-resource-preview-browser-smoke.mjs
       - name: Run Jarrell's Peak desktop and mobile gameplay smoke tests
         timeout-minutes: 33
         run: |
