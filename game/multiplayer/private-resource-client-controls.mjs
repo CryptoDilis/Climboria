@@ -43,19 +43,21 @@ export function bindPrivateResourceControls({transport,render}={}){
  if(typeof render!=='function'||!['move','begin','status','inspect','close'].every(k=>typeof transport?.[k]==='function'))
   throw Error('Explicit private resource transport and renderer required');
  let closed=false,busy=false,lastFrame=-1,lastRequest=-Infinity,lastStatus=-Infinity,lastMove=-Infinity,lastInspect=-Infinity;
- let state=null,stock=null,error=null,needsInventory=true,awaitingAction=false,stopNeeded=false;
+ let state=null,stock=null,error=null,needsInventory=true,awaitingAction=false,stopNeeded=false,queuedAction=null;
  let intent={x:0,z:0,sprint:false};
  const moving=()=>intent.x!==0||intent.z!==0;
- function view(){
-  const actions=!closed&&!busy&&lastFrame-lastRequest>=75&&state?.inRange&&!state.pendingAction&&!awaitingAction&&!moving()&&!stopNeeded&&stock?
+ function eligibleActions(){
+  return !closed&&state?.inRange&&!state.pendingAction&&!awaitingAction&&!moving()&&!stopNeeded&&stock?
    (state.site==='forest-log'?(stock.woodReady?['gather']:[]):
     stock.plot==='empty'?['plant']:!stock.ownedByYou?[]:stock.plot==='ripe'?['harvest','clear']:['clear']):[];
-  return Object.freeze({closed,busy,state,inventory:stock,error,actions:Object.freeze(actions)});
+ }
+ function view(){
+  return Object.freeze({closed,busy,state,inventory:stock,error,queuedAction,actions:Object.freeze(queuedAction?[]:eligibleActions())});
  }
  function draw(){render(view())}
  function close(reason=null){
   if(closed)return;
-  closed=true;state=null;stock=null;intent={x:0,z:0,sprint:false};error=reason;
+  closed=true;queuedAction=null;state=null;stock=null;intent={x:0,z:0,sprint:false};error=reason;
   try{transport.close()}finally{draw()}
  }
  async function request(kind,call,now){
@@ -101,6 +103,10 @@ export function bindPrivateResourceControls({transport,render}={}){
    await request('move',()=>transport.move(0,0,false),now);
   }else if(!state||now-lastStatus>=200){
    await request('status',()=>transport.status(),now);
+  }else if(queuedAction){
+   const action=queuedAction;queuedAction=null;
+   if(eligibleActions().includes(action))await submit(action,now);
+   else{error='resource-action-no-longer-available';draw()}
   }else if(moving()&&now-lastMove>=100){
    const input={...intent};lastMove=now;
    await request('move',()=>transport.move(input.x,input.z,input.sprint),now);
@@ -114,18 +120,28 @@ export function bindPrivateResourceControls({transport,render}={}){
   if(x===0&&z===0){
    if(moving())stopNeeded=true;
    intent={x:0,z:0,sprint:false};
-  }else{intent={x,z,sprint};stopNeeded=false}
+  }else{queuedAction=null;intent={x,z,sprint};stopNeeded=false}
   draw();return true;
  }
- async function begin(action){
-  if(!view().actions.includes(action)||lastFrame<0||lastFrame-lastRequest<75)return deny('resource-action-unavailable');
+ async function submit(action,now){
   awaitingAction=true;stock=null;needsInventory=true;
-  const r=await request('begin',()=>transport.begin(action),lastFrame);
+  const r=await request('begin',()=>transport.begin(action),now);
   if(!r.ok&&!closed)awaitingAction=false;
   return r;
  }
+ async function begin(action){
+  if(!view().actions.includes(action)||lastFrame<0)return deny('resource-action-unavailable');
+  // A native tap spans pointerdown/up and can overlap a read-only poll.
+  // Accept one explicit intent; serialize it behind the outstanding read.
+  // Queuing is not a server acknowledgement, award or automatic retry.
+  if(busy||lastFrame-lastRequest<75){
+   queuedAction=action;draw();return {ok:true,queued:true};
+  }
+  return submit(action,lastFrame);
+ }
  function blur(){
   if(closed)return;
+  queuedAction=null;
   if(moving())stopNeeded=true;
   intent={x:0,z:0,sprint:false};draw();
  }
