@@ -15,6 +15,9 @@ NAME = "V4ConsentControllerSizeExperiment"
 ARGS = 384
 COMPACT = ROOT / "test/V4CompactConsentBase.generated.sol"
 EXPERIMENT = ROOT / "test/V4RotationConsentExperiment.t.sol"
+MODULAR_TEST = ROOT / "test/V4ModularConsentConstructor.generated.t.sol"
+MODULAR_FIXTURE = ROOT / "scripts/fixtures/V4ModularConsentConstructor.t.sol.template"
+VERIFIER_PIN = "0x595c141337215bc8aba077ffc1d904e91269a927f9d160022ef951f48064cc97"
 
 def replace_once(s, old, new):
     if s.count(old) != 1:
@@ -37,7 +40,7 @@ def sizes(path, args=ARGS):
             "runtimeHeadroom": 24576-runtime, "initcodeHeadroom": 49152-creation-args}
 
 def main():
-    if GENERATED.exists() or COMPACT.exists():
+    if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists():
         raise RuntimeError("refuse to overwrite generated source")
     baseline = sizes(BASELINE_ARTIFACT)
     if baseline["creationBytes"] != 48152:
@@ -91,6 +94,8 @@ def main():
     verifier_hash = subprocess.check_output(["cast", "keccak", code], cwd=ROOT, text=True).strip()
     if not re.fullmatch(r"0x[0-9a-f]{64}", verifier_hash):
         raise ValueError("invalid verifier hash")
+    if verifier_hash != VERIFIER_PIN:
+        raise ValueError("exact canonical verifier runtime pin mismatch")
     modular = replace_once(compact, "bytes32[4] memory context) CompactConsentBase(w,implementation)",
                            "bytes32[4] memory context,address prebuiltEpochVerifier) CompactConsentBase(w,implementation)")
     modular = replace_once(modular,
@@ -153,9 +158,22 @@ def main():
                       "sizeScreen": "FITS_STATIC_LIMITS_ONLY" if fits else "EXCEEDS_STATIC_LIMITS",
                       "releaseStatus": "TESTNET_NO_GO_MAINNET_NO_GO"}
             print("V4_CONSENT_CONTROLLER_SIZE_EVIDENCE", json.dumps(result, sort_keys=True), flush=True)
+        # Keep the same exact modular source, optimizer 200 and isolated output.
+        # Deploy only inside Forge's local synthetic chain; no RPC or broadcast.
+        GENERATED.write_text(modular)
+        MODULAR_TEST.write_text(MODULAR_FIXTURE.read_text())
+        with tempfile.TemporaryDirectory(prefix="v4-modular-tests-") as d:
+            tmp = pathlib.Path(d)
+            result = subprocess.run(["forge", "test", "--match-contract", "V4ModularConsentConstructorTest",
+                "--optimizer-runs", "200", "--out", str(tmp/"out"), "--cache-path", str(tmp/"cache"), "-vv"],
+                cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(result.stdout, flush=True)
+            if result.returncode or not re.search(r"3 tests passed, 0 failed, 0 skipped", result.stdout):
+                raise RuntimeError("modular controller constructor and role suite failed")
     finally:
         GENERATED.unlink(missing_ok=True)
         COMPACT.unlink(missing_ok=True)
+        MODULAR_TEST.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     main()
