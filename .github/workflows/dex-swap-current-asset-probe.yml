@@ -5,6 +5,7 @@ on:
     paths:
       - 'dex/**'
       - 'swap/**'
+      - 'swap-config.js'
       - '.github/scripts/dex-swap-current-asset-probe.mjs'
       - '.github/workflows/dex-swap-current-asset-probe.yml'
   workflow_dispatch:
