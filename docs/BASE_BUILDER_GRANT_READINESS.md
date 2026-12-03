@@ -60,3 +60,19 @@ Current blockers: Optimism #23086 open, zero comments at check; #808 remains ope
 Climboria is building a wallet-connected Base trading workspace as part of a multichain Web3 platform. We have merged quote-validation and receipt-reconciliation safeguards and observed a fixed-supply token prototype on Base Sepolia. Native trading and token distributions remain disabled until security and operational requirements are satisfied. A grant would support reproducible security testing, infrastructure, engineering and user onboarding, with milestone evidence published in the repository. The proposed $5,000 budget uses the owner-approved conditional revision above; founder compensation remains contingent on actual grant terms. Do not describe the prototype as production-ready or an audited product.
 
 Next: obtain official grant announcement/form and terms from owner or verified official channel; prepare real desktop/mobile demo and exact observed metrics, then submit only if eligible, without waiting on optional features. No new product changes, grant submission, paid request or financial action in this checkpoint.
+
+## Owner-revised grant budget — 2026-12-03
+Supersedes the 2026-11-27 budget for planning only. Conditional on a USD 5,000 award and written grant-program eligibility for each expense.
+
+| Proposed use | USD | Share |
+| --- | ---: | ---: |
+| Security review/testing | 1,500 | 30% |
+| Infrastructure/RPC | 1,000 | 20% |
+| Technical assistance | 1,000 | 20% |
+| Documented founder development labor | 100 | 2% |
+| Marketing/community onboarding | 500 | 10% |
+| Deployment expenses | 250 | 5% |
+| Initial USDC/CLIMB liquidity provision on Base | 650 | 13% |
+| **Total** | **5,000** | **100%** |
+
+Owner reduces founder labor from $750 to $100 and reallocates the $650 difference to proposed USDC/CLIMB pairing on Base. This is a conditional grant-budget line, not a grant award or permission to spend, acquire CLIMB, set its price, create a pool or move reserves. No assumption that liquidity provision is an eligible expense: disclose it explicitly to Base and require written approval; if prohibited, obtain owner approval for eligible alternative use or fund liquidity separately. The $650 is proposed grant funding toward liquidity, not a guaranteed total pool TVL; the CLIMB-side contribution, ratio, venue, custody/LP lock and launch price are not decided here. Preserve all token/DEX release and custody gates, including no live token before verified DEX release. No grant submission or financial transaction. Founder labor remains subject to eligibility and documented deliverables. Historical budgets above retained as records, not current allocations.
