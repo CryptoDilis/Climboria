@@ -34,13 +34,31 @@ export function parseEvmMarketPairs(payload, contract, chainId) {
   const providerChain = EVM_MARKET_CHAINS[chainId];
   const address = canonicalBaseAddress(contract);
   if (!address || !Array.isArray(payload?.pairs)) return [];
+  const observations = payload.pairs.slice(0, 150);
+  // Check identities before contract/liquidity filtering. Even an unrelated
+  // or illiquid contradictory row must not legitimize a requested pool.
+  const identities = new Map(), conflicts = new Set();
+  for (const pair of observations) {
+    if (pair?.chainId !== providerChain) continue;
+    const id = canonicalBaseAddress(pair.pairAddress);
+    if (!id) continue;
+    const base = canonicalBaseAddress(pair.baseToken?.address);
+    const quote = canonicalBaseAddress(pair.quoteToken?.address);
+    if (!base || !quote || base === quote || [id,base,quote].some(v=>/^0x(?:0{40}|e{40})$/.test(v))) {
+      conflicts.add(id);
+      continue;
+    }
+    const identity = base+"|"+quote;
+    if (identities.has(id) && identities.get(id) !== identity) conflicts.add(id);
+    else identities.set(id,identity);
+  }
   const byPair = new Map();
-  for (const pair of payload.pairs.slice(0, 150)) {
+  for (const pair of observations) {
     if (!pair || pair.chainId !== providerChain) continue;
     const pairAddress = canonicalBaseAddress(pair.pairAddress);
     const baseAddress = canonicalBaseAddress(pair.baseToken?.address);
     const quoteAddress = canonicalBaseAddress(pair.quoteToken?.address);
-    if (!pairAddress || !baseAddress || !quoteAddress || baseAddress === quoteAddress || (baseAddress !== address && quoteAddress !== address)) continue;
+    if (!pairAddress || conflicts.has(pairAddress) || !baseAddress || !quoteAddress || baseAddress === quoteAddress || (baseAddress !== address && quoteAddress !== address)) continue;
     const liquidity = metric(pair.liquidity?.usd, { positive: true });
     if (liquidity === null) continue; // No credible pool liquidity for this discovery card.
     const isBaseAsset = baseAddress === address;
@@ -252,11 +270,12 @@ export function initializeBaseMarketPreview({ doc = document, scope = window, fe
       if (!current()) return;
       if (controller.signal.aborted) throw Error("Market lookup timed out");
       const pairs = parseBaseMarketPairs(parsed, contract);
+      const requestedPool = linkedContractIdentity === contract ? linkedPool : null;
       if (!pairs.length) {
-        status.textContent = "No Base pools with matching contract and positive reported liquidity. No price was inferred.";
+        status.textContent = "No Base pools with matching contract, consistent identity and positive reported liquidity. No price was inferred." +
+          (requestedPool ? " Requested pool unavailable: " + requestedPool + ". No substitution." : "");
         return;
       }
-      const requestedPool = linkedContractIdentity === contract ? linkedPool : null;
       render(pairs, contract, requestedPool);
       status.textContent = "Found " + pairs.length + " Base pool(s). These are third-party market observations, NOT executable quotes, approved assets or wallet transactions.";
     } catch (error) {
