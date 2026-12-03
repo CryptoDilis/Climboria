@@ -4381,3 +4381,28 @@ Added host-side resource socket lifecycle, message rate limiting and cleanup on 
 [#1369](https://github.com/CryptoDilis/Climboria/pull/1369) merged at `c81a27e0f8b61ff997bcc5bf3af1af8128cd2f0d`. The verified head `2e0982caf6cfcf93441b01cf63674badfaf0f7f9` passed [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/46924493366) and [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/46924484138). Retargeted combined session and socket [#1375](https://github.com/CryptoDilis/Climboria/pull/1375) to main. Before that merge, the public guest play document matched `28b0709e` byte for byte. No protected deployment was performed.
 
 The private browser transport sends directional movement and site action intents, reads status and authoritative inventory, and closes on lost or invalid replies. Socket-pair integration verifies the actual browser/server message contract. The enabled Worker/DO upgrade, interactive Game controls and real-player acceptance remain open.
+
+## Consolidated current Game development checklist — 2026-12-03 PHT
+
+Scope is Jarrell’s Peak. Historical entries above preserve evidence. This checkpoint supersedes their task statuses. In this checklist, completed means the scoped increment met its recorded acceptance criteria. Public activation and real-player acceptance are separate.
+
+| Area | Status | Verified boundary and next unfinished work |
+| --- | --- | --- |
+| P0 Guest world entry and asset parity | COMPLETED | Existing desktop and landscape-touch guest smoke and byte parity are recorded in #1259. Repeat on a changed public build. |
+| P0 Public Alpha release | TESTING REQUIRED | Run a full combined public regression after the build is finalized. Registered-pair acceptance and physical phone performance are BLOCKED pending test accounts and devices. |
+| P1 Resource authority and backpack | COMPLETED | #1366 settled materials atomically. #1369 merged forest and terrace activity, crop timing and depletion. |
+| P1 Resource session and browser transport | COMPLETED | #1375 and #1378 merged with exact-head evidence below. |
+| P1 Authenticated resource Worker and player controls | NOT STARTED | Existing sockets and transport are ready for integration. Bind them to authenticated admission and isolated storage, then prove an actual browser interaction. It remains BLOCKED for public release pending approval and registered acceptance. |
+| P2 Fishing | IMPLEMENTED BUT NOT INTEGRATED | Private Worker, native socket and SQLite acceptance already exist. Protected deployed acceptance is BLOCKED pending scoped deployment access, approved catalog and two registered accounts. |
+| P3 Combat, inventory and durability | IMPLEMENTED BUT NOT INTEGRATED | Existing private combat, ownership, durability and repair paths remain available. Production PvP, registered transfers and authoritative world death require room binding and protected acceptance. |
+| P4 Mastery and equipment | IN PROGRESS | Profile and preferences are merged. Bind real verified activity to mastery and workbench actions to reviewed recipes and policies. Production balance remains BLOCKED pending approvals. |
+| P5 Multiplayer scale | TESTING REQUIRED | Use existing crowd and presence harnesses for relevant missing load cases. Real 50–100 player acceptance is BLOCKED pending sufficient players and infrastructure. |
+| P6 Autonomous adventurers | IMPLEMENTED BUT NOT INTEGRATED | Existing authored NPC movement and activity candidates are preserved. Verify the merged pilot and reconcile only the missing production scheduling and acceptance. |
+| P7 Living world | IN PROGRESS | Local survival, weather, fishing and journal features exist. Continue remaining quests and environmental acceptance. Wildlife stays BLOCKED under the existing owner restriction. |
+| P8 CP and P9 bounty/marketplace | BLOCKED | Private economy and bounty safeguards exist. Public activity credit, settlement rules, notifications and marketplace ownership require approved authority and protected integration. |
+
+[#1375](https://github.com/CryptoDilis/Climboria/pull/1375) merged at `2ede24e726e0fdbd503d7e8dca6fd04fad380acd`. Its head `221ec8ee0698b30acda798c8ae23a8fcf35bab02` passed [Gameplay Smoke](https://github.com/CryptoDilis/Climboria/actions/runs/47023311175) and [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/47023306884). #1373 was closed after confirming that its commit was already an ancestor of main.
+
+[#1378](https://github.com/CryptoDilis/Climboria/pull/1378) merged at `d92089afc016405f47fcd90490cc430c89e5f20d`. Head `9060206537dce88f82b6ab4163d54b5d270f69af` passed [Server Authority](https://github.com/CryptoDilis/Climboria/actions/runs/47023462466) and 617 local tests. A targeted native Chromium check drove the current transport over a real local WebSocket into the actual admitted resource runtime. It gathered one wood, read it through the owner’s backpack command, and observed node depletion. The test used an in-memory database adapter and synthetic registered identity. No production activation or real-player acceptance.
+
+The accessory/clothing drafts #1265 and #1268 and the dependency candidate #1354 are historical comparison points. Start with merged #1275 and #1357 before considering any remaining delta.
