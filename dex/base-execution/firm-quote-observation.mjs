@@ -37,6 +37,32 @@ async function readFirmQuote({authorized=false,taker,apiKey,fetchImpl=(url,optio
 export async function observeFirmQuote(options={}){
  return (await readFirmQuote(options)).observation;
 }
+// Bound the trusted review wait, even when an asynchronous reviewer ignores
+// its cancellation signal. This cannot stop external side effects or synchronous
+// blocking code inside a reviewer; the reviewer contract remains read-only.
+async function awaitFundedReview(reviewCandidate,observation,signal){
+ const timeout=AbortSignal.timeout(15000);
+ const reviewSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+ const cancelled=()=>Error("Firm quote cancelled or timed out");
+ if(reviewSignal.aborted)throw cancelled();
+ let onAbort;
+ const interrupted=new Promise((_,reject)=>{
+  onAbort=()=>reject(cancelled());
+  reviewSignal.addEventListener("abort",onAbort,{once:true});
+ });
+ try{
+  const reviewed=await Promise.race([interrupted,Promise.resolve().then(()=>{
+   if(reviewSignal.aborted)throw cancelled();
+   return reviewCandidate(structuredClone(observation),{signal:reviewSignal});
+  })]);
+  if(reviewSignal.aborted)throw cancelled();
+  return structuredClone(reviewed);
+ }catch{
+  throw reviewSignal.aborted?cancelled():Error("Independent funded review unavailable");
+ }finally{
+  reviewSignal.removeEventListener("abort",onAbort);
+ }
+}
 // Trusted server-side reviewer receives only the sanitized observation, never
 // raw calldata or credentials. It must provide independent reviewed policy,
 // intent floor, state and block identity, not simply echo provider claims.
@@ -50,11 +76,7 @@ export async function observeFirmQuoteWithFundedSimulation({
  const {intent,data,observation}=await readFirmQuote({authorized,taker,apiKey,fetchImpl,signal});
  if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  if(!observation.validEnvelope||observation.decoded===null||observation.allowanceHolderMatches!==true||observation.allowanceIssue!=="none"||observation.balanceIssue!=="none"||observation.simulationComplete!==true||observation.permit2Present!==false||typeof observation.reportedProviderBlock!=="string"||!/^[1-9][0-9]{0,19}$/.test(observation.reportedProviderBlock))throw Error("Provider observation not eligible for funded review");
- let snapshot;
- try{
-  const reviewed=await reviewCandidate(structuredClone(observation),{signal});
-  snapshot=structuredClone(reviewed);
- }catch{throw Error(signal?.aborted?"Firm quote cancelled or timed out":"Independent funded review unavailable");}
+ const snapshot=await awaitFundedReview(reviewCandidate,observation,signal);
  if(signal?.aborted)throw Error("Firm quote cancelled or timed out");
  try{
   if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot)||Object.keys(snapshot).sort().join(",")!=="contractPolicy,minimumBuyAmount,referenceBlock,review,state")throw Error("Invalid review shape");
