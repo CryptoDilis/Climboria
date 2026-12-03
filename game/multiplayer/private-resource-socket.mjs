@@ -1,5 +1,5 @@
 // The private host supplies registered admission and owns the room timer.
-export function attachPrivateResourceSocket({commands,sessionId,site,socket,clock=Date.now}={}){
+export function attachPrivateResourceSocket({commands,sessionId,site,socket,clock=Date.now,onClosed=()=>{}}={}){
  if(!socket||!['send','close','addEventListener','removeEventListener'].every(key=>typeof socket[key]==='function'))
   return {ok:false,reason:'invalid-resource-socket'};
  const startedAt=clock();
@@ -13,6 +13,7 @@ export function attachPrivateResourceSocket({commands,sessionId,site,socket,cloc
   for(const [name,listener] of listeners)socket.removeEventListener(name,listener);
   session.close();
   try{socket.close(code,reason)}catch{}
+  onClosed();
  }
  function send(message){
   if(closed)return;

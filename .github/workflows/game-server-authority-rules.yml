@@ -52,6 +52,7 @@ on:
       - "game/multiplayer/private-resource-activity-runtime*.mjs"
       - "game/multiplayer/private-resource-session-commands.mjs"
       - "game/multiplayer/private-resource-socket*.mjs"
+      - "game/multiplayer/private-resource-preview-host*.mjs"
       - "game/multiplayer/private-resource-client-transport*.mjs"
       - "game/multiplayer/preview-combat-client-transport.mjs"
       - "game/multiplayer/preview-combat-client-transport.test.mjs"
