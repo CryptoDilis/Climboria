@@ -1,0 +1,20 @@
+# Isolated resource preview only. No automatic deployment or public route.
+name = "climboria-game-resource-preview"
+main = "./resource-preview-worker.mjs"
+compatibility_date = "2026-11-15"
+workers_dev = false
+preview_urls = false
+
+[vars]
+RESOURCE_PREVIEW_ENABLED = "false"
+
+# Operator-only configuration: RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST,
+# RESOURCE_PREVIEW_CONFIGURATION, SUPABASE_PUBLISHABLE_KEY.
+# Never bind a production inventory or room.
+[[durable_objects.bindings]]
+name = "RESOURCE_PREVIEW_ROOMS"
+class_name = "ResourcePreviewRoom"
+
+[[migrations]]
+tag = "resource-preview-v1"
+new_sqlite_classes = ["ResourcePreviewRoom"]
