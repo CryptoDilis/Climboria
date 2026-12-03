@@ -49,6 +49,7 @@ on:
       - "game/multiplayer/private-player-resources.mjs"
       - "game/multiplayer/private-player-resources.test.mjs"
       - "game/multiplayer/private-material-acquisition.test.mjs"
+      - "game/multiplayer/private-resource-activity-runtime*.mjs"
       - "game/multiplayer/preview-combat-client-transport.mjs"
       - "game/multiplayer/preview-combat-client-transport.test.mjs"
       - "game/multiplayer/authored-local-character-projection.mjs"
