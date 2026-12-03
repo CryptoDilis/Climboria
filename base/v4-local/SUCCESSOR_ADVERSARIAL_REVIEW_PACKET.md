@@ -13,6 +13,8 @@ Repository CryptoDilis/Climboria, draft PR #1370, frozen code head `4122e4641a3c
 
 The separate generated successor sources, not the canonical guard alone, are the review target. The current canonical guard does not require replacement-owner consent. Do not review a different commit as though it were the frozen target. Reviewers without artifact access should reproduce from the frozen source and report inability to reproduce rather than infer a pass. No private keys or real holder evidence are included; all fixture identities are synthetic.
 
+The GitHub Actions artifact listing independently confirms all three artifact IDs, run ID, frozen head SHA and non-expired status at inspection. Download the original ZIPs with the names in [SUCCESSOR_REVIEW_ARTIFACTS_SHA256SUMS](SUCCESSOR_REVIEW_ARTIFACTS_SHA256SUMS), then run `sha256sum -c SUCCESSOR_REVIEW_ARTIFACTS_SHA256SUMS` before extraction. The pinned hashes are GitHub-reported archive digests, not a signature by an independent reviewer; archive bytes were not independently downloaded and hashed in this checkpoint. If an artifact expires, reproduce the source/build identities rather than silently substituting a different archive.
+
 ## 2. Reproduction and identity
 
 Use the exact frozen head or exact CI merge checkout above and workflow .github/workflows/climb-base-v4-local.yml. Review pinned dependency fetches, compiler settings, and all workflow steps. The compiler is solc 0.8.19+commit.7dd6d404, optimizer enabled 200 runs, London EVM; Foundry v1.5.0. Use the pinned Safe and OpenZeppelin commits in that workflow. No public RPC, broadcast, or secret is required.
