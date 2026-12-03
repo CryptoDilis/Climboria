@@ -2,6 +2,7 @@
 """Compile-only successor feasibility experiment; never deploy or change canonical pins."""
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -15,6 +16,8 @@ NAME = "V4ConsentControllerSizeExperiment"
 ARGS = 384
 COMPACT = ROOT / "test/V4CompactConsentBase.generated.sol"
 EXPERIMENT = ROOT / "test/V4RotationConsentExperiment.t.sol"
+BOOTSTRAP = ROOT / "test/V4SuccessorOwnerConsentBootstrap.generated.sol"
+BOOTSTRAP_NAME = "V4SuccessorOwnerConsentBootstrapExperiment"
 MODULAR_TEST = ROOT / "test/V4ModularConsentConstructor.generated.t.sol"
 MODULAR_FIXTURE = ROOT / "scripts/fixtures/V4ModularConsentConstructor.t.sol.template"
 VERIFIER_PIN = "0x595c141337215bc8aba077ffc1d904e91269a927f9d160022ef951f48064cc97"
@@ -39,8 +42,88 @@ def sizes(path, args=ARGS):
             "creationSha256": creation_hash, "runtimeTemplateSha256": runtime_hash,
             "runtimeHeadroom": 24576-runtime, "initcodeHeadroom": 49152-creation-args}
 
+def compiler_identity(path, args):
+    artifact = json.loads(path.read_text())
+    report = sizes(path, args)
+    code = artifact["bytecode"]["object"]
+    if artifact["bytecode"].get("linkReferences") or artifact["bytecode"].get("immutableReferences"):
+        raise ValueError("unresolved creation bytecode")
+    report["creationKeccak"] = subprocess.check_output(["cast", "keccak", code], cwd=ROOT, text=True).strip()
+    if not re.fullmatch(r"0x[0-9a-f]{64}", report["creationKeccak"]):
+        raise ValueError("invalid creation hash")
+    metadata = artifact["metadata"]
+    if isinstance(metadata, str):
+        metadata = json.loads(metadata)
+    settings = metadata["settings"]
+    if not metadata["compiler"]["version"].startswith("0.8.19+") or settings["evmVersion"] != "london" or settings["optimizer"] != {"enabled": True, "runs": 200}:
+        raise ValueError("unexpected successor compiler settings")
+    report["compiler"] = metadata["compiler"]["version"]
+    report["metadataSha256"] = hashlib.sha256(json.dumps(metadata,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    report["abiSha256"] = hashlib.sha256(json.dumps(artifact["abi"],sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    report["runtimeImmutableReferences"] = artifact["deployedBytecode"].get("immutableReferences", {})
+    return report
+
+def successor_provenance(modular, base):
+    # Independent caches and outputs, with the same exact source paths/settings.
+    def build(path, name, args):
+        with tempfile.TemporaryDirectory(prefix="v4-successor-provenance-") as d:
+            tmp = pathlib.Path(d)
+            subprocess.run(["forge","build",str(path.relative_to(ROOT)),"--optimizer-runs","200",
+                            "--out",str(tmp/"out"),"--cache-path",str(tmp/"cache")],cwd=ROOT,check=True)
+            return compiler_identity(tmp/"out"/path.name/(name+".json"),args)
+    a = build(GENERATED, NAME, ARGS+32)
+    b = build(GENERATED, NAME, ARGS+32)
+    if a != b or a["creationSha256"] != "98aed865a61286ffd4c96bc683bdc719b50b87e454de2d786516b4e7f51aeb9b":
+        raise ValueError("successor controller reproducibility or reviewed creation identity mismatch")
+    if min(a["runtimeHeadroom"],a["initcodeHeadroom"]) < 0:
+        raise ValueError("successor controller exceeds static limits")
+    src = (ROOT/"src/V4OwnerConsentBootstrapLocal.sol").read_text()
+    src = replace_once(src,'import {V4TransferGatedSafeLocal} from "./V4TransferGatedSafeLocal.sol";',
+                          'import {V4ConsentControllerSizeExperiment} from "./V4ConsentControllerSizeExperiment.generated.sol";')
+    src = re.sub(r'from "\./(?!V4ConsentControllerSizeExperiment\.generated\.sol)([^"]+)"',r'from "../src/\1"',src)
+    src = src.replace("V4TransferGatedSafeLocal","V4ConsentControllerSizeExperiment")
+    src = replace_once(src,"contract V4OwnerConsentBootstrapLocal {","contract "+BOOTSTRAP_NAME+" {")
+    src = replace_once(src,"GUARD_CREATION_BYTES = 48152;","GUARD_CREATION_BYTES = "+str(a["creationBytes"])+";")
+    src = replace_once(src,"GUARD_ARGS_BYTES = 384;","GUARD_ARGS_BYTES = 416;")
+    src = replace_once(src,"0xea268c800e2aab784bbe37f2a6d87b9735b2d1c817b6630a52f1a0ff04ead9c9",a["creationKeccak"])
+    src = replace_once(src,"bytes32[4] context;}","bytes32[4] context;address prebuiltEpochVerifier;}")
+    src = replace_once(src,"a.source!=address(voteSource)||","a.prebuiltEpochVerifier.codehash!="+VERIFIER_PIN+"||a.source!=address(voteSource)||")
+    src = replace_once(src,"address(control.token())!=address(0))","address(control.token())!=address(0)||control.epochVerifierHash()!="+VERIFIER_PIN+"||address(control.epochVerifier()).codehash!="+VERIFIER_PIN+")")
+    for domain in ("BOOTSTRAP_ELECTORATE","OWNER_CONSENT_SAFE_BOOTSTRAP","UNANIMOUS_BOOTSTRAP_CONSENT","OWNER_CONSENT_SAFE_RECORD"):
+        src = replace_once(src,"CLIMB_V4_LOCAL_"+domain+"_V1","CLIMB_V4_LOCAL_SUCCESSOR_"+domain+"_V1")
+    BOOTSTRAP.write_text(src)
+    # Constructor has dynamic electorate args: report creation/runtime separately.
+    # No deployability claim for arbitrary constructor argument lengths.
+    first = build(BOOTSTRAP, BOOTSTRAP_NAME, 0)
+    second = build(BOOTSTRAP, BOOTSTRAP_NAME, 0)
+    if first != second or min(first["runtimeHeadroom"],first["initcodeHeadroom"]) < 0:
+        raise ValueError("successor bootstrap reproducibility or size failure")
+    # (bytes32,address[],uint256[],uint256,uint256) ABI uses five head words,
+    # two length words and two 64-element arrays at maximum supported electorate.
+    max_args = (5+2+2*64)*32
+    if first["creationBytes"]+max_args > 49152:
+        raise ValueError("successor bootstrap worst-case constructor size")
+    report = {"schema":"climb-v4-local-successor-provenance-experiment-v1",
+              "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
+              "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+              "controller":a,"bootstrap":first,"bootstrapMaxConstructorArgs":max_args,
+              "bootstrapMaxInitcodeBytes":first["creationBytes"]+max_args,
+              "verifierRuntimeKeccak":VERIFIER_PIN,
+              "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
+                              "base":hashlib.sha256(base.encode()).hexdigest(),
+                              "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
+              "scope":"two isolated compiler builds; bootstrap execution not verified"}
+    print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
+    if os.environ.get("RUNNER_TEMP"):
+        directory = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment"
+        directory.mkdir(exist_ok=True)
+        (directory/"provenance.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+        (directory/BOOTSTRAP.name).write_text(src)
+        (directory/GENERATED.name).write_text(modular)
+        (directory/COMPACT.name).write_text(base)
+
 def main():
-    if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists():
+    if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists() or BOOTSTRAP.exists():
         raise RuntimeError("refuse to overwrite generated source")
     baseline = sizes(BASELINE_ARTIFACT)
     if baseline["creationBytes"] != 48152:
@@ -170,10 +253,12 @@ def main():
             print(result.stdout, flush=True)
             if result.returncode or not re.search(r"6 tests passed, 0 failed, 0 skipped", result.stdout):
                 raise RuntimeError("modular controller constructor, role and settlement suite failed")
+        successor_provenance(modular, base)
     finally:
         GENERATED.unlink(missing_ok=True)
         COMPACT.unlink(missing_ok=True)
         MODULAR_TEST.unlink(missing_ok=True)
+        BOOTSTRAP.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     main()
