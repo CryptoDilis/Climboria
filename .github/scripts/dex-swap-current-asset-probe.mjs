@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 const origin="https://climboria.fun";
-const shared=["/dex/solana-watchlist.js?v=1","/dex/swap-amount.js","/swap-config.js","/dex/provider-managed-swap.mjs?v=12","/dex/base-price-preview.mjs?v=3","/dex/base-wallet-session.mjs?v=2","/dex/base-watchlist.mjs?v=2","/dex/research-watchlist.mjs?v=1","/dex/watchlist-accessibility.mjs?v=1"];
+const shared=["/dex/solana-watchlist.js?v=1","/dex/swap-amount.js","/swap-config.js","/dex/provider-managed-swap.mjs?v=13","/dex/base-price-preview.mjs?v=3","/dex/base-wallet-session.mjs?v=2","/dex/base-watchlist.mjs?v=2","/dex/research-watchlist.mjs?v=1","/dex/watchlist-accessibility.mjs?v=1"];
 const dexOnly=["/dex/base-token-metadata.mjs?v=2","/dex/premium-terminal.js?v=1"];
 const swapOnly=["/swap/base-market-preview.mjs?v=6","/swap/secondary-evm-research.mjs?v=8","/swap/secondary-evm-wallet-ui.mjs?v=2","/swap/base-workspace.mjs?v=1"];
 const dependencies={
@@ -48,7 +48,7 @@ function verifyHtml(bytes,page){
  assert.deepEqual(refs.sort(),[...page.styles].sort(),"Unexpected, missing, duplicate or stale stylesheet reference");
 }
 function verifyDependencies(ref,bytes){
- verifyExternalCodeInventory(bytes,{providerHost:ref==="/dex/provider-managed-swap.mjs?v=12"});
+ verifyExternalCodeInventory(bytes,{providerHost:ref==="/dex/provider-managed-swap.mjs?v=13"});
  // Current modules use single-line static ESM imports. Inventory changes
  // require review; this matcher is not a general JavaScript parser.
  const imports=[...decode(bytes).matchAll(/^\s*import\s+(?:[^\n;]*?\s+from\s+)?["']([^"']+)["']/gm)].map(m=>m[1]);
