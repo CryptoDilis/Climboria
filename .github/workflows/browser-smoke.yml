@@ -635,6 +635,22 @@ jobs:
               await page.locator('#retryTokenLoad').click();
               await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:15000});
               if(new URL(page.url()).searchParams.get('pool')!==poolB||!await page.locator('#tokenLoadState').isHidden()||!await page.locator('#detailChart').getAttribute('src').then(src=>src.includes(poolB)))throw new Error('Recovered exact pool was not restored');
+              // Conflicting duplicates (even malformed) are not trusted; reject
+              // non-string pool identities and invalid quote-mint shapes.
+              const malformedRows=[
+                {...omittedPool,quoteToken:null},
+                {...omittedPool,pairAddress:123456},
+                {...omittedPool,pairAddress:'33333333333333333333333333333333',quoteToken:{address:'invalid-address'}}
+              ];
+              poolData.pairs.push(...malformedRows);
+              await page.locator('#refreshDetail').click();
+              await expectUnavailablePool();
+              const remainingPools=await page.locator('#detailPairs .routecandidate').evaluateAll(rows=>rows.map(row=>row.dataset.pair));
+              if(remainingPools.length!==1||remainingPools[0]!==poolA)throw new Error('Malformed or ambiguous pool evidence rendered: '+JSON.stringify(remainingPools));
+              poolData.pairs.splice(-malformedRows.length);
+              await page.locator('#retryTokenLoad').click();
+              await page.waitForFunction(pool=>document.querySelector('#detailPairs .routecandidate.selected')?.dataset.pair===pool,poolB,{timeout:15000});
+              if(await page.locator('#detailPairs .routecandidate').count()!==2||!await page.locator('#tokenLoadState').isHidden())throw new Error('Exact pool did not recover after ambiguous evidence was removed');
               // Watchlist labels must show provider ticker/name, while href/storage keep the full mint.
               await page.locator('#watchlistTrigger').click();
               const selectedLabel=await page.locator('#watchlistCurrentLabel').innerText();
