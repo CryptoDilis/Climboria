@@ -202,3 +202,31 @@ test("optional pool cancellation before provider or during public RPC is sanitiz
   assert.deepEqual([providerCalls,rpcCalls],preAbort?[0,0]:[1,1]);
  }
 });
+
+test("aborted independent funded reviewer cannot delay caller or start RPC after a late result",async()=>{
+ const q={...quote(),blockNumber:BigInt(blockNumber).toString()};
+ for(const rejectLate of [false,true]){
+  const controller=new AbortController();
+  let providerCalls=0,reviewCalls=0,rpcCalls=0,release,fail,reviewSignal;
+  let markStarted;const started=new Promise(resolve=>markStarted=resolve);
+  const waiting=new Promise((resolve,reject)=>{release=resolve;fail=reject;});
+  const pending=observeFirmQuoteWithFundedSimulation({
+   authorized:true,simulationAuthorized:true,taker,apiKey:"synthetic-secret",signal:controller.signal,
+   fetchImpl:async()=>{providerCalls++;return new Response(JSON.stringify(q));},
+   reviewCandidate:async(_,options)=>{reviewCalls++;reviewSignal=options.signal;markStarted();return waiting;},
+   rpcFetchImpl:async()=>{rpcCalls++;throw Error("Unexpected RPC");}
+  });
+  await started;
+  const rejected=assert.rejects(pending,{message:"Firm quote cancelled or timed out"});
+  controller.abort("private cancellation reason");
+  // The caller must reject BEFORE an uncooperative reviewer resolves.
+  let timer;
+  try{await Promise.race([rejected,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Cancellation did not settle")),1000);})]);}
+  finally{clearTimeout(timer);}
+  assert.equal(reviewSignal.aborted,true);
+  if(rejectLate)fail(Error("private reviewer error"));
+  else release({minimumBuyAmount:intent.minimumBuyAmount,contractPolicy,review:fundedReview,state,referenceBlock:anchor});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual([providerCalls,reviewCalls,rpcCalls],[1,1,0]);
+ }
+});
