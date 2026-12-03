@@ -14,6 +14,7 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 import {attachPrivateResourceClientTransport} from '/game/multiplayer/private-resource-client-transport.mjs';
 import {mountPrivateResourcePanel} from '/game/multiplayer/private-resource-client-controls-panel.mjs';
 import {createPrivateResourceCharacterProjection} from '/game/multiplayer/private-resource-client-controls-projection.mjs';
+import {createPrivateResourceScenery} from '/game/multiplayer/private-resource-client-controls-scenery.mjs';
 const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);
 const T=window.THREE,scene=new T.Scene(),camera=new T.PerspectiveCamera(45,320/180,.1,100);
 const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(320,180);
@@ -27,10 +28,12 @@ if(!Number.isFinite(height)||height<=0||!meshes)throw Error('Missing Jarrell geo
 character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const offset=-new T.Box3().setFromObject(character).min.y;scene.add(character);
 const projection=createPrivateResourceCharacterProjection({root:character,footOffset:offset});
+const scenery=createPrivateResourceScenery({T,scene});
 let lastRendered='';
 function renderView(view){
- projection.render(view);
- const key=[character.visible,character.position.x,character.position.y,character.position.z].join(',');
+ projection.render(view);scenery.render(view);
+ const visual=scenery.audit();
+ const key=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState].join(',');
  if(key===lastRendered)return;lastRendered=key;
  if(character.visible){
   const p=character.position;camera.position.set(p.x+4,p.y+3,p.z+6);camera.lookAt(p.x,p.y-offset+.9,p.z);
@@ -43,15 +46,15 @@ socket.addEventListener('message',function join(e){
  socket.removeEventListener('message',join);
  const packet=JSON.parse(e.data);
  const panel=mountPrivateResourcePanel({root:document.querySelector('#resource'),transport:attachPrivateResourceClientTransport(socket,packet),renderView});
- window.qa={read:panel.read,socketState:()=>socket.readyState,geometry(){
+ window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:scenery.audit,geometry(){
   character.updateMatrixWorld(true);
   return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,
    x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y,state:panel.read().state};
  }};
 });
 </script>`;
-const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION]=await Promise.all(
- ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs']
+const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN]=await Promise.all(
+ ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
 let browser,mf;
 async function start(site){
@@ -61,7 +64,7 @@ async function start(site){
  mf=new Miniflare({host:'127.0.0.1',port:4178,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,ORIGIN);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
@@ -108,19 +111,23 @@ async function player(stub,id,mobile){
   await action('leave');await expectText('status','Session closed');
   await page.waitForFunction(()=>qa.socketState()===WebSocket.CLOSED,{},{timeout:5000});
   const closed=await page.evaluate(()=>qa.geometry());assert.equal(closed.visible,false);assert.equal(closed.triangles,0);
+  const visual=await page.evaluate(()=>qa.scenery());assert.equal(visual.closed,true);assert.equal(visual.attached,false);
   assert.ok(await control('gather').isDisabled());assert.ok(await control('harvest').isDisabled());
   assert.deepEqual(errors,[]);await context.close();
  };
- return {page,action,control,field,expectText,finish,geometry};
+ return {page,action,control,field,expectText,finish,geometry,scenery:()=>page.evaluate(()=>qa.scenery())};
 }
 try{
  browser=await chromium.launch({headless:true,args:['--no-proxy-server','--enable-webgl','--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
  let stub=await start('forest-log');
  const desktop=await player(stub,A,false);
  await desktop.expectText('inventory','Wood: 0 · Fiber: 0');
+ const forest=await desktop.scenery();assert.ok(forest.attached&&forest.visible&&forest.logVisible&&forest.terrainVertices>=169);
+ assert.equal(forest.resourceState,'ready');
  await desktop.action('gather');
  await desktop.expectText('inventory','Wood: 1 · Fiber: 0');
  await desktop.expectText('world','Wood depleted');
+ const depleted=await desktop.scenery();assert.equal(depleted.resourceState,'depleted');assert.equal(depleted.logVisible,true);
  await desktop.expectText('result','Received wood');
  assert.ok(await desktop.control('gather').isDisabled());
  // Native keyboard movement, rendered only from server-confirmed position.
@@ -136,18 +143,22 @@ try{
  const touch=await player(stub,B,true);
  await touch.expectText('inventory','Wood: 0 · Fiber: 0');
  await touch.expectText('world','Crop empty');
+ assert.equal((await touch.scenery()).visiblePlants,0);
  assert.ok(await touch.control('harvest').isDisabled());
  await touch.action('plant');
  await touch.expectText('world','Crop growing');
+ const growing=await touch.scenery();assert.ok(growing.attached&&growing.plotVisible&&growing.terrainVertices>=169);assert.equal(growing.visiblePlants,9);assert.equal(growing.resourceState,'growing');
  assert.ok(await touch.control('harvest').isDisabled());
  await touch.expectText('world','Crop ripe');
+ const ripe=await touch.scenery();assert.equal(ripe.resourceState,'ripe');assert.equal(ripe.visiblePlants,9);
  await touch.action('harvest');
  await touch.expectText('inventory','Wood: 0 · Fiber: 1');
  await touch.expectText('world','Crop empty');
  await touch.expectText('result','Received fiber');
+ const harvested=await touch.scenery();assert.equal(harvested.resourceState,'empty');assert.equal(harvested.visiblePlants,0);
  assert.ok(await touch.control('harvest').isDisabled());
  assert.equal(await touch.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await touch.geometry();
  await touch.finish();
- console.log('PASS: native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
+ console.log('PASS: native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection and authored resource scenery, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
 }finally{if(browser)await browser.close();if(mf)await mf.dispose()}

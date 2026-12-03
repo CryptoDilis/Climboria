@@ -13,6 +13,8 @@ export default {async fetch(req,env){
   '/game/multiplayer/private-resource-client-controls.mjs':['text/javascript',env.CI_CONTROLS],
   '/game/multiplayer/private-resource-client-controls-panel.mjs':['text/javascript',env.CI_PANEL],
   '/game/multiplayer/private-resource-client-controls-projection.mjs':['text/javascript',env.CI_PROJECTION],
+  '/game/multiplayer/private-resource-client-controls-scenery.mjs':['text/javascript',env.CI_SCENERY],
+  '/game/multiplayer/jarrell-terrain-reference.mjs':['text/javascript',env.CI_TERRAIN],
  };
  if(Object.hasOwn(assets,url.pathname)){
   const [type,body]=assets[url.pathname];
