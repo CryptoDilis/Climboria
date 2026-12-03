@@ -1,6 +1,6 @@
 // Original, low-cost quaternion tracks for the existing Meshy Mixamo skeleton.
-// Never replace source GLB bytes or mutate the real player's model.
-export function buildNpcActivityClips(T,root,neutralPose){
+// Never replace source GLB bytes; caller supplies a dedicated preview rig.
+export function buildNpcActivityClips(T,root,neutralPose,requestedNames=null){
  const bones=[];root.traverse(b=>{if(b.isBone)bones.push(b)});
  const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
  const find=s=>bones.find(b=>normalize(b.name)===normalize('mixamorig:'+s));
@@ -21,12 +21,22 @@ export function buildNpcActivityClips(T,root,neutralPose){
  }
  const result=[];
  try{
-  if(neutralPose(root)!==true)throw Error('NPC neutral rig unavailable');
+  if(neutralPose===undefined){
+   // Reuse the same bone-chain turn primitive and neutral arm targets as
+   // the authored Meshy rest pose. Original quaternions are restored below.
+   for(const [side,sign] of [['Left',1],['Right',-1]]){
+    turn(side+'Arm',side+'ForeArm',[sign*.38,-.93,0]);
+    turn(side+'ForeArm',side+'Hand',[sign*.24,-.97,.05]);
+   }
+  }else if(typeof neutralPose!=='function'||neutralPose(root)!==true)throw Error('NPC neutral rig unavailable');
   const neutral=bones.map(b=>b.quaternion.clone());
   const specs=[
    ['NPC_Fish',3.2],['NPC_Farm',1.8],['NPC_Gather',1.8],['NPC_Rest',3],['NPC_Tread',1.6]
   ];
+  if(requestedNames!==null&&(!Array.isArray(requestedNames)||!requestedNames.length||
+   requestedNames.some(name=>!specs.some(([id])=>id===name))))throw Error('Unknown activity clip selection');
   for(const [name,duration] of specs){
+   if(requestedNames!==null&&!requestedNames.includes(name))continue;
    const frames=9,times=[],values=bones.map(()=>[]);
    for(let i=0;i<frames;i++){
     restore(neutral);
