@@ -708,21 +708,24 @@ test("dormant native order lifecycle discards stale preparation and late wallet 
   assert.ok(start>=0&&end>start);
   const nodes=Object.fromEntries(["quoteAmount","dexTradeSlippage","swapSlippage","quoteStatus","swapReview","prepareSwap","signExecuteSwap"].map(id=>[id,new El()]));
   nodes.quoteAmount.value="1";nodes.dexTradeSlippage.value="auto";nodes.swapSlippage.value="auto";
-  const events={};let calls=0,signs=0,release;
-  const context={$:id=>nodes[id],window:{addEventListener(name,fn){events[name]=fn},ClimboriaSwapAmount:{toRaw:()=>"1000000"}},swapConfig:{proxyEnabled:true,enabled:false,apiBase:"https://api.example.invalid"},walletProvider:{signTransaction(){signs++;return new Promise(r=>release=r)}},connectedWallet:"wallet-a",walletConnectionEpoch:1,dexQuoteRequestSequence:1,quoteRequestSequence:1,selectedChain:"solana",quoteTokens:{from:{id:"mint-a",decimals:6},to:{id:"mint-b",decimals:6}},fetch:async()=>{calls++;return {ok:true,json:()=>new Promise(r=>release=r)}}};
+  const events={};let calls=0,signs=0,serializations=0,release,releaseOrder;
+  const orderBody=new Promise(resolve=>{releaseOrder=resolve});
+  const context={$:id=>nodes[id],window:{addEventListener(name,fn){events[name]=fn},ClimboriaSwapAmount:{toRaw:()=>"1000000"}},swapConfig:{proxyEnabled:true,enabled:false,apiBase:"https://api.example.invalid"},walletProvider:{signTransaction(){signs++;return new Promise(r=>release=r)}},connectedWallet:"wallet-a",walletConnectionEpoch:1,dexQuoteRequestSequence:1,quoteRequestSequence:1,selectedChain:"solana",quoteTokens:{from:{id:"mint-a",decimals:6},to:{id:"mint-b",decimals:6}},fetch:async()=>{calls++;return {ok:true,json:()=>orderBody}}};
   runInNewContext(html.slice(start,end),context);
   await context.prepareJupiterSwap();assert.equal(calls,0);
   // Synthetic gate only: no real wallet, provider or network is used.
   context.swapConfig.enabled=true;
-  const preparing=context.prepareJupiterSwap();await Promise.resolve();
+  const preparing=context.prepareJupiterSwap();
   assert.equal(calls,1);context.invalidateNativeOrder();nodes.quoteStatus.textContent="new context";
-  release({requestId:"stale",orderToken:"stale",transaction:"stale"});await preparing;
+  releaseOrder({requestId:"stale",orderToken:"stale",transaction:"stale"});await preparing;
   assert.equal(nodes.quoteStatus.textContent,"new context");
   assert.equal(runInNewContext("pendingSwapOrder",context),null);
   for(const change of ["cancel","account","amount","pagehide","quote","gate",...(path.includes("/swap/")?["chain"]:[])]){
    context.swapConfig.enabled=true;context.connectedWallet="wallet-a";context.selectedChain="solana";nodes.quoteAmount.value="1";
    runInNewContext("pendingSwapOrder={context:captureNativeOrderContext(),transaction:{},order:{orderToken:'synthetic'}}",context);
+   release=undefined;const signCount=signs;
    const signing=context.signAndExecuteJupiterSwap();
+   assert.equal(signs,signCount+1);assert.equal(typeof release,"function");
    const previous=signs;await context.signAndExecuteJupiterSwap();assert.equal(signs,previous);
    if(change==="cancel")context.invalidateNativeOrder();
    if(change==="account")context.connectedWallet="wallet-b";
@@ -731,8 +734,8 @@ test("dormant native order lifecycle discards stale preparation and late wallet 
    if(change==="quote"){context.dexQuoteRequestSequence++;context.quoteRequestSequence++;}
    if(change==="gate")context.swapConfig.enabled=false;
    if(change==="chain")context.selectedChain="base";
-   release({serialize(){throw Error("stale signature must not be serialized")}});
-   await signing;assert.equal(calls,1);
+   release({serialize(){serializations++;throw Error("stale signature must not be serialized")}});
+   await signing;assert.equal(calls,1);assert.equal(serializations,0);
    assert.equal(runInNewContext("nativeSigning",context),false);
   }
  }
