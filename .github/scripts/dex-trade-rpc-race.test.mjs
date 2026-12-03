@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const html=readFileSync(new URL('../../dex/index.html',import.meta.url),'utf8');
-const start=html.indexOf('async function dexTradeSyncToken(pair){');
+const start=html.indexOf('function invalidateDexTradeSelection(reason){');
 const end=html.indexOf('\nfunction dexTradeApplyDirection(){',start);
 assert.ok(start>=0 && end>start,'Expected existing DEX mint verification handler');
 const source=html.slice(start,end);
@@ -60,7 +60,7 @@ function harness(){
   };
   api=runInNewContext(
     metricSource+'\nlet dexTradeToken=null;let dexTradeTokenSelectionSequence=0;\n'+source+
-    '\n({sync:dexTradeSyncToken,inspect:()=>({id:dexTradeToken?.id,decimals:dexTradeToken?.decimals,sequence:dexTradeTokenSelectionSequence})})',
+    '\n({sync:dexTradeSyncToken,invalidate:invalidateDexTradeSelection,inspect:()=>({id:dexTradeToken?.id,decimals:dexTradeToken?.decimals,sequence:dexTradeTokenSelectionSequence})})',
     sandbox
   );
   const take=mint=>{
@@ -92,7 +92,7 @@ test('out-of-order RPC results cannot write old decimals to newly selected DEX t
   assert.equal(t.$('dexTradeStatus').textContent,status);
   assert.equal(t.updates.length,1,'Only the newest market may apply swap direction');
   assert.equal(t.updates[0].id,USDC);
-  assert.equal(t.invalidations.length,2,'Each new token selection invalidates old quote');
+  assert.equal(t.invalidations.length,3,'Each new selection and final verified direction invalidate old quote');
   assert.deepEqual(t.mintIntentResets.map(x=>x.decimals),[null,null],
     'Each new market clears stale Jupiter mint intent before on-chain decimals return');
 });
@@ -155,4 +155,14 @@ test('reported pool metrics distinguish absent provider values from real zero',(
   assert.ok(Number.isNaN(decoder('0',{positive:true})),'Zero USD price is not a verified positive price');
   assert.ok(Number.isNaN(decoder(-1,{nonnegative:true})),'Negative USD volume is invalid');
   assert.equal(decoder('0.042',{positive:true}),0.042,'Positive quoted price is preserved');
+});
+
+for(const reason of ['Market lookup pending','Market closed','Market closed by navigation'])test(reason+' fences pending mint decimals and clears provider intent',async()=>{
+  const t=harness();const pending=t.api.sync(selected(USDC,'Old'));const rpc=t.take(USDC);
+  t.api.invalidate(reason);const status=t.$('dexTradeStatus').textContent;
+  assert.equal(t.api.inspect().id,undefined);assert.equal(t.$('dexTradeGetQuote').disabled,true);
+  assert.equal(t.$('dexTradePrepare').disabled,true);assert.equal(t.mintIntentResets.at(-1).id,undefined);
+  rpc.resolve(rpcResult(6));await pending;
+  assert.equal(t.api.inspect().id,undefined);assert.equal(t.$('dexTradeStatus').textContent,status);
+  assert.equal(t.updates.length,0);assert.equal(t.pending.length,0);
 });
