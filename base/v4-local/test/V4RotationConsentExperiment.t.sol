@@ -177,6 +177,7 @@ interface VmConsentExperiment {
     function addr(uint256) external returns(address);
     function sign(uint256,bytes32) external returns(uint8,bytes32,bytes32);
     function expectRevert() external;
+    function etch(address,bytes calldata) external;
 }
 contract V4RotationConsentExperimentTest {
     VmConsentExperiment constant vm=VmConsentExperiment(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -271,5 +272,46 @@ contract V4RotationConsentExperimentTest {
         reject(address(wallet),proof(wallet.nonce(),NEXT_KEY),3);
         nominate();vm.warp(START+11 days);
         finish();
+    }
+
+    function foreignProof(uint256 chain,address verifier,address account,uint256 e) private returns(bytes memory){
+        bytes memory p=prefix();uint256 from=block.timestamp;uint256 until=from+1 hours;
+        bytes32 d=ECDSA.toEthSignedMessageHash(keccak256(abi.encode(
+            "CLIMB_V4_ROTATION_CONSENT_EXPERIMENT_V1",chain,verifier,account,e,keccak256(p),wallet.nonce(),from,until)));
+        return abi.encodePacked(p,from,until,sign(NEXT_KEY,d));
+    }
+    function testExperimentRejectsCrossDomainConsent() public {
+        nominate();vm.warp(START+2 days);
+        reject(address(wallet),foreignProof(8453,address(guard),address(wallet),guard.epoch()),3);
+        reject(address(wallet),foreignProof(31337,address(0x200001),address(wallet),guard.epoch()),3);
+        reject(address(wallet),foreignProof(31337,address(guard),address(0x200002),guard.epoch()),3);
+        reject(address(wallet),foreignProof(31337,address(guard),address(wallet),guard.epoch()+1),3);
+        finish();
+    }
+    function nominationFor(address candidate) private view returns(bytes memory){
+        return abi.encodeCall(guard.scheduleRotation,(guard.epoch(),previous,oldOwner,candidate,block.timestamp,block.timestamp+1 hours));
+    }
+    function testExperimentRejectsIneligibleReplacementAtNominationAndExecution() public {
+        reject(address(guard),nominationFor(address(0)),3);
+        reject(address(guard),nominationFor(address(0xffff)),3);
+        reject(address(guard),nominationFor(previous),3);
+        reject(address(guard),nominationFor(address(wallet)),3);
+        reject(address(guard),nominationFor(address(guard)),3);
+        vm.etch(next,hex"60006000f3");
+        reject(address(guard),nominationFor(next),3);
+        vm.etch(next,hex"");
+        nominate();vm.warp(START+2 days);
+        bytes memory good=proof(wallet.nonce(),NEXT_KEY);
+        vm.etch(next,hex"60006000f3");
+        reject(address(wallet),good,3);
+        vm.etch(next,hex"");
+        finish();
+    }
+    function testExperimentRejectsNonRotationSafeSelfCalls() public {
+        reject(address(wallet),abi.encodeWithSignature("changeThreshold(uint256)",uint256(2)),3);
+        reject(address(wallet),abi.encodeWithSignature("setGuard(address)",address(0)),3);
+        reject(address(wallet),abi.encodeWithSignature("enableModule(address)",next),3);
+        reject(address(wallet),abi.encodeWithSignature("setFallbackHandler(address)",next),3);
+        nominate();vm.warp(START+2 days);finish();
     }
 }
