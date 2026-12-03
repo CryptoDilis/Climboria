@@ -159,11 +159,17 @@ jobs:
               // Verify live DEX search discovers tokens outside the boot-time market sample by name/symbol and exact mint.
               const dexMint='SysvarRent111111111111111111111111111111111';
               const dexPair={chainId:'solana',dexId:'search-fixture',pairAddress:'DexSearchPair11111111111111111111111111111',baseToken:{address:dexMint,symbol:'CLIMBTEST',name:'Climboria Search Fixture'},quoteToken:{address:'So11111111111111111111111111111111111111112',symbol:'SOL',name:'Solana'},priceUsd:'0.125',priceChange:{h24:4.2},volume:{h24:45678},liquidity:{usd:23456}};
+              const caseVariantMint='sysvarRent111111111111111111111111111111111';
+              const caseVariant={...dexPair,pairAddress:'44444444444444444444444444444444',baseToken:{...dexPair.baseToken,address:caseVariantMint}};
+              const conflictingPool={...dexPair,pairAddress:'55555555555555555555555555555555',baseToken:{...dexPair.baseToken,address:'66666666666666666666666666666666'}};
+              const conflictingRow={...conflictingPool,quoteToken:{...dexPair.quoteToken,address:'77777777777777777777777777777777'}};
+              const malformedPair={...dexPair,pairAddress:123,baseToken:{...dexPair.baseToken,address:'88888888888888888888888888888888'}};
+              const discoveryRows=[dexPair,{...dexPair},caseVariant,conflictingPool,conflictingRow,malformedPair];
               const dexSearchRequests=[];
               dexPage.on('request',request=>{if(request.url().includes('/latest/dex/search'))dexSearchRequests.push(request.url())});
               await dexPage.route(/https:\/\/api\.dexscreener\.com\/latest\/dex\/search(?:\?.*)?$/,async route=>{
                 const url=new URL(route.request().url());
-                if(url.searchParams.get('q')==='CLIMBTEST'){console.log('Intercepted DEX fixture search:',url.href);return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({pairs:[dexPair]})});}
+                if(url.searchParams.get('q')==='CLIMBTEST'){console.log('Intercepted DEX fixture search:',url.href);return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({pairs:discoveryRows})});}
                 return route.continue();
               });
               await dexPage.route('https://api.dexscreener.com/latest/dex/tokens/**',async route=>{
@@ -179,10 +185,13 @@ jobs:
               if(!dexSearchResponse.ok())throw new Error('DEX name search fixture returned HTTP '+dexSearchResponse.status());
               await dexPage.waitForFunction(()=>document.querySelector('#rows')?.innerText.includes('CLIMBTEST'),null,{timeout:5000}).catch(async error=>{const diagnostics=await dexPage.evaluate(()=>({input:document.querySelector('#search')?.value,status:document.querySelector('#status')?.textContent,coverage:document.querySelector('#coverage')?.textContent,rows:document.querySelector('#rows')?.innerText}));throw new Error('DEX name search response succeeded but row did not render. UI='+JSON.stringify(diagnostics)+' requests='+JSON.stringify(dexSearchRequests)+' cause='+error.message)});
               if(!(await dexPage.locator('#rows').innerText()).includes(dexMint.slice(0,5)))throw new Error('DEX name/symbol search did not return the provider-discovered token mint');
+              await dexPage.waitForFunction(()=>document.querySelector('#status')?.textContent.startsWith('Live token search complete'),null,{timeout:10000});
+              const searchMints=await dexPage.locator('#rows button[data-mint]').evaluateAll(rows=>rows.map(row=>row.dataset.mint));
+              if(searchMints.length!==2||!searchMints.includes(dexMint)||!searchMints.includes(caseVariantMint))throw new Error('Public market identity validation failed: '+JSON.stringify(searchMints));
               await dexPage.locator('#search').fill(dexMint);
               await dexPage.waitForFunction(mint=>document.querySelector('#rows')?.innerText.includes(mint.slice(0,5)),dexMint,{timeout:12000});
               const exactRow=dexPage.locator('#rows button[data-mint="'+dexMint+'"]');
-              if(await exactRow.count()!==1)throw new Error('DEX exact contract-address search did not return the exact base-token mint');
+              if(await exactRow.count()!==1||await dexPage.locator('#rows button[data-mint]').count()!==1)throw new Error('DEX exact contract-address search did not return only the case-sensitive exact base-token mint');
               await exactRow.click();
               await dexPage.waitForFunction(pair=>document.querySelector('#detailChart')?.src.includes(pair),dexPair.pairAddress,{timeout:12000});
               const chartUrl=new URL(await dexPage.locator('#detailChart').getAttribute('src'));

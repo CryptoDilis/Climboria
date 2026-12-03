@@ -887,13 +887,28 @@ const reportedPoolNumber=(value,{positive=false,nonnegative=false}={})=>{
 };
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function get(path){const r=await fetch(API+path,{headers:{accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(9000)});if(!r.ok)throw new Error('Market provider returned HTTP '+r.status);return r.json()}
-function solPairs(pairs){return (pairs||[]).filter(p=>p&&p.chainId==='solana'&&p.baseToken&&p.quoteToken&&p.pairAddress)}
+function solanaAddressShape(value){return typeof value==='string'&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)}
+function solPairs(pairs){
+ if(!Array.isArray(pairs))return [];
+ // Discovery queries can legitimately repeat a pool. Conflicting identity
+ // tuples (including malformed rows) cannot support a public market entry.
+ const identities=new Map(),ambiguous=new Set();
+ for(const p of pairs){
+  if(p?.chainId!=='solana'||!solanaAddressShape(p.pairAddress))continue;
+  const base=p.baseToken?.address,quote=p.quoteToken?.address;
+  if(!solanaAddressShape(base)||!solanaAddressShape(quote)){ambiguous.add(p.pairAddress);continue;}
+  const identity=base+'|'+quote;
+  if(identities.has(p.pairAddress)&&identities.get(p.pairAddress)!==identity)ambiguous.add(p.pairAddress);
+  else identities.set(p.pairAddress,identity);
+ }
+ return pairs.filter(p=>p?.chainId==='solana'&&solanaAddressShape(p.pairAddress)&&solanaAddressShape(p.baseToken?.address)&&solanaAddressShape(p.quoteToken?.address)&&!ambiguous.has(p.pairAddress));
+}
 
  // Detail evidence requires address-shaped identities, not just truthy fields.
  // Count before validating token fields: a malformed conflicting row must not
  // make a duplicate pool address appear unambiguous. This is not on-chain proof.
 function validatedDetailSolPools(rows,mint){
- const address=v=>typeof v==='string'&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v);
+ const address=solanaAddressShape;
  if(!Array.isArray(rows)||!address(mint))return [];
  const counts=new Map();
  for(const row of rows){
@@ -988,10 +1003,10 @@ const mobileCards=$('baseMobileCards');if(mobileCards){const mobileNotice=baseLo
 async function load(){if(state.busy)return;state.busy=true;$('status').textContent='Refreshing Solana market data…';try{
 const [profiles,searchResults]=await Promise.all([get('/token-profiles/latest/v1'),Promise.all(['SOL','USDC','BONK','JUP','WIF','RAY','ORCA','PYTH'].map(q=>get('/latest/dex/search?q='+encodeURIComponent(q)).then(data=>({ok:true,data})).catch(error=>({ok:false,error}))))]);
 const searches=searchResults.filter(result=>result.ok).map(result=>result.data);
-state.profiles=(Array.isArray(profiles)?profiles:[]).filter(x=>x.chainId==='solana');
+state.profiles=(Array.isArray(profiles)?profiles:[]).filter(x=>x?.chainId==='solana'&&solanaAddressShape(x.tokenAddress));
 const profileMints=[...new Set(state.profiles.map(x=>x.tokenAddress).filter(Boolean))].slice(0,30);
 const profilePairs=profileMints.length?await get('/tokens/v1/solana/'+profileMints.join(',')).catch(()=>[]):[];
-const pairs=[...searches.flatMap(x=>Array.isArray(x.pairs)?x.pairs:[]),...(Array.isArray(profilePairs)?profilePairs:[])];
+const pairs=[...searches.flatMap(x=>Array.isArray(x?.pairs)?x.pairs:[]),...(Array.isArray(profilePairs)?profilePairs:[])];
 state.pairs=bestByToken(solPairs(pairs));
 if(!searches.length&&!state.pairs.length)throw new Error('All Solana market discovery requests failed');
 state.loadError=null;
@@ -1002,10 +1017,10 @@ state.last=Date.now();['pairCount','profileCount','topVolume'].forEach(id=>$(id)
 render();renderProfiles();loadGraduations().then(render).catch(e=>{state.graduationStatus='unavailable';state.graduations=[];console.warn('Climboria graduation feed unavailable',e);if(state.mode==='newlyGraduated')render()});
 }catch(e){state.loadError=e.message||'Market provider unavailable';$('status').textContent='Market data temporarily unavailable';$('coverage').textContent='Could not refresh provider data: '+state.loadError+'. Retry shortly; no fallback prices are displayed.';render();if(!state.pairs.length)$('rows').innerHTML='<tr><td colspan="7"><div class="empty">Market provider unavailable. Tap Refresh to try again.</div></td></tr>'}finally{state.busy=false}}
 function filtered(){
- const q=state.search.trim().toLowerCase();
+ const rawQuery=state.search.trim(),q=rawQuery.toLowerCase(),exactMint=solanaAddressShape(rawQuery);
  if(state.mode==='newlyGraduated')return state.graduations.map(g=>{const pair=state.pairs.find(p=>p.baseToken.address===g.mint);return {...(pair||{}),baseToken:{...(pair?.baseToken||{}),address:g.mint,name:g.name||pair?.baseToken?.name||'Unknown token',symbol:g.symbol||pair?.baseToken?.symbol||'TOKEN'},quoteToken:pair?.quoteToken||{symbol:'SOL'},pairCreatedAt:g.launchAt,pairAddress:pair?.pairAddress||g.pool||g.mint,dexId:pair?.dexId||'PumpSwap',_graduation:g}}).filter(x=>!q||[x.baseToken.name,x.baseToken.symbol,x.baseToken.address].some(v=>String(v||'').toLowerCase().includes(q)));
  let p=[...state.pairs];
- if(q)p=p.filter(x=>[x.baseToken.name,x.baseToken.symbol,x.baseToken.address,x.quoteToken.symbol].some(v=>String(v||'').toLowerCase().includes(q)));
+ if(q)p=p.filter(x=>exactMint?x.baseToken.address===rawQuery:[x.baseToken.name,x.baseToken.symbol,x.baseToken.address,x.quoteToken.symbol].some(v=>String(v||'').toLowerCase().includes(q)));
  const change=x=>{const v=x.priceChange?.h24;return v===null||v===undefined||v===''?NaN:Number(v)};
  const volume=x=>{const v=x.volume?.h24;return v===null||v===undefined||v===''?NaN:Number(v)};
  const liquidity=x=>{const v=x.liquidity?.usd;return v===null||v===undefined||v===''?NaN:Number(v)};
@@ -1692,17 +1707,21 @@ $('shareToken').addEventListener('click',async()=>{if(!activeDetailMint)return;c
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy-mint]');if(!b)return;navigator.clipboard?.writeText(b.dataset.copyMint).then(()=>b.textContent='✓ Copied').catch(()=>b.textContent='Copy unavailable')});
 let dexSearchRequestId=0,dexSearchTimer=null;
 async function discoverDexSearch(query,requestId){
- const exactMint=/^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(query);
+ const exactMint=solanaAddressShape(query);
  $('status').textContent=exactMint?'Looking up exact Solana mint…':'Searching live Solana token names and symbols…';
  try{
   const path=exactMint?'/latest/dex/tokens/'+encodeURIComponent(query):'/latest/dex/search?q='+encodeURIComponent(query);
   const payload=await get(path);
   if(requestId!==dexSearchRequestId)return;
   const raw=Array.isArray(payload)?payload:payload?.pairs;
-  let found=solPairs(raw);
+  if(!Array.isArray(raw))throw new Error('Invalid Solana market search response');
+  // Check the complete response against the currently displayed identities,
+  // even when no new matching row survives. Do not retain a conflicted pool.
+  const accepted=new Set(solPairs([...state.pairs,...raw]));
+  let found=raw.filter(pair=>accepted.has(pair));
   if(exactMint)found=found.filter(pair=>pair.baseToken.address===query);
+  state.pairs=bestByToken([...state.pairs.filter(pair=>accepted.has(pair)),...found]);
   if(found.length){
-   state.pairs=bestByToken([...state.pairs,...found]);
    render();
    $('status').textContent=exactMint?'Exact mint lookup complete · '+found.length+' matching Solana pool(s)':'Live token search complete · '+found.length+' matching Solana pool(s)';
   }else{
