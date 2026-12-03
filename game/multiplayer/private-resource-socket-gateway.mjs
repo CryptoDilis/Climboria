@@ -54,9 +54,14 @@ export function createPrivateResourceSocketGateway({
   async tick(){
    // Any revocation quarantines this tiny private room; no stale session
    // can receive a material or use a protected inventory capability.
-   if(now()===null||[...sessions.keys()].some(id=>!owner(id,'preview-player-resources-fixture')))
-    return deny('resource-account-denied');
-   return commands.tick();
+   try{
+    if(now()===null||[...sessions.keys()].some(id=>!owner(id,'preview-player-resources-fixture'))){
+     failed=true;return deny('resource-account-denied');
+    }
+    const result=await commands.tick();
+    if(!result.ok)failed=true;
+    return result;
+   }catch{failed=true;return deny('resource-gateway-unavailable')}
   },
  };
  const lifecycle=createPrivateResourceSocketLifecycle({commands:wrapped,clock,setTimer,clearTimer});
@@ -90,7 +95,11 @@ export function createPrivateResourceSocketGateway({
     return deny('resource-session-unavailable');
    usedIds.add(id);entry={accountId:proof.userId,deadline:at+TTL};sessions.set(id,entry);
    const admitted=lifecycle.connect({sessionId:id,site,socket});
-   if(!admitted.ok){if(sessions.get(id)===entry)sessions.delete(id);return admitted}
+   if(!admitted.ok){
+    if(sessions.get(id)===entry)sessions.delete(id);
+    if(admitted.reason==='resource-room-unavailable')quarantine();
+    return admitted;
+   }
    return {ok:true};
   }catch{
    if(entry&&sessions.get(id)===entry)sessions.delete(id);
