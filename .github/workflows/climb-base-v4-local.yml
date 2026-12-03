@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '463 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '466 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           for label in V4_ATOMIC_GENESIS_CALL_GAS V4_STAGED_CONSTRUCTION_CALL_GAS V4_STAGED_BINDING_CALL_GAS; do
             grep -Eq "$label: [1-9][0-9]*" "$RUNNER_TEMP/v4-genesis-tests.log"
