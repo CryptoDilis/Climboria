@@ -596,10 +596,11 @@ jobs:
                 await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(poolData)});
               };
               await page.route(delayedPattern,delayedRefresh);
-              await page.evaluate(()=>window.__climboriaRefreshTicks[0]());
+              await page.locator('#refreshDetail').click();
               await refreshWaiting;
               await page.locator('#closeDetail').click();
               releaseRefresh();
+              await page.waitForFunction(()=>document.querySelector('#refreshDetail')?.disabled===false,null,{timeout:15000});
               await page.unroute(delayedPattern,delayedRefresh);
               const closed=await page.evaluate(()=>({open:document.querySelector('#tokenDetail').classList.contains('open'),token:new URL(location.href).searchParams.get('token'),chart:document.querySelector('#detailChart').getAttribute('src'),mint:document.querySelector('#dexTradeTokenMint').textContent,providerInput:document.querySelector('#climboriaDexProviderPanel').getAttribute('data-climboria-managed-swap-input-mint')}));
               if(closed.open||closed.token||closed.chart!=='about:blank'||closed.mint!=='Select a verified market'||closed.providerInput)throw new Error('Closing a pending refresh must clear selected market and provider intent: '+JSON.stringify(closed));
