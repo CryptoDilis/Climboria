@@ -34,7 +34,7 @@ test("Base pools must match exact contract, chain and a valid pool address", () 
     pair({chainId:"ethereum"}),
     pair({chainId:"solana"}),
     pair({pairAddress:"SOLANA"}),
-    pair({baseToken:{address:OTHER,symbol:"FAKE"},quoteToken:{address:"0x"+"1".repeat(40),symbol:"FAKE"}}),
+    pair({pairAddress:POOL_B,baseToken:{address:OTHER,symbol:"FAKE"},quoteToken:{address:"0x"+"1".repeat(40),symbol:"FAKE"}}),
     pair({liquidity:{usd:0}}),
     pair({liquidity:{usd:null}}),
     pair({liquidity:{usd:"NaN"}}),
@@ -72,6 +72,27 @@ test("Base pool results are deterministic, bounded, sorted and de-duplicated", (
   assert.equal(result[0].liquidityUsd,14);
   assert.equal(result.at(-1).liquidityUsd,7);
   assert.equal(new Set(result.map(x=>x.pairAddress)).size,result.length);
+});
+test("EVM discovery withholds contradictory pool IDs before token and liquidity filtering",()=>{
+  for(const [chainId,chain] of [[8453,"base"],[1,"ethereum"],[56,"bsc"]]){
+    const good=pair({chainId:chain});
+    const alternative=pair({chainId:chain,pairAddress:POOL_B});
+    const uppercase=POOL_A.toUpperCase().replace("0X","0x");
+    for(const conflict of [
+      {...good,pairAddress:uppercase,baseToken:good.quoteToken,quoteToken:good.baseToken},
+      {...good,quoteToken:null},
+      {...good,baseToken:{address:OTHER},quoteToken:{address:"0x"+"1".repeat(40)},liquidity:{usd:0}},
+      {...good,quoteToken:{address:"0x"+"0".repeat(40)}},
+      {...good,quoteToken:{address:"0x"+"e".repeat(40)}}
+    ]){
+      for(const rows of [[good,conflict,alternative],[conflict,good,alternative]]){
+        assert.deepEqual(parseEvmMarketPairs({pairs:rows},BASE_TOKEN,chainId).map(x=>x.pairAddress),[POOL_B]);
+      }
+    }
+    const consistent={...good,pairAddress:uppercase,liquidity:{usd:300000}};
+    assert.equal(parseEvmMarketPairs({pairs:[good,consistent]},BASE_TOKEN,chainId)[0].liquidityUsd,300000);
+    assert.equal(parseEvmMarketPairs({pairs:[good,{...good,chainId:"solana",quoteToken:null}]},BASE_TOKEN,chainId).length,1);
+  }
 });
 class El {
   constructor() { this.events=new Map();this.children=[];this.hidden=true;this.value="";this.dataset={};this.textContent=""; }
@@ -144,7 +165,7 @@ test("switching away from Base rejects stale response without rendering old data
 test("Swap view never represents Base liquidity data as a signable price quote",()=>{
   const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
   assert.match(html,/id="baseMarketPanel" hidden/);
-  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=6"/);
+  assert.match(html,/src="\/swap\/base-market-preview\.mjs\?v=7"/);
   assert.match(html,/Market data only · Base chain 8453/);
   assert.match(html,/Gas, allowances, wallet signing and Base trading remain unavailable/);
   assert.ok(html.includes("if(selectedChain==='solana'){u.searchParams.delete('contract');u.searchParams.delete('pool');u.searchParams.set('from'"));
@@ -356,10 +377,10 @@ test("Ethereum and BNB candidates reject invalid counterpart identity and quote-
   for(const [chainId,provider] of [[1,"ethereum"],[56,"bsc"]]){
     const q=pair({chainId:provider,baseToken:{address:OTHER,symbol:"OTHER"},quoteToken:{address:BASE_TOKEN,symbol:"ME"}});
     const data={pairs:[q,
-      pair({chainId:provider,quoteToken:{address:"USDC"},liquidity:{usd:999999}}),
-      pair({chainId:provider,baseToken:{address:BASE_TOKEN},quoteToken:{address:BASE_TOKEN},liquidity:{usd:999999}}),
+      pair({chainId:provider,pairAddress:POOL_B,quoteToken:{address:"USDC"},liquidity:{usd:999999}}),
+      pair({chainId:provider,pairAddress:"0x"+"1".repeat(40),baseToken:{address:BASE_TOKEN},quoteToken:{address:BASE_TOKEN},liquidity:{usd:999999}}),
       pair({chainId:provider,pairAddress:"invalid"}),
-      pair({chainId:provider,liquidity:{usd:0}})
+      pair({chainId:provider,pairAddress:"0x"+"2".repeat(40),liquidity:{usd:0}})
     ]};
     const result=parseEvmMarketPairs(data,BASE_TOKEN,chainId);
     assert.equal(result.length,1);
@@ -475,9 +496,9 @@ test("Base invalid provider schema is unavailable, not a false empty result",asy
 test("versioned discovery import and entry script have identical browser module identity",()=>{
  const html=readFileSync(new URL("../../swap/index.html",import.meta.url),"utf8");
  const secondary=readFileSync(new URL("../../swap/secondary-evm-research.mjs",import.meta.url),"utf8");
- assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=6"/g)||[]).length,1);
- assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=6"/);
- assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=8"/);
+ assert.equal((html.match(/src="\/swap\/base-market-preview\.mjs\?v=7"/g)||[]).length,1);
+ assert.match(secondary,/from "\.\/base-market-preview\.mjs\?v=7"/);
+ assert.match(html,/src="\/swap\/secondary-evm-research\.mjs\?v=9"/);
 });
 
 
@@ -583,6 +604,18 @@ test("exact Base pool handoff labels matched and missing pools without substitut
  }
 });
 
+test("conflicted linked Base pool is unavailable even when no alternative survives",async()=>{
+  const payload={pairs:[pair(),pair({quoteToken:null})]};
+  const {ids}=fixture(async()=>new Response(JSON.stringify(payload),{headers:{"content-type":"application/json"}}),{network:"base",search:"?chain=base&contract="+BASE_TOKEN+"&pool="+POOL_A});
+  await ids.baseMarketForm.emit("submit");
+  assert.equal(ids.baseMarketResults.children.length,0);
+  assert.match(ids.baseMarketStatus.textContent,/Requested pool unavailable.*No substitution/);
+  assert.ok(ids.baseMarketStatus.textContent.includes(POOL_A));
+  payload.pairs.push(pair({pairAddress:POOL_B}));
+  await ids.baseMarketForm.emit("submit");
+  assert.match(ids.baseMarketResults.children[1].textContent,/Requested pool unavailable.*no substitution/);
+  assert.equal(ids.baseMarketResults.children[2].children[3].href,"https://dexscreener.com/base/"+POOL_B);
+});
 test("watchlist keyboard disclosure restores desktop and mobile focus without trapping Tab",async()=>{
  const {initWatchlistAccessibility}=await import("../../dex/watchlist-accessibility.mjs");
  const make=()=>({handlers:{},attrs:{},hidden:false,isConnected:true,focusCount:0,addEventListener(k,fn){(this.handlers[k]??=[]).push(fn)},setAttribute(k,v){this.attrs[k]=v},focus(){this.focusCount++},click(){for(const fn of this.handlers.click||[])fn({target:this})},getClientRects(){return [1]}});
@@ -671,7 +704,7 @@ test("rate limit cooldown bounds Retry-After and never shortens an existing dead
  const isolated={};noteMarketRateLimit(isolated,response("60",503),now);assert.equal(marketCooldownSeconds(isolated,now),0);
 });
 test("429 blocks manual retries across Base and secondary research, with no automatic fetch",async()=>{
- const {initializeBaseMarketPreview}=await import("../../swap/base-market-preview.mjs?v=6");
+ const {initializeBaseMarketPreview}=await import("../../swap/base-market-preview.mjs?v=7");
  const {initSecondaryEvmResearch}=await import("../../swap/secondary-evm-research.mjs");
  const ids=Object.fromEntries(["baseMarketPanel","baseMarketForm","baseMarketContract","baseMarketStatus","baseMarketResults","chainBase","chainSolana","secondaryEvmResearch","secondaryEvmForm","secondaryEvmChain","secondaryEvmContract","secondaryEvmStatus","secondaryEvmResults"].map(k=>[k,new El()]));
  const doc={documentElement:{dataset:{climboriaSwapNetwork:"base"}},getElementById:id=>ids[id],createElement:()=>new El(),addEventListener(){}};
