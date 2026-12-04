@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 from successor_runtime_identity import generate as generate_runtime_identity
+from successor_prebinding_manifest import capture as capture_manifest, solidity_logs as manifest_logs
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -113,6 +114,7 @@ def successor_provenance(modular, base):
         raise ValueError("reviewed successor bootstrap creation identity mismatch")
     runtime_helpers, runtime_map = generate_runtime_identity(compiled[NAME],compiled[BOOTSTRAP_NAME],ROOT/"out")
     fixture = replace_once(BOOTSTRAP_FIXTURE.read_text(),"    // RUNTIME_IDENTITY_HELPERS",runtime_helpers)
+    fixture = replace_once(fixture,"        // MANIFEST_LOG_FIELDS",manifest_logs())
     BOOTSTRAP_TEST.write_text(fixture)
     with tempfile.TemporaryDirectory(prefix="v4-successor-bootstrap-tests-") as d:
         tmp = pathlib.Path(d)
@@ -120,7 +122,7 @@ def successor_provenance(modular, base):
             "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
-        if result.returncode or not re.search(r"15 tests passed, 0 failed, 0 skipped",result.stdout):
+        if result.returncode or not re.search(r"16 tests passed, 0 failed, 0 skipped",result.stdout):
             raise RuntimeError("successor atomic bootstrap suite failed")
         # Prove the test actually used the identical compiler artifacts.
         for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
@@ -129,6 +131,9 @@ def successor_provenance(modular, base):
             for field in ("creationKeccak","creationSha256","runtimeTemplateSha256","metadataSha256","abiSha256","creationBytes","runtimeBytes"):
                 if actual[field] != expected[field]:
                     raise ValueError("test compiler identity mismatch: "+name+" "+field)
+    checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
+    print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
     report = {"schema":"climb-v4-local-successor-provenance-experiment-v1",
               "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
               "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
@@ -138,8 +143,9 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds and fifteen synthetic local bootstrap, composition and runtime identity tests; no production authorization",
-              "bootstrapTestsPassed":15,
+              "scope":"two isolated compiler builds and sixteen synthetic local bootstrap, composition, runtime identity and manifest tests; no production authorization",
+              "bootstrapTestsPassed":16,
+              "prebindingManifest":manifest_report,
               "runtimeIdentityMap":runtime_map}
     print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
     if os.environ.get("RUNNER_TEMP"):
@@ -151,6 +157,9 @@ def successor_provenance(modular, base):
         (directory/COMPACT.name).write_text(base)
         (directory/BOOTSTRAP_TEST.name).write_text(BOOTSTRAP_TEST.read_text())
         (directory/"bootstrap-tests.log").write_text(result.stdout)
+        for label,manifest in (("expected",expected_manifest),("observed",observed_manifest)):
+            (directory/("prebinding-"+label+".json")).write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
+        (directory/"prebinding-verification.json").write_text(json.dumps(manifest_report,sort_keys=True,indent=2)+"\n")
 
 def main():
     if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists() or BOOTSTRAP.exists() or BOOTSTRAP_TEST.exists():
