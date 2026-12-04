@@ -181,7 +181,8 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         reject(START,START+1 hours,sigs);
         bootstrap();
     }
-    function construct() private {
+    function construct() private {construct(false);}
+    function construct(bool measure) private {
         address[4] memory modules=[address(new V4ModularStakeFactoryLocal()),address(new V4ModularDistributionFactoryLocal()),
             address(new V4ModularGovernanceFactoryLocal()),address(new V4ModularBurnAwareLegacyFactoryLocal())];
         bytes32[4] memory hashes;
@@ -193,7 +194,12 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         bytes32 plan=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_CONSTRUCTOR_PLAN_V1",uint256(31337),predicted,asset,cfg,address(guard).codehash,modules,hashes));
         stage=new V4TransferGatedModularProvenanceLocal(plan);
         require(address(stage)==predicted);
-        token=V4TransferGatedModularGenesisLocal(stage.deploy(cfg,modules,hashes));
+        if(measure){
+            bytes memory payload=abi.encodeCall(stage.deploy,(cfg,modules,hashes));
+            token=V4TransferGatedModularGenesisLocal(abi.decode(measuredCall(address(stage),payload,"STAGE_CONSTRUCT"),(address)));
+        }else{
+            token=V4TransferGatedModularGenesisLocal(stage.deploy(cfg,modules,hashes));
+        }
     }
     function legacyCommitment(address asset) private returns(bytes32){
         address r=vm.computeCreateAddress(asset,11);
@@ -771,5 +777,49 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_tokenRuntime",address(token).codehash);
         emit log_named_bytes32("SUCCESSOR_ANC_EXPECTED_token",asWord(vm.computeCreateAddress(address(stage),1)));
         emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_token",asWord(address(token)));
+    }
+
+    // These are local nested CALL measurements, not Base receipt gasUsed.
+    // No RPC, fee estimation, access list, broadcast or real deployment.
+    event log_named_uint(string key,uint256 val);
+    function measuredCall(address target,bytes memory payload,string memory label) private returns(bytes memory result){
+        uint256 beforeGas=gasleft();
+        (bool ok,bytes memory out)=target.call(payload);
+        uint256 consumed=beforeGas-gasleft();
+        require(ok&&consumed>0);
+        uint256 zeros;
+        for(uint256 i;i<payload.length;++i)if(payload[i]==0)++zeros;
+        uint256 nonzeros=payload.length-zeros;
+        emit log_named_uint(string.concat("SUCCESSOR_GAS_",label,"_CALL"),consumed);
+        emit log_named_uint(string.concat("SUCCESSOR_GAS_",label,"_BYTES"),payload.length);
+        emit log_named_uint(string.concat("SUCCESSOR_GAS_",label,"_ZERO"),zeros);
+        emit log_named_uint(string.concat("SUCCESSOR_GAS_",label,"_NONZERO"),nonzeros);
+        // Historical London calldata intrinsic component only, not a
+        // modern Base estimate or complete transaction gas calculation.
+        emit log_named_uint(string.concat("SUCCESSOR_GAS_",label,"_LONDON_INTRINSIC"),21000+zeros*4+nonzeros*16);
+        return out;
+    }
+    function measureBootstrapCall() private {
+        bytes[5] memory sigs=signatures(START,START+1 hours);
+        bytes memory payload=abi.encodeCall(factory.deploy,(address(singleton),address(singleton).codehash,intended,initcode,START,START+1 hours,sigs));
+        vm.prank(address(0x200099));
+        (address w,address g)=abi.decode(measuredCall(address(factory),payload,"ATOMIC_BOOTSTRAP"),(address,address));
+        assertBootstrapped(w,g);
+    }
+    function measureBindingCall() private {
+        bytes memory data=abi.encodeCall(guard.bindGenesis,(binding()));
+        bytes memory q=quorumFor(address(guard),data,surviving(),3);
+        bytes memory payload=abi.encodeCall(wallet.execTransaction,
+            (address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),q));
+        require(abi.decode(measuredCall(address(wallet),payload,"SAFE_BIND"),(bool)));
+    }
+    function testSuccessorDeploymentCallGasAndCalldataEvidence() public {
+        measureBootstrapCall();
+        wallet=Safe(payable(factory.wallet()));guard=V4ConsentControllerSizeExperiment(factory.guard());
+        construct(true);
+        require(!token.burnEnabled());
+        measureBindingCall();
+        require(token.burnEnabled()&&wallet.nonce()==1);
+        assertReserveBalances(0,0);
     }
 }
