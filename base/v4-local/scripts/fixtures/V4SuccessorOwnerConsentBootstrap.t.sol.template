@@ -481,4 +481,105 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         // The generator emits separate, named expected/observed words.
         // MANIFEST_LOG_FIELDS
     }
+
+    // Local postbinding manifest: constructor-stage runtime observations are
+    // evidence, NOT independently authorized production runtime hashes.
+    function fixedAllocation(uint256 i) private pure returns(uint256){
+        uint256[11] memory amounts=[uint256(106666666560000),71111111040000,53333333280000,35555555520000,
+            177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
+        return amounts[i];
+    }
+    struct BoundPlan {
+        address stageAddress; address asset; address[4] modules; bytes32[4] hashes;
+        bytes32 plan; bytes32 manifest; bytes32 record;
+    }
+    function expectedBoundPlan(uint64 n,bytes32 controllerHash) private returns(BoundPlan memory p){
+        for(uint256 i;i<4;++i)p.modules[i]=vm.computeCreateAddress(address(this),uint256(n)+i);
+        p.hashes=[bytes32(0x5ce4dc99eaa35598efccc0813ffb533726ff69c3d65ba84bd2ef58cd3fe1715b),
+            bytes32(0xe217153b906d5928c43a30344d2aaae353a8ac6f2ae64e8623fe2bf2a32eb1ad),
+            bytes32(0xab0ca4dc0a836c3add84c0da378e76278b894a4a500e529d81db649a39fe0459),
+            bytes32(0xebc05f33ce2b7f2ab9ef07242ccf34263b0555dfa41900c0ae7091030b7ca76f)];
+        p.stageAddress=vm.computeCreateAddress(address(this),uint256(n)+4);
+        p.asset=vm.computeCreateAddress(p.stageAddress,1);
+        IModularFactoryLocal.Config memory cfg=IModularFactoryLocal.Config(address(guard),MARKETING,TEAM,ADVISOR,
+            [address(0),address(0),address(0)],legacyCommitment(p.asset));
+        p.plan=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_CONSTRUCTOR_PLAN_V1",uint256(31337),
+            p.stageAddress,p.asset,cfg,controllerHash,p.modules,p.hashes));
+        p.manifest=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_GENESIS_LOCAL_V1",uint256(31337),p.asset,cfg,p.modules,p.hashes));
+    }
+    function expectedBoundManifest(BoundPlan memory p,bytes32 controllerHash) private returns(bytes32[57] memory a){
+        require(address(stage)==p.stageAddress&&address(token)==p.asset);
+        require(!token.burnEnabled()&&token.totalBurned()==0&&wallet.nonce()==0);
+        require(token.controller()==address(guard)&&token.controllerHash()==controllerHash&&token.marketing()==MARKETING);
+        for(uint256 i;i<4;++i){
+            require(token.factories(i)==p.modules[i]&&p.modules[i].codehash==p.hashes[i]&&token.factoryHashes(i)==p.hashes[i]);
+        }
+        a[0]=bytes32(uint256(31337));a[1]=asWord(address(wallet));a[2]=asWord(address(guard));a[3]=controllerHash;
+        a[4]=asWord(p.stageAddress);a[5]=asWord(p.asset);a[6]=p.plan;
+        // Capture exact constructor-stage token and reserve runtime identities
+        // before binding. Do not derive these hashes from postbinding getters.
+        a[7]=p.asset.codehash;a[8]=p.stageAddress.codehash;
+        require(a[8]==0xbbb7d0f791727cb14f472eae8851b29da87862602f2eec103a781a4f5a85e199);
+        a[11]=asWord(MARKETING);a[12]=asWord(TEAM);a[13]=asWord(ADVISOR);
+        a[14]=bytes32(uint256(888888888000000));a[15]=bytes32(0);a[16]=bytes32(uint256(1));
+        a[17]=bytes32(uint256(3111111108000));a[18]=bytes32(uint256(1));a[19]=bytes32(uint256(1));
+        a[20]=expectedOwnerHash();a[21]=bytes32(uint256(3));a[22]=factory.record();
+        a[23]=keccak256(abi.encode(p.modules,p.hashes));
+        uint256 total=3111111108000;
+        for(uint256 i;i<11;++i){
+            address r=vm.computeCreateAddress(p.asset,i+1);
+            require(r.code.length!=0&&token.reserves(i)==r&&token.balanceOf(r)==fixedAllocation(i));
+            uint256 j=24+i*3;
+            a[j]=asWord(r);a[j+1]=r.codehash;a[j+2]=bytes32(fixedAllocation(i));
+            p.manifest=keccak256(abi.encode(p.manifest,i,r,a[j+1],fixedAllocation(i)));
+            total+=fixedAllocation(i);
+        }
+        require(total==888888888000000);
+        a[9]=p.manifest;
+        p.record=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_CONSTRUCTOR_RECORD_V1",uint256(31337),
+            p.stageAddress,p.plan,p.asset,a[7],p.manifest,address(guard),controllerHash));
+        for(uint256 i;i<11;++i){
+            uint256 j=24+i*3;
+            p.record=keccak256(abi.encode(p.record,i,address(uint160(uint256(a[j]))),a[j+1],uint256(a[j+2])));
+        }
+        a[10]=p.record;
+        require(stage.expectedPlan()==p.plan&&stage.genesisManifest()==p.manifest&&stage.record()==p.record);
+    }
+    function observedBoundManifest() private view returns(bytes32[57] memory a){
+        guard.validateConfig();
+        require(!guard.transactionActive()&&guard.rotationSerial()==0);
+        (bytes32 pending,,,,)=guard.pending();require(pending==0);
+        a[0]=bytes32(block.chainid);a[1]=asWord(address(guard.wallet()));a[2]=asWord(address(guard));a[3]=address(guard).codehash;
+        a[4]=asWord(guard.genesisStage());a[5]=asWord(address(guard.token()));a[6]=stage.expectedPlan();
+        a[7]=address(token).codehash;a[8]=address(stage).codehash;a[9]=token.manifest();a[10]=guard.genesisManifest();
+        require(address(stage)==guard.genesisStage()&&address(token)==address(guard.token()));
+        require(stage.record()==a[10]&&stage.genesisManifest()==a[9]&&guard.tokenHash()==a[7]&&stage.tokenHash()==a[7]);
+        require(token.controller()==address(guard)&&token.controllerHash()==a[3]&&stage.controller()==address(guard)&&stage.controllerHash()==a[3]);
+        a[11]=asWord(guard.marketing());a[12]=asWord(guard.teamBeneficiary());a[13]=asWord(guard.advisorBeneficiary());
+        require(token.marketing()==guard.marketing());
+        a[14]=bytes32(token.totalSupply());a[15]=bytes32(token.totalBurned());a[16]=bytes32(token.burnEnabled()?uint256(1):0);
+        a[17]=bytes32(token.balanceOf(guard.marketing()));a[18]=bytes32(wallet.nonce());a[19]=bytes32(guard.epoch());
+        a[20]=keccak256(abi.encode(wallet.getOwners()));a[21]=bytes32(wallet.getThreshold());a[22]=factory.record();
+        address[4] memory modules;bytes32[4] memory hashes;
+        for(uint256 i;i<4;++i){modules[i]=token.factories(i);hashes[i]=modules[i].codehash;require(token.factoryHashes(i)==hashes[i]);}
+        a[23]=keccak256(abi.encode(modules,hashes));
+        for(uint256 i;i<11;++i){
+            address r=token.reserves(i);uint256 j=24+i*3;
+            require(guard.reserveAddress(i)==r&&stage.reserveAddress(i)==r&&guard.reserveHash(i)==r.codehash&&stage.reserveHash(i)==r.codehash);
+            a[j]=asWord(r);a[j+1]=r.codehash;a[j+2]=bytes32(token.balanceOf(r));
+        }
+        require(guard.registry().memberCount()==5&&address(guard.witnessPolicy().attestation())!=address(0));
+        require(!V4BurnAwareLegacyReserveLocal(token.reserves(10)).active());
+    }
+    function testSuccessorBoundManifestExactExpectedAndObserved() public {
+        bytes memory code=exactRuntimeFixture();
+        wallet=Safe(payable(factory.wallet()));guard=V4ConsentControllerSizeExperiment(factory.guard());
+        BoundPlan memory p=expectedBoundPlan(vm.getNonce(address(this)),keccak256(code));
+        construct();
+        bytes32[57] memory expected=expectedBoundManifest(p,keccak256(code));
+        submit(address(guard),abi.encodeCall(guard.bindGenesis,(binding())),surviving());
+        bytes32[57] memory observed=observedBoundManifest();
+        for(uint256 i;i<57;++i)require(expected[i]==observed[i]);
+        // BOUND_MANIFEST_LOG_FIELDS
+    }
 }
