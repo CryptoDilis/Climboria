@@ -54,8 +54,11 @@ const socket=new WebSocket('ws://'+location.host+'/ws',['climboria-resource-prev
 socket.addEventListener('message',function join(e){
  socket.removeEventListener('message',join);
  const packet=JSON.parse(e.data);
- const panel=mountPrivateResourceScene({T,root:document.querySelector('#resource'),scene,character,rig:gltf.scene,footOffset:offset,transport:attachPrivateResourceClientTransport(socket,packet),draw:renderView});
- window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:panel.scenery,animation:panel.animation,host:panel.audit,activity:()=>Object.fromEntries(observedActivity),geometry(){
+ const options={T,root:document.querySelector('#resource'),scene,character,rig:gltf.scene,footOffset:offset,transport:attachPrivateResourceClientTransport(socket,packet),draw:renderView};
+ const panel=mountPrivateResourceScene(options);
+ window.qa={rejectDuplicate(){
+  try{mountPrivateResourceScene(options);return false}catch{return true}
+ },read:panel.read,socketState:()=>socket.readyState,scenery:panel.scenery,animation:panel.animation,host:panel.audit,activity:()=>Object.fromEntries(observedActivity),geometry(){
   character.updateMatrixWorld(true);
   return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,
    x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y,state:panel.read().state};
@@ -102,6 +105,7 @@ async function player(stub,id,mobile){
   assert.ok(Math.abs(g.ground-g.state.position.y)<.001);
  };
  await geometry();
+ assert.equal(await page.evaluate(()=>qa.rejectDuplicate()),true,'a live scene must not accept a second mount');
  const control=id=>page.locator('[data-resource-control="'+id+'"]');
  const field=id=>page.locator('[data-resource-state="'+id+'"]');
  const action=async id=>{
