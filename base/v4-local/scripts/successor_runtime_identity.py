@@ -31,7 +31,7 @@ BOOTSTRAP_OFFSETS = ((605,1764,2237,6927),(336,1077,1848,3712),
     (842,1044,1887,3778),(705,1559,1802),(470,1489,2436,3551,3860,4622),
     (932,1522,2667,3925,4683))
 
-def template(path, label, fields, expected_offsets=None, named_ids=None):
+def template(path, label, fields, expected_offsets=None):
     a=(path if isinstance(path,dict) else json.loads(path.read_text()))["deployedBytecode"]
     code=a["object"]
     if not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+",code) or a.get("linkReferences"):
@@ -45,15 +45,7 @@ def template(path, label, fields, expected_offsets=None, named_ids=None):
         raise ValueError("unexpected immutable fields: "+label)
     groups=[]
     used=set()
-    # Inherited variables may have AST IDs in a different source-file order
-    # from their semantic/base-to-derived declaration order.
-    if named_ids is not None:
-        if set(named_ids)!=set(fields) or set(named_ids.values())!=set(refs):
-            raise ValueError("AST immutable declaration/reference mismatch: "+label)
-        ordered_ids=[named_ids[field] for field in fields]
-    else:
-        ordered_ids=sorted(refs,key=int)
-    for k in ordered_ids:
+    for k in sorted(refs,key=int):
         offsets=[]
         for entry in refs[k]:
             start=entry["start"]
@@ -85,28 +77,51 @@ def helper(item, artifact_name):
     lines.append("    }")
     return "\n".join(lines)
 
-def principal_immutable_ids(canonical_out):
-    # Read ASTs emitted in the SAME canonical compilation as the runtime.
-    # Resolve by declaring contract and variable name, never guessed ID order.
-    declarations={}
-    sources=(
-        ("V4StakingLocal.sol","V4StakingPrincipalLocal",("token","tokenHash","start")),
-        ("V4CanonicalStakingLocal.sol","V4CanonicalStakePrincipalLocal",("control","controlHash")),
-    )
-    for file,contract,fields in sources:
-        artifact=json.loads((canonical_out/file/(contract+".json")).read_text())
-        ast=artifact.get("ast")
-        if not isinstance(ast,dict):
-            raise ValueError("canonical AST missing for "+contract)
-        matches=[n for n in ast["nodes"] if n.get("nodeType")=="ContractDefinition" and n.get("name")==contract]
-        if len(matches)!=1:
-            raise ValueError("ambiguous AST contract "+contract)
-        nodes={n["name"]:str(n["id"]) for n in matches[0]["nodes"]
-               if n.get("nodeType")=="VariableDeclaration" and n.get("mutability")=="immutable"}
-        if set(nodes)!=set(fields):
-            raise ValueError("unexpected immutable declarations for "+contract)
-        declarations.update(nodes)
-    return declarations
+def principal_helper(item, artifact_name):
+    # The compact Foundry artifact has immutable groups but no source AST.
+    # Resolve inherited field names on an isolated, sentinel-filled compiler
+    # template, never on the target instance or its getters. Every group must
+    # match exactly one public getter. The final expected runtime is rebuilt
+    # from the unmodified template and independently supplied semantic words.
+    fields=("token","tokenHash","start","control","controlHash")
+    groups=list(item["fields"].values())
+    item["fields"]={f"compilerGroup{i+1}":offsets for i,offsets in enumerate(groups)}
+    item["semanticFields"]=fields
+    item["mappingMethod"]="isolated template getter sentinels; no observed instance inputs"
+    lines=[
+        "    function expected_principal(bytes32[5] memory words) private returns(bytes memory code){",
+        f'        code=vm.getDeployedCode("{artifact_name}");',
+        f"        require(code.length=={item['length']}&&keccak256(code)=={item['keccak']},\"principal template\");",
+        f'        bytes memory probe=vm.getDeployedCode("{artifact_name}");',
+        "        require(keccak256(probe)==keccak256(code));",
+        '        address scratch=address(uint160(uint256(keccak256("CLIMB_V4_LOCAL_PRINCIPAL_IMMUTABLE_PROBE"))));',
+        "        require(scratch.code.length==0&&scratch.balance==0&&vm.getNonce(scratch)==0);",
+    ]
+    for i,offsets in enumerate(groups):
+        for offset in offsets:
+            lines.append(f"        _patchWord(probe,{offset},bytes32(uint256({i+1})));")
+    lines.extend(["        vm.etch(scratch,probe);",
+                  "        uint256[5] memory mappingByGroup;uint256 seen;",
+                  "        uint256 group;"])
+    for i,field in enumerate(fields):
+        lines.extend([f'        group=_principalProbe(scratch,bytes4(keccak256("{field}()")));',
+                      '        require(group<5&&(seen&(uint256(1)<<group))==0,"principal group collision");',
+                      "        seen|=uint256(1)<<group;",
+                      f"        mappingByGroup[group]={i};"])
+    lines.extend(['        require(seen==31,"principal group coverage");',
+                  '        vm.etch(scratch,hex"");'])
+    for i,offsets in enumerate(groups):
+        for offset in offsets:
+            lines.append(f"        _patchWord(code,{offset},words[mappingByGroup[{i}]]);")
+    lines.extend(["    }",
+                  "    function _principalProbe(address scratch,bytes4 selector) private view returns(uint256){",
+                  "        (bool ok,bytes memory data)=scratch.staticcall(abi.encodeWithSelector(selector));",
+                  '        require(ok&&data.length==32,"principal probe getter");',
+                  "        uint256 marker=abi.decode(data,(uint256));",
+                  '        require(marker>=1&&marker<=5,"principal probe marker");',
+                  "        return marker-1;",
+                  "    }"])
+    return "\n".join(lines)
 
 def generate(controller_artifact,bootstrap_artifact,canonical_out):
     specs=[
@@ -142,11 +157,10 @@ def generate(controller_artifact,bootstrap_artifact,canonical_out):
          "dao",("source","sourceHash","token","tokenHash","controller","controllerHash","perActionCap"),None,"V4DaoAuthorizationLocal.sol:V4DaoAuthorizationLocal"),
         (canonical_out/"V4BurnAwareWitnessAttestationLocal.sol/V4BurnAwareWitnessAttestationLocal.json",
          "attestation",("controller","reserve","asset","controllerHash","assetHash","reserveHash","commitment","contextHash","domainSeparator"),None,"V4BurnAwareWitnessAttestationLocal.sol:V4BurnAwareWitnessAttestationLocal")]
-    principal_ids=principal_immutable_ids(canonical_out)
-    items=[template(path,label,fields,offsets,principal_ids if label=="principal" else None)
-           for path,label,fields,offsets,_ in specs]
+    items=[template(path,label,fields,offsets) for path,label,fields,offsets,_ in specs]
     stage=template(canonical_out/"V4TransferGatedModularBindingVerifierLocal.sol/V4TransferGatedModularBindingVerifierLocal.json",
                    "stage",(),())
-    lines=[helper(item,spec[4]) for item,spec in zip(items,specs)]
+    lines=[principal_helper(item,spec[4]) if item["label"]=="principal" else helper(item,spec[4])
+           for item,spec in zip(items,specs)]
     lines.append("    bytes32 constant STAGE_RUNTIME_PIN="+stage["keccak"]+";")
     return "\n".join(lines),items+[stage]
