@@ -29,7 +29,10 @@ export function createPrivateResourceActivityRuntime({
  const regions=new Map([['forest-log',createRegion(site,spawn)]]);
  if(terraceSpawn!==null)regions.set('farm-plot',createRegion(TERRACE_PLOT,terraceSpawn));
  const sessions=new Map(),activities=new Map();
- let tickProof=null,actionProof=null,actionAdmission=null,nextGrowthTick=null,busy=false;
+ let tickProof=null,actionProof=null,actionAdmission=null,nextGrowthTick=null,growthPending=null,busy=false;
+ // Only this isolated runtime mutates the resource ledger. Null requires
+ // a durable read after construction or the last session leaving.
+ const rememberGrowth=world=>{if(world?.ok)growthPending=!world.woodReady||world.plot==='growing'};
  function verified(sessionId){
   const owner=resolveOwner(sessionId,ROOM);
   return owner?.registered===true&&owner.actorType==='player'&&owner.sessionId===sessionId&&
@@ -77,7 +80,7 @@ export function createPrivateResourceActivityRuntime({
   sessions.delete(sessionId);
   activities.delete(sessionId);
   region?.movement.disconnect(sessionId);
-  if(!sessions.size)nextGrowthTick=null;
+  if(!sessions.size){nextGrowthTick=null;growthPending=null}
  }
  function status(sessionId){
   if(!owner(sessionId,ROOM))return deny('unverified-resource-owner');
@@ -132,11 +135,14 @@ export function createPrivateResourceActivityRuntime({
      const world=await resources.inspect(sessionId);
      if(sessions.get(sessionId)!==admission)continue;
      if(!world.ok){awards.push({sessionId,result:world});continue}
+     rememberGrowth(world);
      const {accountId,site}=admission;
      actionAdmission=admission;
      actionProof={sessionId,accountId,actionId:newId(),action:cast.action,
       site,revision:world.revision,completed:true,inRangeThroughout:true,verified:true};
-     awards.push({sessionId,result:await resources.act(sessionId,actionProof.actionId)});
+     const result=await resources.act(sessionId,actionProof.actionId);
+     if(sessions.size)rememberGrowth(result);
+     awards.push({sessionId,result});
     }finally{
      if(activities.get(sessionId)===cast)activities.delete(sessionId);
      actionProof=null;
@@ -147,14 +153,23 @@ export function createPrivateResourceActivityRuntime({
    if(sessionId!==undefined){
     nextGrowthTick??=now+regrowthTickMs;
     if(now>=nextGrowthTick){
-     const world=await resources.inspect(sessionId);
-     if(!world.ok)return {...world,awards};
-     tickProof={roomId:ROOM,tickId:newId(),sequence:world.tick+1};
-     try{
-      const advanced=await resources.advance(tickProof.tickId);
-      if(!advanced.ok)return {...advanced,awards};
-     }finally{tickProof=null}
-     nextGrowthTick=now+regrowthTickMs;
+     // A ready log and empty/ripe crop need no durable clock writes.
+     // Keep the same cadence for future growth; never credit skipped steps.
+     if(growthPending!==false){
+      const world=await resources.inspect(sessionId);
+      if(!world.ok)return {...world,awards};
+      rememberGrowth(world);
+      if(growthPending){
+       tickProof={roomId:ROOM,tickId:newId(),sequence:world.tick+1};
+       try{
+        const advanced=await resources.advance(tickProof.tickId);
+        if(!advanced.ok)return {...advanced,awards};
+        growthPending=advanced.growthPending;
+       }finally{tickProof=null}
+      }
+     }
+     if(sessions.size)nextGrowthTick=now+regrowthTickMs;
+     else{nextGrowthTick=null;growthPending=null}
     }
    }
    return {ok:true,awards};
