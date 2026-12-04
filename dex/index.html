@@ -874,7 +874,7 @@ body{background:radial-gradient(ellipse at 50% -24%,#2a3e58 0,#142238 25%,#080e1
 (()=>{'use strict';
 const API='https://api.dexscreener.com';
 const $=id=>document.getElementById(id);
-const state={mode:'trending',pairs:[],profiles:[],graduations:[],graduationStatus:'not loaded',search:'',last:0,busy:false,loadError:null,solanaBootRows:[],solanaSearchRows:[],solanaPartialFailures:0};
+const state={mode:'trending',pairs:[],profiles:[],graduations:[],graduationStatus:'not loaded',search:'',last:0,busy:false,loadError:null,solanaBootRows:[],solanaSearchRows:[],solanaSearchComplete:false,solanaPartialFailures:0};
 let basePairs=[];let baseBusy=false;let baseLoadError=null;let basePartialFailures=0;let baseMode="trending";let mobileMarketLimit=12,baseMarketLimit=12;
 const fmt=(n)=>{if(n===null||n===undefined||!Number.isFinite(Number(n)))return '—';n=Number(n);return n>=1e9?'$'+(n/1e9).toFixed(2)+'B':n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(1)+'K':'$'+n.toFixed(n<1?6:2)};
 const price=n=>{if(n===null||n===undefined||!Number.isFinite(Number(n)))return '—';n=Number(n);return '$'+(n<0.0001?n.toExponential(2):n<1?n.toPrecision(4):n.toLocaleString('en-US',{maximumFractionDigits:4}))};
@@ -1064,6 +1064,7 @@ function rebuildSolanaMarketRows(){
  $('pairCount').textContent=state.pairs.length.toLocaleString();
  const volumes=state.pairs.map(p=>reportedPoolNumber(p.volume?.h24,{nonnegative:true})).filter(Number.isFinite);
  $('topVolume').textContent=volumes.length?fmt(Math.max(...volumes)):'—';
+ if(state.solanaSearchComplete&&activeSolanaSearch())$('status').textContent=found.length?(exact?'Exact mint lookup complete · ':'Live token search complete · ')+found.length+' matching Solana pool(s)':(exact?'No consistent exact-mint pool returned.':'No consistent pool returned by live search.')+' Previously loaded market observations may remain.';
  return found;
 }
 function filtered(){
@@ -1802,6 +1803,7 @@ $('shareToken').addEventListener('click',async()=>{if(!activeDetailMint)return;c
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy-mint]');if(!b)return;navigator.clipboard?.writeText(b.dataset.copyMint).then(()=>b.textContent='✓ Copied').catch(()=>b.textContent='Copy unavailable')});
 let dexSearchRequestId=0,dexSearchTimer=null;
 async function discoverDexSearch(query,requestId){
+ if(requestId!==dexSearchRequestId)return;
  const exactMint=solanaAddressShape(query);
  $('status').textContent=exactMint?'Looking up exact Solana mint…':'Searching live Solana token names and symbols…';
  try{
@@ -1811,14 +1813,9 @@ async function discoverDexSearch(query,requestId){
   const raw=Array.isArray(payload)?payload:payload?.pairs;
   if(!Array.isArray(raw))throw new Error('Invalid Solana market search response');
   state.solanaSearchRows=raw.slice(0,150);
-  const found=rebuildSolanaMarketRows();
-  if(found.length){
-   render();
-   $('status').textContent=exactMint?'Exact mint lookup complete · '+found.length+' matching Solana pool(s)':'Live token search complete · '+found.length+' matching Solana pool(s)';
-  }else{
-   render();
-   $('status').textContent=exactMint?'No Solana pool found with this exact mint.':'No matching Solana token or pool found.';
-  }
+  state.solanaSearchComplete=true;
+  rebuildSolanaMarketRows();
+  render();
  }catch(error){
   if(requestId!==dexSearchRequestId)return;
   render();
@@ -1829,6 +1826,7 @@ $('mobileMarketMore').addEventListener('click',()=>{mobileMarketLimit+=12;render
 $('search').addEventListener('input',e=>{
  state.search=e.target.value;
  state.solanaSearchRows=[];
+ state.solanaSearchComplete=false;
  rebuildSolanaMarketRows();
  render();
  clearTimeout(dexSearchTimer);
