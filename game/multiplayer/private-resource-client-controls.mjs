@@ -73,7 +73,8 @@ export function bindPrivateResourceControls({transport,render}={}){
     if(kind==='inspect'){stock=null;needsInventory=true}
     return r;
    }
-   error=null;
+   // Successful background reads must not erase an explicit command denial.
+   if(kind==='begin'||kind==='move')error=null;
    if(kind==='status'){
     const next=snapshot(r);
     if(!next||(state&&state.site!==next.site)){close('invalid-resource-status');return deny('resource-session-closed')}
@@ -110,7 +111,7 @@ export function bindPrivateResourceControls({transport,render}={}){
   }else if(moving()&&now-lastMove>=100){
    const input={...intent};lastMove=now;
    await request('move',()=>transport.move(input.x,input.z,input.sprint),now);
-  }else if(needsInventory||(!moving()&&!state.pendingAction&&!awaitingAction&&now-lastInspect>=500)){
+  }else if(!state.pendingAction&&!awaitingAction&&(needsInventory||(!moving()&&now-lastInspect>=500))){
    await request('inspect',()=>transport.inspect(),now);
   }else{draw()}
   return !closed;
@@ -124,7 +125,7 @@ export function bindPrivateResourceControls({transport,render}={}){
   draw();return true;
  }
  async function submit(action,now){
-  awaitingAction=true;stock=null;needsInventory=true;
+  awaitingAction=true;stock=null;needsInventory=true;error=null;
   const r=await request('begin',()=>transport.begin(action),now);
   if(!r.ok&&!closed)awaitingAction=false;
   return r;
@@ -135,12 +136,13 @@ export function bindPrivateResourceControls({transport,render}={}){
   // Accept one explicit intent; serialize it behind the outstanding read.
   // Queuing is not a server acknowledgement, award or automatic retry.
   if(busy||lastFrame-lastRequest<75){
-   queuedAction=action;draw();return {ok:true,queued:true};
+   queuedAction=action;error=null;draw();return {ok:true,queued:true};
   }
   return submit(action,lastFrame);
  }
  function blur(){
   if(closed)return;
+  if(queuedAction)error='resource-action-cancelled';
   queuedAction=null;
   if(moving())stopNeeded=true;
   intent={x:0,z:0,sprint:false};draw();

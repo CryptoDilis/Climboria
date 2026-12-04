@@ -4,7 +4,7 @@ import {createPrivateResourceSocketLifecycle} from './private-resource-socket-li
 
 function fixture(){
  let time=0,serial=0,ticks=0,fail=false,hold=null;
- const timers=new Map(),active=new Set();
+ const timers=new Map(),active=new Set(),delays=[];
  const commands={reviewedForProduction:false,
   attach(id,site){
    if(id==='denied')return {ok:false,reason:'unverified-resource-owner'};
@@ -15,7 +15,7 @@ function fixture(){
   async tick(){ticks++;if(hold)await hold;return {ok:!fail}}
  };
  const lifecycle=createPrivateResourceSocketLifecycle({commands,clock:()=>time,
-  setTimer(fn,delay){assert.equal(delay,50);const key=++serial;timers.set(key,fn);return key},
+  setTimer(fn,delay){assert.ok(Number.isInteger(delay)&&delay>=1&&delay<=50);delays.push(delay);const key=++serial;timers.set(key,fn);return key},
   clearTimer(key){timers.delete(key)}
  });
  function socket(){
@@ -33,7 +33,7 @@ function fixture(){
   assert.ok(next,'expected scheduled room tick');
   timers.delete(next[0]);await next[1]();
  }
- return {lifecycle,connect,step,timers,active,ticks:()=>ticks,
+ return {lifecycle,connect,step,timers,active,delays,ticks:()=>ticks,
   fail:()=>{fail=true},hold:p=>{hold=p},setTime:n=>{time=n}};
 }
 test('shared scheduler admits at most two sessions and stops when last closes',async()=>{
@@ -75,4 +75,18 @@ test('async ticks do not overlap or restart after all sessions leave',async()=>{
  assert.equal(f.connect('b').result.reason,'resource-room-busy');
  a.s.remoteClose();finish();await pending;
  assert.equal(f.timers.size,0);assert.equal(f.active.size,0);
+});
+
+test('async tick runtime is subtracted from the next delay without overlapping or catch-up ticks',async()=>{
+ const f=fixture();assert.equal(f.connect('a').result.ok,true);
+ let finish;f.hold(new Promise(resolve=>{finish=resolve}));
+ const pending=f.step();assert.equal(f.ticks(),1);assert.equal(f.timers.size,0);
+ f.setTime(80);finish();await pending;
+ assert.deepEqual(f.delays,[50,20]);assert.equal(f.timers.size,1);
+ let finishSlow;f.hold(new Promise(resolve=>{finishSlow=resolve}));
+ const next=f.step(20);assert.equal(f.ticks(),2);assert.equal(f.timers.size,0);
+ f.setTime(220);finishSlow();await next;
+ assert.deepEqual(f.delays,[50,20,1]);
+ assert.equal(f.ticks(),2,'no replay of missed ticks');
+ assert.equal(f.timers.size,1);
 });

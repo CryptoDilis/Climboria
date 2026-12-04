@@ -58,10 +58,12 @@ export function createServerFishingCast({movement,sites,resolveOwner,verifyConta
   let cancelled=0,biting=0;
   for(const [id,c] of casts){
    if(!time(now)||now<c.lastTick||now-c.lastTick>MAX_GAP){
+    console.warn('private-fishing-interruption',JSON.stringify({reason:'tick-gap',tickGapMs:time(now)?now-c.lastTick:null}));
     casts.delete(id);cancelled++;continue;
    }
    const o=validObservation(id,c,now);
    if(!o||o.observedAtMs<c.lastObservation||(now>c.lastTick&&o.observedAtMs===c.lastObservation)){
+    console.warn('private-fishing-interruption',JSON.stringify({reason:'observation',tickGapMs:now-c.lastTick,contactVerified:!!o,observationAdvanced:!!o&&o.observedAtMs>c.lastObservation}));
     casts.delete(id);cancelled++;continue;
    }
    if(c.biteAt!==null&&now-c.biteAt>=BITE_WINDOW){

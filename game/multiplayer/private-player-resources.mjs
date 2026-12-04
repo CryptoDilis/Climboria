@@ -43,7 +43,7 @@ export function createPrivatePlayerResources({roomId,storage,resolveOwner,resolv
    if(q.sequence!==p.tick+1||p.revision===MAX)return deny('resource-tick-conflict');
    const next={...p,tick:q.sequence,revision:p.revision+1};
    await t.put(key,next);if(!same(q,tickProof(i)))throw Error('Resource tick authority changed');
-   return {ok:true,tick:next.tick,revision:next.revision};});
+   return {ok:true,tick:next.tick,revision:next.revision,growthPending:next.tick<next.woodReadyAt||(next.plot!==null&&next.tick<next.plot.readyAt)};});
  }
  async function act(s,i){
   if(!idOk(s)||!idOk(i))return deny('invalid-resource-intent');

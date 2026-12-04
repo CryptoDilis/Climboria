@@ -15,9 +15,10 @@ import {attachPrivateResourceClientTransport} from '/game/multiplayer/private-re
 import {mountPrivateResourcePanel} from '/game/multiplayer/private-resource-client-controls-panel.mjs';
 import {createPrivateResourceCharacterProjection} from '/game/multiplayer/private-resource-client-controls-projection.mjs';
 import {createPrivateResourceScenery} from '/game/multiplayer/private-resource-client-controls-scenery.mjs';
+import {createPrivateResourceActivityAnimation} from '/game/multiplayer/private-resource-client-controls-animation.mjs';
 const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);
 const T=window.THREE,scene=new T.Scene(),camera=new T.PerspectiveCamera(45,320/180,.1,100);
-const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(320,180);
+const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(160,90);renderer.domElement.style.width='320px';renderer.domElement.style.height='180px';
 document.querySelector('#scene').append(renderer.domElement);
 scene.add(new T.HemisphereLight(0xffffff,0x777777,1.5));
 const gltf=await new T.GLTFLoader().loadAsync('/assets/characters/Climboria_Jarrell.glb');
@@ -29,12 +30,29 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const offset=-new T.Box3().setFromObject(character).min.y;scene.add(character);
 const projection=createPrivateResourceCharacterProjection({root:character,footOffset:offset});
 const scenery=createPrivateResourceScenery({T,scene});
-let lastRendered='';
+const animation=createPrivateResourceActivityAnimation({T,root:gltf.scene});
+const observedActivity=new Map();
+const animatedBones=[];gltf.scene.traverse(b=>{if(b.isBone) animatedBones.push(b)});
+const bindPose=animatedBones.map(b=>b.quaternion.clone());
+let lastRendered='',lastScene='',lastDrawAt=-Infinity,lastObservedRevision=-1;
 function renderView(view){
- projection.render(view);scenery.render(view);
+ projection.render(view);scenery.render(view);animation.frame(view,performance.now());
+ const anim=animation.audit();
+ if(anim.action&&anim.revision!==lastObservedRevision){
+  lastObservedRevision=anim.revision;
+  const changed=animatedBones.some((b,i)=>1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+  const previous=observedActivity.get(anim.action);
+  observedActivity.set(anim.action,{clipName:anim.clipName,seconds:Math.max(previous?.seconds??0,anim.seconds),changed:changed||previous?.changed===true});
+ }
  const visual=scenery.audit();
- const key=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState].join(',');
- if(key===lastRendered)return;lastRendered=key;
+ const sceneKey=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState,anim.action].join(',');
+ const key=sceneKey+','+anim.revision;
+ if(key===lastRendered)return;
+ // Software WebGL shares the hosted runner with the authoritative DO.
+ // Draw state changes immediately, but cap intermediate animated redraws.
+ const at=performance.now();
+ if(sceneKey===lastScene&&at-lastDrawAt<100)return;
+ lastScene=sceneKey;lastDrawAt=at;lastRendered=key;
  if(character.visible){
   const p=character.position;camera.position.set(p.x+4,p.y+3,p.z+6);camera.lookAt(p.x,p.y-offset+.9,p.z);
  }
@@ -46,25 +64,26 @@ socket.addEventListener('message',function join(e){
  socket.removeEventListener('message',join);
  const packet=JSON.parse(e.data);
  const panel=mountPrivateResourcePanel({root:document.querySelector('#resource'),transport:attachPrivateResourceClientTransport(socket,packet),renderView});
- window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:scenery.audit,geometry(){
+ window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:scenery.audit,animation:animation.audit,activity:()=>Object.fromEntries(observedActivity),geometry(){
   character.updateMatrixWorld(true);
   return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,
    x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y,state:panel.read().state};
  }};
 });
 </script>`;
-const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN]=await Promise.all(
- ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs']
+const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION]=await Promise.all(
+ ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
+const CI_ACTIVITY_CLIPS=await readFile(resolve('game/npc/npc-activity-clips.mjs'),'utf8');
 let browser,mf;
 async function start(site){
- const config={site,spawn:{x:2,z:697},terraceSpawn:{x:552,z:322},gatherMs:200,
+ const config={site,spawn:{x:2,z:697},terraceSpawn:{x:552,z:322},gatherMs:900,
   regrowthTickMs:site==='forest-log'?60000:1000,
   items:{wood:{weightGrams:500,stackLimit:3},fiber:{weightGrams:500,stackLimit:3}}};
  mf=new Miniflare({host:'127.0.0.1',port:4178,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,ORIGIN);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
@@ -107,15 +126,23 @@ async function player(stub,id,mobile){
    throw error;
   }
  };
+ const activity=async(action,clip)=>{
+  const result=await page.evaluate(action=>({observed:qa.activity()[action],current:qa.animation()}),action);
+  assert.equal(result.observed?.clipName,clip,action+' must play its existing skeletal clip');
+  assert.ok(result.observed.seconds>0,action+' must advance animation time');
+  assert.equal(result.observed.changed,true,action+' must change actual GLB bone quaternions');
+  assert.equal(result.current.action,null,action+' animation must stop after settlement');
+ };
  const finish=async()=>{
   await action('leave');await expectText('status','Session closed');
   await page.waitForFunction(()=>qa.socketState()===WebSocket.CLOSED,{},{timeout:5000});
   const closed=await page.evaluate(()=>qa.geometry());assert.equal(closed.visible,false);assert.equal(closed.triangles,0);
+  const ended=await page.evaluate(()=>qa.animation());assert.equal(ended.closed,true);assert.equal(ended.clipName,null);
   const visual=await page.evaluate(()=>qa.scenery());assert.equal(visual.closed,true);assert.equal(visual.attached,false);
   assert.ok(await control('gather').isDisabled());assert.ok(await control('harvest').isDisabled());
   assert.deepEqual(errors,[]);await context.close();
  };
- return {page,action,control,field,expectText,finish,geometry,scenery:()=>page.evaluate(()=>qa.scenery())};
+ return {page,action,control,field,expectText,finish,geometry,activity,scenery:()=>page.evaluate(()=>qa.scenery())};
 }
 try{
  browser=await chromium.launch({headless:true,args:['--no-proxy-server','--enable-webgl','--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
@@ -129,6 +156,7 @@ try{
  await desktop.expectText('world','Wood depleted');
  const depleted=await desktop.scenery();assert.equal(depleted.resourceState,'depleted');assert.equal(depleted.logVisible,true);
  await desktop.expectText('result','Received wood');
+ await desktop.activity('gather','NPC_Gather');
  assert.ok(await desktop.control('gather').isDisabled());
  // Native keyboard movement, rendered only from server-confirmed position.
  await desktop.control('east').focus();
@@ -147,6 +175,7 @@ try{
  assert.ok(await touch.control('harvest').isDisabled());
  await touch.action('plant');
  await touch.expectText('world','Crop growing');
+ await touch.activity('plant','NPC_Farm');
  const growing=await touch.scenery();assert.ok(growing.attached&&growing.plotVisible&&growing.terrainVertices>=169);assert.equal(growing.visiblePlants,9);assert.equal(growing.resourceState,'growing');
  assert.ok(await touch.control('harvest').isDisabled());
  await touch.expectText('world','Crop ripe');
@@ -155,10 +184,11 @@ try{
  await touch.expectText('inventory','Wood: 0 · Fiber: 1');
  await touch.expectText('world','Crop empty');
  await touch.expectText('result','Received fiber');
+ await touch.activity('harvest','NPC_Farm');
  const harvested=await touch.scenery();assert.equal(harvested.resourceState,'empty');assert.equal(harvested.visiblePlants,0);
  assert.ok(await touch.control('harvest').isDisabled());
  assert.equal(await touch.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await touch.geometry();
  await touch.finish();
- console.log('PASS: native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection and authored resource scenery, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
+ console.log('PASS: native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection and authored resource scenery and server-confirmed skeletal activity, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
 }finally{if(browser)await browser.close();if(mf)await mf.dispose()}
