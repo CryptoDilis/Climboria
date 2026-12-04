@@ -86,7 +86,21 @@ def generate(controller_artifact,bootstrap_artifact,canonical_out):
         (canonical_out/"V4BurnAwareWitnessPolicyLocal.sol/V4BurnAwareWitnessPolicyLocal.json",
          "policy",("controller","policyHash"),None,"V4BurnAwareWitnessPolicyLocal.sol:V4BurnAwareWitnessPolicyLocal"),
         (canonical_out/"V4DaoAuthorizationLocal.sol/V4VoteSourceLocal.json",
-         "electorate",("totalWeight","quorum","duration"),None,"V4DaoAuthorizationLocal.sol:V4VoteSourceLocal")]
+         "electorate",("totalWeight","quorum","duration"),None,"V4DaoAuthorizationLocal.sol:V4VoteSourceLocal"),
+        (canonical_out/"V4TransferGatedModularGenesisLocal.sol/V4TransferGatedModularGenesisLocal.json",
+         "asset",("controllerHash","controller","marketing"),None,"V4TransferGatedModularGenesisLocal.sol:V4TransferGatedModularGenesisLocal"),
+        (canonical_out/"V4CanonicalStakingLocal.sol/V4CanonicalStakeRewardsLocal.json",
+         "stakeRewards",("token","control","controlHash","start"),None,"V4CanonicalStakingLocal.sol:V4CanonicalStakeRewardsLocal"),
+        (canonical_out/"V4DistributionLocal.sol/V4DistributionLocal.json",
+         "distribution",("token","control","start","controlHash","pool"),None,"V4DistributionLocal.sol:V4DistributionLocal"),
+        (canonical_out/"V4GovernancePaymentLocal.sol/V4GovernancePaymentLocal.json",
+         "governance",("token","control","controlHash","pool"),None,"V4GovernancePaymentLocal.sol:V4GovernancePaymentLocal"),
+        (canonical_out/"V4GenesisLocalFixture.sol/V4ClosedReserveFixture.json",
+         "closed",("token","reserveId"),None,"V4GenesisLocalFixture.sol:V4ClosedReserveFixture"),
+        (canonical_out/"V4BoundVestingLocal.sol/V4BoundVestingLocal.json",
+         "vesting",("token","control","controlHash","beneficiary","reserveId","start","allocation"),None,"V4BoundVestingLocal.sol:V4BoundVestingLocal"),
+        (canonical_out/"V4BurnAwareLegacyReserveLocal.sol/V4BurnAwareLegacyReserveLocal.json",
+         "legacyReserve",("token","controller","controllerHash","commitment"),None,"V4BurnAwareLegacyReserveLocal.sol:V4BurnAwareLegacyReserveLocal")]
     items=[template(path,label,fields,offsets) for path,label,fields,offsets,_ in specs]
     stage=template(canonical_out/"V4TransferGatedModularBindingVerifierLocal.sol/V4TransferGatedModularBindingVerifierLocal.json",
                    "stage",(),())
