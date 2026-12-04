@@ -113,6 +113,13 @@ export function createPrivateResourceActivityRuntime({
     const observedAt=contact(sessionId,now);
     if(observedAt===null||now<cast.now||now-cast.now>MAX_GAP||
        (now>cast.now&&observedAt<=cast.observedAt)){
+     // Private runtime diagnostics only: no identity, coordinates, tokens
+     // or caller data. Keep the public denial contract unchanged.
+     console.warn('private-resource-interruption',JSON.stringify({
+      action:cast.action,tickGapMs:now-cast.now,elapsedMs:now-cast.startedAt,
+      contactVerified:observedAt!==null,observationAdvanced:observedAt!==null&&observedAt>cast.observedAt,
+      observationAgeMs:observedAt===null?null:now-observedAt
+     }));
      activities.delete(sessionId);
      awards.push({sessionId,result:deny('gathering-interrupted')});
      continue;
