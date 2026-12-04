@@ -1,0 +1,61 @@
+import {buildNpcActivityClips} from '../npc/npc-activity-clips.mjs';
+
+// Fixed-bank rendering only. No movement command, client bite timer, catch
+// proof or local inventory mutation. Reuse the admitted spawn and existing rig.
+const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
+export function bindPrivateFishingCharacter({character,position,site,mixer,clip,loopRepeat,footOffset=0,dispose=()=>{}}={}){
+ if(typeof character?.position?.set!=='function'||!point(position)||!point(site)||
+    Math.hypot(position.x-site.x,position.z-site.z)>5||
+    !Number.isFinite(footOffset)||Math.abs(footOffset)>10||
+    !['clipAction','update','stopAllAction'].every(k=>typeof mixer?.[k]==='function')||
+    clip?.name!=='NPC_Fish'||!Number.isFinite(clip.duration)||clip.duration<=0||!clip.tracks?.length||
+    loopRepeat===undefined||typeof dispose!=='function')
+  throw Error('Dedicated admitted fishing rig and bank required');
+ const spawn=Object.freeze({x:position.x,y:position.y,z:position.z});
+ let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0;
+ character.visible=false;
+ function stop(){
+  if(!active)return;
+  active.stop();active=null;lastUpdate=null;revision++;
+ }
+ function close(){
+  if(closed)return;closed=true;character.visible=false;
+  try{stop()}finally{try{mixer.stopAllAction()}finally{dispose()}}
+ }
+ function frame(view,now){
+  if(closed)return false;
+  if(view?.closed===true||!Number.isFinite(now)||now<0||(last!==null&&now<last)){
+   close();return false;
+  }
+  last=now;
+  if(!view||!['idle','waiting','bite'].includes(view.phase)){
+   character.visible=false;stop();return false;
+  }
+  try{
+   character.position.set(spawn.x,spawn.y+footOffset,spawn.z);character.visible=true;
+   // No animation on queued cast or local click. Only acknowledged phases.
+   if(view.phase==='idle'){stop();return true}
+   if(!active){
+    active=mixer.clipAction(clip);active.reset().setLoop(loopRepeat,Infinity).play();
+    mixer.update(0);lastUpdate=now;seconds=0;revision++;
+   }else if(now-lastUpdate>=33){
+    const dt=Math.min((now-lastUpdate)/1000,.1);
+    mixer.update(dt);seconds+=dt;lastUpdate=now;revision++;
+   }
+   return true;
+  }catch(error){close();throw error}
+ }
+ return Object.freeze({frame,close,audit:()=>Object.freeze({closed,visible:character.visible,
+  clipName:active?'NPC_Fish':null,seconds,revision,spawn})});
+}
+export function createPrivateFishingCharacter({T,character,rig,position,site,footOffset=0}={}){
+ if(typeof T?.AnimationMixer!=='function'||typeof character?.traverse!=='function'||typeof rig?.traverse!=='function')
+  throw Error('Dedicated fishing character required');
+ let descendant=false;character.traverse(node=>{if(node===rig)descendant=true});
+ if(!descendant)throw Error('Fishing rig must belong to character');
+ const [clip]=buildNpcActivityClips(T,rig,undefined,['NPC_Fish']);
+ const mixer=new T.AnimationMixer(rig);
+ try{return bindPrivateFishingCharacter({character,position,site,mixer,clip,loopRepeat:T.LoopRepeat,footOffset,
+  dispose:()=>mixer.uncacheRoot(rig)})}
+ catch(error){mixer.stopAllAction();mixer.uncacheRoot(rig);throw error}
+}
