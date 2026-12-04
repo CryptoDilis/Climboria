@@ -25,6 +25,7 @@ interface VmSuccessorOwnerConsent {
     function expectRevert() external;
     function etch(address,bytes calldata) external;
     function getNonce(address) external view returns(uint64);
+    function getDeployedCode(string calldata) external returns(bytes memory);
     function computeCreateAddress(address,uint256) external pure returns(address);
 }
 contract V4SuccessorOwnerConsentBootstrapExperimentTest {
@@ -333,5 +334,88 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         reserve.claim(claimRow,merkleProof);vm.expectRevert();reserve.claim(claimRow,merkleProof);
         require(reserve.paid()==100&&token.balanceOf(claimRow.destination)==100);
         assertReserveBalances(0,100);
+    }
+
+    // Generated helpers are inserted by the Python runner, not by the contract.
+    // RUNTIME_IDENTITY_HELPERS
+    function _patchWord(bytes memory code,uint256 offset,bytes32 word) private pure {
+        require(offset+32<=code.length);
+        assembly { mstore(add(add(code,32),offset),word) }
+    }
+    function asWord(address a) private pure returns(bytes32){return bytes32(uint256(uint160(a)));}
+    function verifyRuntime(address account,bytes memory expected) external view {
+        require(account.code.length==expected.length&&keccak256(expected)==account.codehash);
+    }
+    event log_named_bytes32(string key,bytes32 val);
+    function expectedElectorate(address sourceAddress) private returns(bytes32) {
+        bytes32[3] memory words=[bytes32(uint256(3)),bytes32(uint256(2)),bytes32(uint256(1 days))];
+        bytes memory expected=expected_electorate(words);
+        this.verifyRuntime(sourceAddress,expected);
+        return keccak256(expected);
+    }
+    function expectedPolicy(address policy,address g) private returns(bytes32){
+        address[3] memory w=[vm.addr(0x45678),vm.addr(0x56789),vm.addr(0x67890)];
+        bytes32[4] memory context=[bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+        bytes32 commitment=keccak256(abi.encode("CLIMB_V4_LOCAL_BURN_AWARE_WITNESS_POLICY_V1",uint256(31337),g,w,context));
+        bytes32[2] memory words=[asWord(g),commitment];
+        bytes memory expected=expected_policy(words);
+        this.verifyRuntime(policy,expected);
+        return keccak256(expected);
+    }
+    function expectedFactoryCode(address w,address g,address sourceAddress,bytes32 sourceHash) private returns(bytes memory){
+        (address[] memory voters,uint256[] memory weights)=electorate();
+        bytes32 e=keccak256(abi.encode("CLIMB_V4_LOCAL_SUCCESSOR_BOOTSTRAP_ELECTORATE_V1",voters,weights,uint256(2),uint256(1 days)));
+        bytes32 p=keccak256(abi.encode("CLIMB_V4_LOCAL_SUCCESSOR_OWNER_CONSENT_SAFE_BOOTSTRAP_V1",uint256(31337),address(factory),
+            w,g,address(singleton),address(singleton).codehash,intended,keccak256(initcode),e));
+        bytes32[6] memory words=[p,asWord(sourceAddress),sourceHash,e,asWord(w),asWord(g)];
+        return expected_bootstrap(words);
+    }
+    function exactRuntimeFixture() private returns(bytes memory expected){
+        address sourceAddress=vm.computeCreateAddress(address(factory),1);
+        address w=vm.computeCreateAddress(address(factory),2);
+        address g=vm.computeCreateAddress(address(factory),3);
+        address stageAddress=vm.computeCreateAddress(g,1);
+        address policy=vm.computeCreateAddress(address(witnessFactory),vm.getNonce(address(witnessFactory)));
+        bytes32 sourceHash=expectedElectorate(sourceAddress);
+        this.verifyRuntime(address(factory),expectedFactoryCode(w,g,sourceAddress,sourceHash));
+        bootstrap();
+        require(stageAddress.codehash==STAGE_RUNTIME_PIN&&address(verifier).codehash==PIN);
+        require(w.codehash==0xfc93f1e38869f2d54332e80a5ed7ff0b0f5d557a0ae6c6f29de4f89865f806bb);
+        require(address(singleton).codehash==0x891f6017fe9003aa4d371e38f67793d90081292cd07b49ce03b0751975d28eb2);
+        bytes32[13] memory words;
+        words[0]=asWord(w);words[1]=asWord(address(singleton));
+        words[2]=0xfc93f1e38869f2d54332e80a5ed7ff0b0f5d557a0ae6c6f29de4f89865f806bb;
+        words[3]=0x891f6017fe9003aa4d371e38f67793d90081292cd07b49ce03b0751975d28eb2;
+        words[4]=asWord(address(verifier));words[5]=PIN;
+        words[6]=asWord(policy);words[7]=expectedPolicy(policy,g);
+        words[8]=asWord(stageAddress);words[9]=STAGE_RUNTIME_PIN;
+        words[10]=asWord(REVIEWER);words[11]=asWord(sourceAddress);words[12]=sourceHash;
+        expected=expected_controller(words);
+        this.verifyRuntime(g,expected);
+        emit log_named_bytes32("SUCCESSOR_CONTROLLER_INSTANCE_KECCAK",keccak256(expected));
+        emit log_named_bytes32("SUCCESSOR_BOOTSTRAP_INSTANCE_KECCAK",address(factory).codehash);
+    }
+    function testSuccessorExactImmutableFilledRuntimeIdentity() public {
+        bytes memory expected=exactRuntimeFixture();
+        require(expected.length==24419);
+    }
+    function testSuccessorRuntimeRejectsOpcodeAndImmutableMutation() public {
+        bytes memory expected=exactRuntimeFixture();
+        address g=factory.expectedGuard();
+        bytes memory original=g.code;
+        bytes memory altered=g.code;
+        altered[0]=bytes1(uint8(altered[0])^1);
+        vm.etch(g,altered);
+        vm.expectRevert();this.verifyRuntime(g,expected);
+        altered=g.code;altered[0]=original[0];
+        altered[1254+31]=bytes1(uint8(altered[1254+31])^1);
+        vm.etch(g,altered);
+        vm.expectRevert();this.verifyRuntime(g,expected);
+        vm.etch(g,original);
+        // Wrong expected immutable also fails, even when runtime is restored.
+        expected[1254+31]=bytes1(uint8(expected[1254+31])^1);
+        vm.expectRevert();this.verifyRuntime(g,expected);
+        expected[1254+31]=original[1254+31];
+        this.verifyRuntime(g,expected);
     }
 }
