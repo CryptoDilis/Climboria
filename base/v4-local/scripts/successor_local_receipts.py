@@ -128,7 +128,7 @@ class LocalNode:
                 actual["blockNumber"]==receipt["blockNumber"]==block["number"] and h in block["transactions"],"receipt/block mismatch")
         require(actual["from"].lower()==sender and int(actual["nonce"],16)==n and
                 actual["input"].lower()==data.lower() and int(actual["value"],16)==0,"transaction plan mismatch")
-        require((actual["to"] or None)==target,"destination mismatch")
+        require((actual["to"].lower() if actual["to"] else None)==target,"destination mismatch")
         require(0<int(receipt["gasUsed"],16)<=int(actual["gas"],16)==GAS,"gas accounting mismatch")
         if len(self.rows)>1:
             prev=self.rows[-2]["block"]
@@ -138,6 +138,7 @@ class LocalNode:
         expected=create_address(sender,self.nonce(sender))
         receipt=self.send(label,sender,artifact["bytecode"]["object"]+args[2:])
         require(receipt["contractAddress"].lower()==expected,"CREATE prediction mismatch")
+        self.rows[-1]["runtimeSnapshots"]={expected:self.code(expected,receipt["blockNumber"])}
         return expected
 
 def experiment(out,descriptions,node):
@@ -208,6 +209,7 @@ def experiment(out,descriptions,node):
     record=keccak(encode("string,bytes32,address,bytes32,address,bytes32,bytes32,address[5]",
         "CLIMB_V4_LOCAL_SUCCESSOR_OWNER_CONSENT_SAFE_RECORD_V1",plan,wallet,PROXY,guard,keccak(guard_code),SINGLETON,array(owners)))
     require(node.read(factory,"record()",block=block)==record,"record mismatch")
+    node.rows[-1]["runtimeSnapshots"]={a:node.code(a,block) for a in (factory,source,wallet,guard,policy,stage,singleton,verifier)}
     return {"factory":factory,"wallet":wallet,"guard":guard,"plan":plan,"record":record,
         "owners":owners,"runtimeKeccak":{"controller":keccak(guard_code),"bootstrap":keccak(factory_code),
         "policy":keccak(policy_code),"electorate":source_hash,"wallet":PROXY,"stageVerifier":stage_hash},
@@ -223,7 +225,7 @@ def run(out,maps,checkout,directory):
     report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v1","checkout":checkout,
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO","chainId":CHAIN,
             "scope":"fresh local London Anvil; bootstrap only; no public finality or fees",
-            "transactionCount":len(node.rows),"verified":expected}
+            "transactionCount":len(node.rows),"receiptsSha256":hashlib.sha256((directory/"atomic-bootstrap-receipts.json").read_bytes()).hexdigest(),"verified":expected}
     (directory/"atomic-bootstrap-verification.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     print("V4_SUCCESSOR_ISOLATED_BOOTSTRAP_RECEIPTS",json.dumps(report,sort_keys=True),flush=True)
     return report
