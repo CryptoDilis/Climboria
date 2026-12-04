@@ -41,6 +41,10 @@ const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
 let observed={seconds:0,changed:false},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
+ if(view.closed){
+  if(character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
+  renderer.render(scene,camera);return;
+ }
  if(visual.clipName){
   observed.seconds=Math.max(observed.seconds,visual.seconds);
   observed.changed=observed.changed||bones.some((b,i)=>1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
@@ -122,7 +126,7 @@ async function run(id,mobile){
   if(mobile)await page.evaluate(()=>qa.abort());else await action('leave');
   await field('status','Session closed');
   const removed=await page.evaluate(()=>({geometry:qa.geometry(),visual:qa.visual()}));
-  assert.equal(removed.geometry.visible,false);assert.equal(removed.geometry.attached,false);assert.equal(removed.visual.closed,true);assert.equal(removed.geometry.triangles,0);assert.equal(removed.geometry.bank,false);assert.equal(removed.geometry.water,false);
+  assert.equal(removed.geometry.visible,false);assert.equal(removed.geometry.attached,false);assert.equal(removed.visual.closed,true);assert.equal(removed.geometry.bank,false);assert.equal(removed.geometry.water,false);assert.equal(removed.geometry.triangles,0,'closed-frame renderer must submit no triangles');
   const deadline=Date.now()+5000;
   while(!sockets[0].closed&&Date.now()<deadline)await sleep(25);
   assert.equal(sockets[0].closed,true);
