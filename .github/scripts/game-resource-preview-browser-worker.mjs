@@ -32,6 +32,7 @@ export default {async fetch(req,env){
   '/game/multiplayer/private-resource-client-controls-animation.mjs':['text/javascript',env.CI_ANIMATION],
   '/game/multiplayer/private-resource-client-controls-scene.mjs':['text/javascript',env.CI_SCENE],
   '/game/multiplayer/private-resource-client-controls-admission.mjs':['text/javascript',env.CI_ADMISSION],
+  '/game/multiplayer/private-game-preview-admission.mjs':['text/javascript',env.CI_SHARED_ADMISSION],
   '/game/multiplayer/private-resource-client-controls-entry.mjs':['text/javascript',env.CI_ENTRY],
   '/game/npc/npc-activity-clips.mjs':['text/javascript',env.CI_ACTIVITY_CLIPS],
  };
