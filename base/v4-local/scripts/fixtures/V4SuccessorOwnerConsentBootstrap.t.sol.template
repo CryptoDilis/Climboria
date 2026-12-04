@@ -679,6 +679,13 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         require(p.registryAddress.code.length==0&&p.principalAddress.code.length==0&&
             p.milestoneAddress.code.length==0&&p.daoAddress.code.length==0&&p.attestationAddress.code.length==0);
     }
+    function recordAncillary(string memory role,address predicted,address observed,bytes32 expectedHash) private {
+        require(predicted==observed&&observed.codehash==expectedHash);
+        emit log_named_bytes32(string.concat("SUCCESSOR_ANC_EXPECTED_",role,"Address"),asWord(predicted));
+        emit log_named_bytes32(string.concat("SUCCESSOR_ANC_OBSERVED_",role,"Address"),asWord(observed));
+        emit log_named_bytes32(string.concat("SUCCESSOR_ANC_EXPECTED_",role,"Runtime"),expectedHash);
+        emit log_named_bytes32(string.concat("SUCCESSOR_ANC_OBSERVED_",role,"Runtime"),observed.codehash);
+    }
     function verifyRegistryAndPrincipal(AncillaryPlan memory p) private {
         address asset=address(token);
         bytes32[3] memory rw=[asWord(asset),p.assetHash,bytes32(uint256(5))];
@@ -686,6 +693,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         rejectRuntimeMutations(p.registryAddress,registryCode);
         V4SharedEvidenceLocal registry=V4SharedEvidenceLocal(p.registryAddress);
         require(address(guard.registry())==p.registryAddress&&guard.registryHash()==keccak256(registryCode));
+        recordAncillary("registry",p.registryAddress,address(guard.registry()),keccak256(registryCode));
         uint256[5] memory ids=[uint256(1),2,5,6,8];
         for(uint256 i;i<5;++i){
             address r=vm.computeCreateAddress(asset,ids[i]+1);
@@ -698,6 +706,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         rejectRuntimeMutations(p.principalAddress,principalCode);
         V4CanonicalStakeRewardsLocal rewards=V4CanonicalStakeRewardsLocal(vm.computeCreateAddress(asset,1));
         require(address(rewards.principal())==p.principalAddress&&rewards.principalHash()==keccak256(principalCode));
+        recordAncillary("principal",p.principalAddress,address(rewards.principal()),keccak256(principalCode));
         require(rewards.tokenHash()==p.assetHash&&rewards.reviewer()==REVIEWER&&rewards.committed()==0&&rewards.paid()==0);
         require(V4CanonicalStakePrincipalLocal(p.principalAddress).totalLiability()==0&&token.balanceOf(p.principalAddress)==0);
     }
@@ -712,6 +721,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         require(address(mv.milestone())==p.milestoneAddress&&mv.policyHash()==keccak256(milestoneCode)&&guard.milestoneHash()==mv.policyHash());
         require(address(mv.registry())==p.registryAddress&&mv.registryHash()==p.registryAddress.codehash);
         require(V4MilestoneLocal(p.milestoneAddress).spent()==0);
+        recordAncillary("milestone",p.milestoneAddress,address(mv.milestone()),keccak256(milestoneCode));
         bytes32[7] memory dw=[asWord(p.sourceAddress),p.sourceHash,asWord(asset),p.assetHash,
             asWord(d),exactReserveHash(d,asset,p.controllerHash,6),bytes32(uint256(1000))];
         bytes memory daoCode=expected_dao(dw);
@@ -720,6 +730,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         require(address(dv.dao())==p.daoAddress&&dv.policyHash()==keccak256(daoCode)&&guard.daoHash()==dv.policyHash());
         require(address(dv.registry())==p.registryAddress&&dv.registryHash()==p.registryAddress.codehash);
         require(V4DaoAuthorizationLocal(p.daoAddress).spent()==0);
+        recordAncillary("dao",p.daoAddress,address(dv.dao()),keccak256(daoCode));
     }
     function verifyAttestationInstance(AncillaryPlan memory p) private {
         address asset=address(token);
@@ -737,6 +748,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         require(address(guard.witnessPolicy().attestation())==p.attestationAddress&&
             guard.witnessPolicy().attestationHash()==keccak256(attestationCode)&&
             guard.witnessPolicy().controllerHash()==p.controllerHash);
+        recordAncillary("attestation",p.attestationAddress,address(guard.witnessPolicy().attestation()),keccak256(attestationCode));
         V4BurnAwareWitnessAttestationLocal a=V4BurnAwareWitnessAttestationLocal(p.attestationAddress);
         require(a.witnesses(0)==vm.addr(0x45678)&&a.witnesses(1)==vm.addr(0x56789)&&a.witnesses(2)==vm.addr(0x67890));
     }
@@ -751,5 +763,13 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         verifyGovernanceInstances(p);
         verifyAttestationInstance(p);
         assertReserveBalances(0,0);
+        emit log_named_bytes32("SUCCESSOR_ANC_EXPECTED_controller",asWord(vm.computeCreateAddress(address(factory),3)));
+        emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_controller",asWord(address(guard)));
+        emit log_named_bytes32("SUCCESSOR_ANC_EXPECTED_controllerRuntime",p.controllerHash);
+        emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_controllerRuntime",address(guard).codehash);
+        emit log_named_bytes32("SUCCESSOR_ANC_EXPECTED_tokenRuntime",p.assetHash);
+        emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_tokenRuntime",address(token).codehash);
+        emit log_named_bytes32("SUCCESSOR_ANC_EXPECTED_token",asWord(vm.computeCreateAddress(address(stage),1)));
+        emit log_named_bytes32("SUCCESSOR_ANC_OBSERVED_token",asWord(address(token)));
     }
 }
