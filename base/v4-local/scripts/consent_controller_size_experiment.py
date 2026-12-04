@@ -121,7 +121,7 @@ def successor_provenance(modular, base):
     with tempfile.TemporaryDirectory(prefix="v4-successor-bootstrap-tests-") as d:
         tmp = pathlib.Path(d)
         result = subprocess.run(["forge","test","--match-contract","^V4SuccessorOwnerConsentBootstrapExperimentTest$",
-            "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
+            "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vvv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
         if result.returncode or not re.search(r"19 tests passed, 0 failed, 0 skipped",result.stdout):
