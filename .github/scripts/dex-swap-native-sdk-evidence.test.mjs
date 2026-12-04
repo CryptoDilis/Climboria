@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 // Source inventory, NOT an integrity attestation. The CDN entry point is
 // version-qualified but its bytes and full transitive graph are not verified.
@@ -33,7 +34,9 @@ function checkNativePage(source) {
   const signStart = source.indexOf("async function signAndExecuteJupiterSwap(){");
   assert.ok(prepareStart >= 0 && prepareEnd > prepareStart && signStart > prepareEnd, "Reviewed native functions required");
   const prepare = source.slice(prepareStart, prepareEnd);
-  const sign = source.slice(signStart);
+  const signEnd = source.indexOf("\nasync function requestJupiterQuote(){", signStart);
+  assert.ok(signEnd > signStart, "Reviewed signing function boundary required");
+  const sign = source.slice(signStart, signEnd);
   exactly(source, /https:\/\/esm\.sh\/@solana\/web3\.js[^'"\s)]+/g, [sdkUrl],
     "Exactly one reviewed version-qualified SDK URL, not a byte-integrity guarantee");
   exactly(prepare, /const web3=await import\([^;\r\n]+\);/g,
@@ -82,5 +85,39 @@ test("Frontend or backend native activation and duplicate declarations are refus
     [config, worker + "\nconst EXECUTION_SECURITY_REVIEW_COMPLETE = false;\n", wrangler]
   ]) {
     assert.throws(() => checkNativeOff(frontend, backend, deployment));
+  }
+});
+
+
+test("Actual native preparation and signing return before order requests or wallet calls with execution OFF", async () => {
+  for (const page of pages) {
+    const source = read(page);
+    const start = source.indexOf("function swapProxyReady(){");
+    const end = source.indexOf("\nasync function requestJupiterQuote(){", start);
+    assert.ok(start >= 0 && end > start);
+    const nodes = new Map();
+    let forbiddenCalls = 0;
+    const forbidden = () => { forbiddenCalls++; throw new Error("Native execution must not be reached"); };
+    const sandbox = {
+      $: id => {
+        if (!nodes.has(id)) nodes.set(id, { disabled: false, textContent: "" });
+        return nodes.get(id);
+      },
+      swapConfig: { proxyEnabled: true, apiBase: "https://api.climboria.fun", enabled: false },
+      selectedChain: "solana",
+      connectedWallet: "fixture",
+      walletProvider: { signTransaction: forbidden },
+      pendingSwapOrder: { context: { provider: { signTransaction: forbidden } } },
+      nativeSigning: false,
+      fetch: forbidden,
+      invalidateNativeOrder: forbidden
+    };
+    const functions = runInNewContext(source.slice(start, end) +
+      "\n({prepareJupiterSwap,signAndExecuteJupiterSwap})", sandbox);
+    await functions.prepareJupiterSwap();
+    assert.match(nodes.get("quoteStatus").textContent, /safely disabled/);
+    await functions.signAndExecuteJupiterSwap();
+    assert.match(nodes.get("quoteStatus").textContent, /not enabled/);
+    assert.equal(forbiddenCalls, 0);
   }
 });
