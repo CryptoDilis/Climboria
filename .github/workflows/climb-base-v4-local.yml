@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
-            node --test scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+            node --test --test-reporter=tap scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# pass 8' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# fail 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
