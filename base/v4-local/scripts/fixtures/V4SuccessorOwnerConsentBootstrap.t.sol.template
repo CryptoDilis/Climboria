@@ -482,8 +482,8 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         // MANIFEST_LOG_FIELDS
     }
 
-    // Local postbinding manifest: constructor-stage runtime observations are
-    // evidence, NOT independently authorized production runtime hashes.
+    // Local postbinding manifest: compiler-derived runtime reconstruction
+    // with synthetic constructor parameters, never production authorization.
     function fixedAllocation(uint256 i) private pure returns(uint256){
         uint256[11] memory amounts=[uint256(106666666560000),71111111040000,53333333280000,35555555520000,
             177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
@@ -507,6 +507,46 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
             p.stageAddress,p.asset,cfg,controllerHash,p.modules,p.hashes));
         p.manifest=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_GENESIS_LOCAL_V1",uint256(31337),p.asset,cfg,p.modules,p.hashes));
     }
+    function expectedAssetCode(address g,bytes32 controllerHash) private returns(bytes memory){
+        bytes32[3] memory words=[controllerHash,asWord(g),asWord(MARKETING)];
+        return expected_asset(words);
+    }
+    function expectedReserveCode(address asset,address g,bytes32 h,uint256 i) private returns(bytes memory){
+        bytes32 t=asWord(asset);bytes32 control=asWord(g);
+        if(i==0){
+            bytes32[4] memory words=[t,control,h,bytes32(START)];
+            return expected_stakeRewards(words);
+        }
+        if(i==1||i==2||i==8){
+            bytes32[5] memory words=[t,control,bytes32(START),h,bytes32(i)];
+            return expected_distribution(words);
+        }
+        if(i==5||i==6){
+            bytes32[4] memory words=[t,control,h,bytes32(i)];
+            return expected_governance(words);
+        }
+        if(i==3||i==4){
+            bytes32[2] memory words=[t,bytes32(i)];
+            return expected_closed(words);
+        }
+        if(i==7||i==9){
+            bytes32[7] memory words=[t,control,h,asWord(i==7?TEAM:ADVISOR),bytes32(i),bytes32(START),bytes32(fixedAllocation(i))];
+            return expected_vesting(words);
+        }
+        require(i==10);
+        bytes32[4] memory legacyWords=[t,control,h,legacyCommitment(asset)];
+        return expected_legacyReserve(legacyWords);
+    }
+    function exactAssetHash(address asset,bytes32 controllerHash) private returns(bytes32){
+        bytes memory expected=expectedAssetCode(address(guard),controllerHash);
+        this.verifyRuntime(asset,expected);
+        return keccak256(expected);
+    }
+    function exactReserveHash(address reserve,address asset,bytes32 controllerHash,uint256 i) private returns(bytes32){
+        bytes memory expected=expectedReserveCode(asset,address(guard),controllerHash,i);
+        this.verifyRuntime(reserve,expected);
+        return keccak256(expected);
+    }
     function expectedBoundManifest(BoundPlan memory p,bytes32 controllerHash) private returns(bytes32[57] memory a){
         require(address(stage)==p.stageAddress&&address(token)==p.asset);
         require(!token.burnEnabled()&&token.totalBurned()==0&&wallet.nonce()==0);
@@ -516,9 +556,9 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         }
         a[0]=bytes32(uint256(31337));a[1]=asWord(address(wallet));a[2]=asWord(address(guard));a[3]=controllerHash;
         a[4]=asWord(p.stageAddress);a[5]=asWord(p.asset);a[6]=p.plan;
-        // Capture exact constructor-stage token and reserve runtime identities
-        // before binding. Do not derive these hashes from postbinding getters.
-        a[7]=p.asset.codehash;a[8]=p.stageAddress.codehash;
+        // Reconstruct exact expected code, including immutable values, from
+        // canonical compiler templates and independent constructor inputs.
+        a[7]=exactAssetHash(p.asset,controllerHash);a[8]=p.stageAddress.codehash;
         require(a[8]==0xbbb7d0f791727cb14f472eae8851b29da87862602f2eec103a781a4f5a85e199);
         a[11]=asWord(MARKETING);a[12]=asWord(TEAM);a[13]=asWord(ADVISOR);
         a[14]=bytes32(uint256(888888888000000));a[15]=bytes32(0);a[16]=bytes32(uint256(1));
@@ -530,7 +570,7 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
             address r=vm.computeCreateAddress(p.asset,i+1);
             require(r.code.length!=0&&token.reserves(i)==r&&token.balanceOf(r)==fixedAllocation(i));
             uint256 j=24+i*3;
-            a[j]=asWord(r);a[j+1]=r.codehash;a[j+2]=bytes32(fixedAllocation(i));
+            a[j]=asWord(r);a[j+1]=exactReserveHash(r,p.asset,controllerHash,i);a[j+2]=bytes32(fixedAllocation(i));
             p.manifest=keccak256(abi.encode(p.manifest,i,r,a[j+1],fixedAllocation(i)));
             total+=fixedAllocation(i);
         }
@@ -581,5 +621,31 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         bytes32[57] memory observed=observedBoundManifest();
         for(uint256 i;i<57;++i)require(expected[i]==observed[i]);
         // BOUND_MANIFEST_LOG_FIELDS
+    }
+
+    function rejectRuntimeMutations(address instance,bytes memory expected) private {
+        this.verifyRuntime(instance,expected);
+        bytes memory original=instance.code;
+        bytes memory changed=instance.code;
+        changed[0]=bytes1(uint8(changed[0])^1);
+        vm.etch(instance,changed);
+        vm.expectRevert();this.verifyRuntime(instance,expected);
+        vm.etch(instance,original);
+        this.verifyRuntime(instance,expected);
+    }
+    function testSuccessorBoundAssetAndAllReserveRuntimeTamperRejection() public {
+        bytes memory controllerCode=exactRuntimeFixture();
+        bytes32 h=keccak256(controllerCode);
+        wallet=Safe(payable(factory.wallet()));guard=V4ConsentControllerSizeExperiment(factory.guard());
+        construct();
+        address asset=address(token);
+        submit(address(guard),abi.encodeCall(guard.bindGenesis,(binding())),surviving());
+        rejectRuntimeMutations(asset,expectedAssetCode(address(guard),h));
+        for(uint256 i;i<11;++i){
+            address r=vm.computeCreateAddress(asset,i+1);
+            require(token.reserves(i)==r);
+            rejectRuntimeMutations(r,expectedReserveCode(asset,address(guard),h,i));
+        }
+        assertReserveBalances(0,0);
     }
 }
