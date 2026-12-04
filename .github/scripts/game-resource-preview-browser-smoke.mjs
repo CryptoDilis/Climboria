@@ -12,10 +12,7 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 <script src="/__ci/three.js"></script><script src="/__ci/GLTFLoader.js"></script>
 <script type="module">
 import {attachPrivateResourceClientTransport} from '/game/multiplayer/private-resource-client-transport.mjs';
-import {mountPrivateResourcePanel} from '/game/multiplayer/private-resource-client-controls-panel.mjs';
-import {createPrivateResourceCharacterProjection} from '/game/multiplayer/private-resource-client-controls-projection.mjs';
-import {createPrivateResourceScenery} from '/game/multiplayer/private-resource-client-controls-scenery.mjs';
-import {createPrivateResourceActivityAnimation} from '/game/multiplayer/private-resource-client-controls-animation.mjs';
+import {mountPrivateResourceScene} from '/game/multiplayer/private-resource-client-controls-scene.mjs';
 const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);
 const T=window.THREE,scene=new T.Scene(),camera=new T.PerspectiveCamera(45,320/180,.1,100);
 const renderer=new T.WebGLRenderer({antialias:false});renderer.setSize(160,90);renderer.domElement.style.width='320px';renderer.domElement.style.height='180px';
@@ -27,24 +24,18 @@ let meshes=0;character.traverse(o=>{if(o.isMesh)meshes++});
 const height=new T.Box3().setFromObject(character).getSize(new T.Vector3()).y;
 if(!Number.isFinite(height)||height<=0||!meshes)throw Error('Missing Jarrell geometry');
 character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
-const offset=-new T.Box3().setFromObject(character).min.y;scene.add(character);
-const projection=createPrivateResourceCharacterProjection({root:character,footOffset:offset});
-const scenery=createPrivateResourceScenery({T,scene});
-const animation=createPrivateResourceActivityAnimation({T,root:gltf.scene});
+const offset=-new T.Box3().setFromObject(character).min.y;
 const observedActivity=new Map();
 const animatedBones=[];gltf.scene.traverse(b=>{if(b.isBone) animatedBones.push(b)});
 const bindPose=animatedBones.map(b=>b.quaternion.clone());
 let lastRendered='',lastScene='',lastDrawAt=-Infinity,lastObservedRevision=-1;
-function renderView(view){
- projection.render(view);scenery.render(view);animation.frame(view,performance.now());
- const anim=animation.audit();
+function renderView({view,animation:anim,scenery:visual}){
  if(anim.action&&anim.revision!==lastObservedRevision){
   lastObservedRevision=anim.revision;
   const changed=animatedBones.some((b,i)=>1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
   const previous=observedActivity.get(anim.action);
   observedActivity.set(anim.action,{clipName:anim.clipName,seconds:Math.max(previous?.seconds??0,anim.seconds),changed:changed||previous?.changed===true});
  }
- const visual=scenery.audit();
  const sceneKey=[character.visible,character.position.x,character.position.y,character.position.z,visual.visible,visual.resourceState,anim.action].join(',');
  const key=sceneKey+','+anim.revision;
  if(key===lastRendered)return;
@@ -63,16 +54,16 @@ const socket=new WebSocket('ws://'+location.host+'/ws',['climboria-resource-prev
 socket.addEventListener('message',function join(e){
  socket.removeEventListener('message',join);
  const packet=JSON.parse(e.data);
- const panel=mountPrivateResourcePanel({root:document.querySelector('#resource'),transport:attachPrivateResourceClientTransport(socket,packet),renderView});
- window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:scenery.audit,animation:animation.audit,activity:()=>Object.fromEntries(observedActivity),geometry(){
+ const panel=mountPrivateResourceScene({T,root:document.querySelector('#resource'),scene,character,rig:gltf.scene,footOffset:offset,transport:attachPrivateResourceClientTransport(socket,packet),draw:renderView});
+ window.qa={read:panel.read,socketState:()=>socket.readyState,scenery:panel.scenery,animation:panel.animation,host:panel.audit,activity:()=>Object.fromEntries(observedActivity),geometry(){
   character.updateMatrixWorld(true);
   return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,
    x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y,state:panel.read().state};
  }};
 });
 </script>`;
-const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION]=await Promise.all(
- ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs']
+const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_SCENE]=await Promise.all(
+ ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs','private-resource-client-controls-scene.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
 const CI_ACTIVITY_CLIPS=await readFile(resolve('game/npc/npc-activity-clips.mjs'),'utf8');
 let browser,mf;
@@ -83,7 +74,7 @@ async function start(site){
  mf=new Miniflare({host:'127.0.0.1',port:4178,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS,CI_SCENE},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,ORIGIN);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
@@ -136,7 +127,8 @@ async function player(stub,id,mobile){
  const finish=async()=>{
   await action('leave');await expectText('status','Session closed');
   await page.waitForFunction(()=>qa.socketState()===WebSocket.CLOSED,{},{timeout:5000});
-  const closed=await page.evaluate(()=>qa.geometry());assert.equal(closed.visible,false);assert.equal(closed.triangles,0);
+  const closed=await page.evaluate(()=>qa.geometry());assert.equal(closed.visible,false);assert.equal(closed.attached,false);assert.equal(closed.triangles,0);
+  assert.deepEqual(await page.evaluate(()=>qa.host()),{closed:true,attached:false});
   const ended=await page.evaluate(()=>qa.animation());assert.equal(ended.closed,true);assert.equal(ended.clipName,null);
   const visual=await page.evaluate(()=>qa.scenery());assert.equal(visual.closed,true);assert.equal(visual.attached,false);
   assert.ok(await control('gather').isDisabled());assert.ok(await control('harvest').isDisabled());
