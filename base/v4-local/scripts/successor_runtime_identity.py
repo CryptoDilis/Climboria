@@ -100,7 +100,17 @@ def generate(controller_artifact,bootstrap_artifact,canonical_out):
         (canonical_out/"V4BoundVestingLocal.sol/V4BoundVestingLocal.json",
          "vesting",("token","control","controlHash","beneficiary","reserveId","start","allocation"),None,"V4BoundVestingLocal.sol:V4BoundVestingLocal"),
         (canonical_out/"V4BurnAwareLegacyReserveLocal.sol/V4BurnAwareLegacyReserveLocal.json",
-         "legacyReserve",("token","controller","controllerHash","commitment"),None,"V4BurnAwareLegacyReserveLocal.sol:V4BurnAwareLegacyReserveLocal")]
+         "legacyReserve",("token","controller","controllerHash","commitment"),None,"V4BurnAwareLegacyReserveLocal.sol:V4BurnAwareLegacyReserveLocal"),
+        (canonical_out/"V4SharedEvidenceLocal.sol/V4SharedEvidenceLocal.json",
+         "registry",("token","tokenHash","memberCount"),None,"V4SharedEvidenceLocal.sol:V4SharedEvidenceLocal"),
+        (canonical_out/"V4CanonicalStakingLocal.sol/V4CanonicalStakePrincipalLocal.json",
+         "principal",("token","tokenHash","start","control","controlHash"),None,"V4CanonicalStakingLocal.sol:V4CanonicalStakePrincipalLocal"),
+        (canonical_out/"V4MilestoneLocal.sol/V4MilestoneLocal.json",
+         "milestone",("controller","controllerHash","reviewer","perMilestoneCap"),None,"V4MilestoneLocal.sol:V4MilestoneLocal"),
+        (canonical_out/"V4DaoAuthorizationLocal.sol/V4DaoAuthorizationLocal.json",
+         "dao",("source","sourceHash","token","tokenHash","controller","controllerHash","perActionCap"),None,"V4DaoAuthorizationLocal.sol:V4DaoAuthorizationLocal"),
+        (canonical_out/"V4BurnAwareWitnessAttestationLocal.sol/V4BurnAwareWitnessAttestationLocal.json",
+         "attestation",("controller","reserve","asset","controllerHash","assetHash","reserveHash","commitment","contextHash","domainSeparator"),None,"V4BurnAwareWitnessAttestationLocal.sol:V4BurnAwareWitnessAttestationLocal")]
     items=[template(path,label,fields,offsets) for path,label,fields,offsets,_ in specs]
     stage=template(canonical_out/"V4TransferGatedModularBindingVerifierLocal.sol/V4TransferGatedModularBindingVerifierLocal.json",
                    "stage",(),())
