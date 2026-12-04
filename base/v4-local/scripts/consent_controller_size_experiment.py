@@ -10,6 +10,7 @@ import tempfile
 from successor_runtime_identity import generate as generate_runtime_identity
 from successor_prebinding_manifest import capture as capture_manifest, solidity_logs as manifest_logs
 from successor_bound_manifest import capture as capture_bound_manifest, solidity_logs as bound_manifest_logs
+from successor_ancillary_manifest import capture as capture_ancillary_manifest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -138,6 +139,11 @@ def successor_provenance(modular, base):
     print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
     expected_bound, observed_bound, bound_report = capture_bound_manifest(result.stdout,checkout)
     print("V4_SUCCESSOR_BOUND_MANIFEST_EVIDENCE",json.dumps(bound_report,sort_keys=True),flush=True)
+    expected_ancillary, observed_ancillary, ancillary_report = capture_ancillary_manifest(result.stdout,checkout,expected_bound)
+    for key in ("wallet","controller","controllerRuntime","orderedOwnersHash","bootstrapRecord"):
+        if expected_manifest["fields"][key]!=expected_bound["fields"][key]:
+            raise ValueError("prebinding/bound identity mismatch: "+key)
+    print("V4_SUCCESSOR_ANCILLARY_MANIFEST_EVIDENCE",json.dumps(ancillary_report,sort_keys=True),flush=True)
     report = {"schema":"climb-v4-local-successor-provenance-experiment-v1",
               "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
               "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
@@ -150,6 +156,7 @@ def successor_provenance(modular, base):
               "scope":"two isolated compiler builds and nineteen synthetic local bootstrap, composition, runtime identity and manifest tests; no production authorization",
               "bootstrapTestsPassed":19,
               "boundManifest":bound_report,
+              "ancillaryManifest":ancillary_report,
               "prebindingManifest":manifest_report,
               "runtimeIdentityMap":runtime_map}
     print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
@@ -168,6 +175,9 @@ def successor_provenance(modular, base):
         for label,manifest in (("expected",expected_bound),("observed",observed_bound)):
             (directory/("bound-"+label+".json")).write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
         (directory/"bound-verification.json").write_text(json.dumps(bound_report,sort_keys=True,indent=2)+"\n")
+        for label,manifest in (("expected",expected_ancillary),("observed",observed_ancillary)):
+            (directory/("ancillary-"+label+".json")).write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
+        (directory/"ancillary-verification.json").write_text(json.dumps(ancillary_report,sort_keys=True,indent=2)+"\n")
 
 def main():
     if GENERATED.exists() or COMPACT.exists() or MODULAR_TEST.exists() or BOOTSTRAP.exists() or BOOTSTRAP_TEST.exists():
