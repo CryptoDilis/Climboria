@@ -69,6 +69,24 @@ def compiler_identity(path, args):
     report["runtimeImmutableReferences"] = artifact["deployedBytecode"].get("immutableReferences", {})
     return report
 
+def capture_call_gas(log):
+    labels=("ATOMIC_BOOTSTRAP","STAGE_CONSTRUCT","SAFE_BIND")
+    fields=("CALL","BYTES","ZERO","NONZERO","LONDON_INTRINSIC")
+    rows={label:{} for label in labels}
+    for label,field,value in re.findall(r"(?m)^\s*SUCCESSOR_GAS_([A-Z_]+?)_(CALL|BYTES|ZERO|NONZERO|LONDON_INTRINSIC): ([0-9]+)\s*$",log):
+        if label not in rows or field in rows[label]:
+            raise ValueError("unexpected or duplicate call gas evidence")
+        rows[label][field]=int(value)
+    for label,row in rows.items():
+        if set(row)!=set(fields) or row["CALL"]<=0 or row["BYTES"]<4 or row["ZERO"]+row["NONZERO"]!=row["BYTES"]:
+            raise ValueError("incomplete call evidence: "+label)
+        if row["LONDON_INTRINSIC"]!=21000+4*row["ZERO"]+16*row["NONZERO"]:
+            raise ValueError("invalid historical intrinsic calculation: "+label)
+    return {"scope":"nested synthetic London EVM calls; warm state and harness overhead possible",
+            "baseNetworkQualification":False,"receiptGasUsed":False,
+            "includesDependencyDeployments":False,"includesL1DataFees":False,
+            "calls":rows}
+
 def successor_provenance(modular, base):
     # Independent caches and outputs, with the same exact source paths/settings.
     compiled = {}
@@ -125,7 +143,7 @@ def successor_provenance(modular, base):
             "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vvv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
-        if result.returncode or not re.search(r"19 tests passed, 0 failed, 0 skipped",result.stdout):
+        if result.returncode or not re.search(r"20 tests passed, 0 failed, 0 skipped",result.stdout):
             raise RuntimeError("successor atomic bootstrap suite failed")
         # Prove the test actually used the identical compiler artifacts.
         for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
@@ -144,6 +162,8 @@ def successor_provenance(modular, base):
         if expected_manifest["fields"][key]!=expected_bound["fields"][key]:
             raise ValueError("prebinding/bound identity mismatch: "+key)
     print("V4_SUCCESSOR_ANCILLARY_MANIFEST_EVIDENCE",json.dumps(ancillary_report,sort_keys=True),flush=True)
+    call_gas = capture_call_gas(result.stdout)
+    print("V4_SUCCESSOR_LOCAL_CALL_GAS_EVIDENCE",json.dumps(call_gas,sort_keys=True),flush=True)
     report = {"schema":"climb-v4-local-successor-provenance-experiment-v1",
               "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
               "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
@@ -153,8 +173,9 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds and nineteen synthetic local bootstrap, composition, runtime identity and manifest tests; no production authorization",
-              "bootstrapTestsPassed":19,
+              "scope":"two isolated compiler builds and twenty synthetic local bootstrap, composition, runtime identity, manifest and gas evidence tests; no production authorization",
+              "bootstrapTestsPassed":20,
+              "localCallGas":call_gas,
               "boundManifest":bound_report,
               "ancillaryManifest":ancillary_report,
               "prebindingManifest":manifest_report,
