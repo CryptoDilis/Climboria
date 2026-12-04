@@ -4487,3 +4487,9 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1406](https://github.com/CryptoDilis/Climboria/pull/1406), exact candidate head `2d7126e4b2ccfca6136ee6a6b9496f191fb5d8d8`: [guard](https://github.com/CryptoDilis/Climboria/commit/c95641ff984252b59926b799aa745edafeea46d0), [regression tests](https://github.com/CryptoDilis/Climboria/commit/a875f52f846ca54b53e8bb95ed78dcb619bde4e7). Require canonical independent DEX and native OFF declarations and reviewed frontend/Wrangler release configuration before existing deploy workflow can mutate secrets or deploy. Source-OFF remains exempt from exact ON approval; unsafe source/config refused. Fixed-format checks, not general parsers, deployed-byte or account configuration evidence. No deploy workflow, Worker source, fee or gate changes. CI at observation: Validate Climboria in_progress ([run](https://github.com/CryptoDilis/Climboria/actions/runs/47264284933)).
 - NEXT: verify #1406 exact-head CI and merge only when green; R4c native SDK dependency provenance and remaining independently actionable release evidence. No manual production dispatch. DEX/Swap only.
+
+
+### 2026-12-04 UTC — R4b merged; R4c next
+
+- [#1406](https://github.com/CryptoDilis/Climboria/pull/1406), exact head `2d7126e4b2ccfca6136ee6a6b9496f191fb5d8d8`: 1/1 observed workflow successful ([Validate Climboria](https://github.com/CryptoDilis/Climboria/actions/runs/47264284933)). Refreshed mergeability true; squash merge `7551bab01e37e55f704e86ab979bfa2092c716a0`. No manual production dispatch or gate changes.
+- NEXT R4c: native SDK dependency provenance, distinguish audited local artifacts from unresolved transitive runtime integrity; add offline evidence checks without enabling trading. DEX/Swap only.
