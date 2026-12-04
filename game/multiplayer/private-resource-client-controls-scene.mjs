@@ -8,15 +8,16 @@ import {createPrivateResourceActivityAnimation} from './private-resource-client-
 // and rig. Never pass the live public player or share production inventory.
 const activeRoots=new WeakSet();
 const activeScenes=new WeakSet();
+const activePanels=new WeakSet();
 export function mountPrivateResourceScene({T,root,scene,character,rig,footOffset,transport,draw,clock=()=>performance.now()}={}){
- if(typeof scene?.add!=='function'||typeof scene.remove!=='function'||character?.parent!==null||
+ if(!root||typeof root!=='object'||typeof scene?.add!=='function'||typeof scene.remove!=='function'||character?.parent!==null||
     typeof character.traverse!=='function'||!rig||typeof draw!=='function'||typeof clock!=='function'||
-    activeRoots.has(character)||activeScenes.has(scene))
+    activeRoots.has(character)||activeScenes.has(scene)||activePanels.has(root))
   throw Error('Dedicated unattached resource character and scene required');
  let containsRig=false;
  character.traverse(node=>{if(node===rig)containsRig=true});
  if(!containsRig)throw Error('Resource animation rig must belong to the dedicated character');
- activeRoots.add(character);activeScenes.add(scene);
+ activeRoots.add(character);activeScenes.add(scene);activePanels.add(root);
  let projection,scenery,animation,panel,closed=false,attached=false;
  function cleanup(){
   if(closed)return;
@@ -25,7 +26,7 @@ export function mountPrivateResourceScene({T,root,scene,character,rig,footOffset
    try{animation?.close()}finally{
     try{scenery?.close()}finally{
      try{if(attached)scene.remove(character)}finally{
-      activeRoots.delete(character);activeScenes.delete(scene);attached=false;
+      activeRoots.delete(character);activeScenes.delete(scene);activePanels.delete(root);attached=false;
      }
     }
    }
