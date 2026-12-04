@@ -5,8 +5,9 @@ import {createPrivateResourceSessionCommands} from "./private-resource-session-c
 
 const SESSION='gathering-session-001',ACCOUNT='gathering-account-001',SEED='gathering-seed-001';
 function setup(){
- let now=0,serial=0,registered=true,rows=new Map();
+ let now=0,serial=0,registered=true,rows=new Map(),transactions=0;
  const storage={async transaction(fn){
+  transactions++;
   const staged=structuredClone(rows);
   const result=await fn({get:key=>staged.get(key),put:(key,value)=>staged.set(key,structuredClone(value))});
   rows=staged;return result;
@@ -17,7 +18,7 @@ function setup(){
   resolveItem:id=>['wood','fiber'].includes(id)?{id,weightGrams:500,stackLimit:3}:null,
   resolveSeed:(intent,roomId)=>intent===SEED?{intent,roomId,accountId:ACCOUNT,verified:true,backpack:[]}:null,
  });
- return {make,step:(r,ms=50)=>{now+=ms;return r.tick()},revoke:()=>{registered=false}};
+ return {make,step:(r,ms=50)=>{now+=ms;return r.tick()},revoke:()=>{registered=false},transactions:()=>transactions};
 }
 test('authored grounded gathering spends the node and deposits wood with durable regrowth',async()=>{
  const f=setup(),r=f.make();
@@ -104,4 +105,34 @@ test('protected session commands expose only admitted movement, actions and back
  assert.equal((await resumed.receive('{"type":"inspect"}')).backpack.stacks[0].quantity,1);
  f.revoke();
  assert.equal((await resumed.receive('{"type":"inspect"}')).reason,'unverified-resource-owner');
+});
+
+test('idle growth skips durable transactions; new crops grow and restart restores pending growth',async()=>{
+ const f=setup(),r=f.make();
+ assert.equal((await r.initializeBackpack(SEED)).ok,true);
+ assert.equal(r.join(SESSION,'farm-plot').ok,true);
+ for(let n=0;n<11;n++)await f.step(r);
+ const idle=f.transactions();
+ for(let n=0;n<30;n++)assert.equal((await f.step(r)).ok,true);
+ assert.equal(f.transactions(),idle,'ready world must not write or read on idle growth ticks');
+ assert.equal(r.begin(SESSION,'plant').ok,true);
+ for(let n=0;n<4;n++)await f.step(r);
+ const planted=await r.inspect(SESSION);
+ assert.equal(planted.plot,'growing');
+ r.leave(SESSION);
+ const restarted=f.make();
+ assert.equal(restarted.join(SESSION,'farm-plot').ok,true);
+ for(let n=0;n<31;n++)await f.step(restarted);
+ const ripe=await restarted.inspect(SESSION);
+ assert.equal(ripe.plot,'ripe');
+ assert.equal(ripe.tick-planted.tick,3,'exactly three committed growth steps');
+ const settled=f.transactions();
+ for(let n=0;n<20;n++)await f.step(restarted);
+ assert.equal(f.transactions(),settled,'ripe crop must not keep advancing the ledger');
+ assert.equal(restarted.begin(SESSION,'harvest').ok,true);
+ for(let n=0;n<3;n++)await f.step(restarted);
+ const result=(await f.step(restarted)).awards[0].result;
+ assert.equal(result.award.itemId,'fiber');
+ assert.equal(result.plot,'empty');
+ assert.equal((await restarted.inspectBackpack(SESSION)).backpack.stacks[0].quantity,1);
 });
