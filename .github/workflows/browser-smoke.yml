@@ -151,7 +151,7 @@ jobs:
               // Otherwise a late boot response can overwrite the search response in state.pairs.
               await dexPage.waitForFunction(() => {
                 const status=document.querySelector('#status')?.textContent||'';
-                return status==='Live provider connection · Solana pairs only' || status==='Market data temporarily unavailable';
+                return status==='Live provider connection · Solana pairs only' || status==='Partial Solana market discovery · some sources unavailable' || status==='Market data temporarily unavailable';
               },null,{timeout:15000}).catch(async error=>{
                 const diagnostics=await dexPage.evaluate(()=>({status:document.querySelector('#status')?.textContent,coverage:document.querySelector('#coverage')?.textContent,updated:document.querySelector('#updated')?.textContent}));
                 throw new Error('DEX initial market bootstrap did not settle before search fixture: '+JSON.stringify(diagnostics)+' cause='+error.message);
