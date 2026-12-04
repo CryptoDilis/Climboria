@@ -106,6 +106,45 @@ jobs:
           node --test scripts/review_bundle_verify.test.mjs
       - name: Measure isolated consent-controller compiler size
         run: python3 scripts/consent_controller_size_experiment.py
+      - name: Authenticate signed successor evidence with synthetic review keys
+        run: |
+          set -euo pipefail
+          V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
+            node --test scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Eq '^# pass 8      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-successor-provenance-experiment
+          path: ${{ runner.temp }}/v4-successor-experiment/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-reproducible-artifacts
+          path: ${{ runner.temp }}/v4-artifacts/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-local-genesis-tests
+          path: ${{ runner.temp }}/v4-genesis-tests.log
+          if-no-files-found: error
+ "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Eq '^# fail 0      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-successor-provenance-experiment
+          path: ${{ runner.temp }}/v4-successor-experiment/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-reproducible-artifacts
+          path: ${{ runner.temp }}/v4-artifacts/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-local-genesis-tests
+          path: ${{ runner.temp }}/v4-genesis-tests.log
+          if-no-files-found: error
+ "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-successor-provenance-experiment
