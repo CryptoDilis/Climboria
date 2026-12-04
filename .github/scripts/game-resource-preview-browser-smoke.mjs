@@ -61,6 +61,15 @@ window.startResourceFixture=async function(token){
  delete window.startResourceFixture;
 };
 </script>`;
+const CI_OBSERVER=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main>Private resource peer (CI only)</main>
+<script type="module">
+import {connectPrivateResourcePreview} from '/game/multiplayer/private-resource-client-controls-admission.mjs';
+window.startObserver=async token=>{
+ const transport=await connectPrivateResourcePreview({getAccessToken:()=>token});
+ window.peer=Object.freeze({inspect:transport.inspect,status:transport.status,begin:transport.begin,close:transport.close});
+ delete window.startObserver;
+};
+</script>`;
 const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_SCENE,CI_ADMISSION,CI_ENTRY]=await Promise.all(
  ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs','private-resource-client-controls-scene.mjs','private-resource-client-controls-admission.mjs','private-resource-client-controls-entry.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
@@ -73,10 +82,53 @@ async function start(site){
  mf=new Miniflare({host:'127.0.0.1',port:4178,https:true,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),SUPABASE_PUBLISHABLE_KEY:'fixture-key-1234567890',CI_PAGE:html,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS,CI_SCENE,CI_ADMISSION,CI_ENTRY},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),SUPABASE_PUBLISHABLE_KEY:'fixture-key-1234567890',CI_PAGE:html,CI_OBSERVER,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS,CI_SCENE,CI_ADMISSION,CI_ENTRY},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,LOCAL);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
+}
+async function observer(id){
+ const context=await browser.newContext({ignoreHTTPSErrors:true,serviceWorkers:'block',viewport:{width:800,height:600}});
+ await context.route('**/*',route=>new URL(route.request().url()).origin===ORIGIN?route.continue():route.abort());
+ const page=await context.newPage(),errors=[],sockets=[];
+ page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,250)));
+ page.on('websocket',socket=>{const record={url:socket.url(),closed:false};sockets.push(record);socket.on('close',()=>{record.closed=true})});
+ const response=await page.goto(ORIGIN+'/__resource_observer_ci__');
+ assert.equal(response.status(),200);
+ const address=await response.serverAddr();assert.equal(address?.ipAddress,'127.0.0.1');assert.equal(address?.port,4178);
+ await page.waitForFunction(()=>typeof window.startObserver==='function');
+ const [admission]=await Promise.all([page.waitForResponse(r=>r.url()===ORIGIN+'/ticket'&&r.request().method()==='POST'),page.evaluate(token=>window.startObserver(token),id===A?'fixture.registered.a':'fixture.registered.b')]);
+ assert.equal(admission.status(),200);const peer=await admission.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4178);
+ assert.equal(sockets.length,1);assert.equal(sockets[0].url,'wss://game-resource-preview.climboria.fun/ws');
+ const call=async(method,arg)=>page.evaluate(({method,arg})=>window.peer[method](arg),{method,arg});
+ const inspect=async()=>{
+  const result=await call('inspect');assert.equal(result.ok,true);return result;
+ };
+ const expectPlot=async(plot,ownedByYou)=>{
+  const deadline=Date.now()+6000;
+  for(;;){
+   const result=await inspect();
+   if(result.world.plot===plot){assert.equal(result.world.ownedByYou,ownedByYou);return result}
+   assert.ok(Date.now()<deadline,'peer did not observe expected crop stage: '+plot);
+   await new Promise(r=>setTimeout(r,150));
+  }
+ };
+ const attempt=async(action,reason)=>{
+  const started=await call('begin',action);assert.equal(started.ok,true);
+  const deadline=Date.now()+5000;
+  for(;;){
+   await new Promise(r=>setTimeout(r,150));
+   const status=await call('status');assert.equal(status.ok,true);
+   if(status.pendingAction===null){assert.deepEqual(status.completion,{ok:false,reason});return}
+   assert.ok(Date.now()<deadline,'peer attempt did not settle');
+  }
+ };
+ const finish=async()=>{
+  await call('close');const deadline=Date.now()+5000;
+  while(!sockets[0].closed&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
+  assert.equal(sockets[0].closed,true);assert.deepEqual(errors,[]);await context.close();
+ };
+ return {inspect,expectPlot,attempt,finish};
 }
 async function player(id,mobile){
  // Trust the self-signed certificate only in this isolated Chromium context.
@@ -176,7 +228,9 @@ try{
  await mf.dispose();mf=null;
 
  await start('farm-plot');
+ const peer=await observer(A);
  const touch=await player(B,true);
+ const before=await peer.expectPlot('empty',false);assert.equal(before.backpack.occupied,0);
  await touch.expectText('inventory','Wood: 0 · Fiber: 0');
  await touch.expectText('world','Crop empty');
  assert.equal((await touch.scenery()).visiblePlants,0);
@@ -188,6 +242,13 @@ try{
  assert.ok(await touch.control('harvest').isDisabled());
  await touch.expectText('world','Crop ripe');
  const ripe=await touch.scenery();assert.equal(ripe.resourceState,'ripe');assert.equal(ripe.visiblePlants,9);
+ const otherCrop=await peer.expectPlot('ripe',false);assert.equal(otherCrop.backpack.occupied,0);
+ // Deliberately bypass only client button eligibility via the admitted transport.
+ // The same production-candidate server must reject non-owner harvest and clear.
+ await peer.attempt('harvest','resource-plot-not-owned');
+ await peer.attempt('clear','resource-plot-not-owned');
+ const unchanged=await peer.expectPlot('ripe',false);assert.equal(unchanged.backpack.occupied,0);
+ await touch.expectText('world','Crop ripe');
  await touch.action('harvest');
  await touch.expectText('inventory','Wood: 0 · Fiber: 1');
  await touch.expectText('world','Crop empty');
@@ -197,6 +258,9 @@ try{
  assert.ok(await touch.control('harvest').isDisabled());
  assert.equal(await touch.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await touch.geometry();
+ const after=await peer.expectPlot('empty',false);assert.equal(after.backpack.occupied,0);
  await touch.finish();
- console.log('PASS: actual HTTPS ticket and WSS admission through isolated Worker with synthetic registered accounts; native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection and authored resource scenery and server-confirmed skeletal activity, private DO WebSockets, server gathering, timed farming and authoritative backpack reconciliation');
+ const remaining=await peer.inspect();assert.equal(remaining.backpack.occupied,0);
+ await peer.finish();
+ console.log('PASS: actual HTTPS ticket and WSS admission through isolated Worker with synthetic registered accounts; native desktop keyboard and landscape touch resource panel, actual Jarrell GLB projection and authored resource scenery and server-confirmed skeletal activity, private DO WebSockets, server gathering, timed farming, simultaneous two-account crop ownership denials and isolated backpacks');
 }finally{if(browser)await browser.close();if(mf)await mf.dispose()}
