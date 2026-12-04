@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {FILES,makeEvidence,evidenceBytes,evidenceId,verifyEvidence} from './successor_signed_evidence.mjs';
+
+// Required real CI-generated local fixture artifacts, not invented block observations.
+const dir=process.env.V4_SUCCESSOR_EVIDENCE_DIR;
+if(!dir)throw new Error('V4_SUCCESSOR_EVIDENCE_DIR required');
+const files=FILES.map(n=>readFileSync(join(dir,n)));
+const checkout=JSON.parse(files[6].toString('utf8')).checkout;
+const doc=makeEvidence(checkout,files);
+const pair=()=>{const k=generateKeyPairSync('ed25519');return {...k,key:k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex')};};
+const pairs=[pair(),pair(),pair()],keys=pairs.map(k=>k.key);
+const signed=(d=doc,ks=pairs)=>ks.map(k=>({key:k.key,signature:sign(null,evidenceBytes(d),k.privateKey).toString('hex')}));
+const rows=signed(),id=evidenceId(doc);
+const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
+
+test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
+ const result=check();
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,7);
+ assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
+ assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
+ assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
+ const write=(name,value)=>writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
+ write('signed-evidence.json',doc);write('signed-evidence-signatures.json',rows);
+ write('synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys});
+ write('signed-evidence-verification.json',result);
+});
+test('every individual evidence file is independently hash-bound',()=>{
+ for(let i=0;i<files.length;++i){
+  const changed=files.map(x=>Buffer.from(x));changed[i][0]^=1;
+  assert.throws(()=>check(doc,rows,id,keys,changed),/EVIDENCE_FILE_MISMATCH/);
+ }
+});
+test('unanimously signed substitution cannot replace independently pinned package id',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const alternate=JSON.parse(changed[0]);alternate.fields.plan='0x'+'a'.repeat(64);
+ changed[0]=Buffer.from(JSON.stringify(alternate));changed[1]=Buffer.from(changed[0]);
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),id,keys,changed),/EXTERNAL_EVIDENCE_MISMATCH/);
+ assert.throws(()=>check(doc,rows,'0'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
+});
+test('missing duplicated foreign or weak reviewer keys fail closed',()=>{
+ assert.throws(()=>check(doc,rows.slice(0,2)),/INVALID_SHAPE/);
+ assert.throws(()=>check(doc,[rows[0],rows[0],rows[2]]),/UNTRUSTED_OR_DUPLICATE_REVIEWER/);
+ assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
+ assert.throws(()=>check(doc,signed(doc,[pairs[0],pairs[1],pair()])),/UNTRUSTED_OR_DUPLICATE_REVIEWER/);
+ assert.throws(()=>check(doc,rows,id,[keys[0],keys[1],'01'+'00'.repeat(31)]),/INVALID_SOURCE_KEY/);
+});
+test('cross-document signatures and substituted reviewer signature denied',()=>{
+ const d={...doc,checkout:'a'.repeat(40)};
+ assert.throws(()=>check(doc,signed(d)),/INVALID_REVIEW_SIGNATURE/);
+ const s=[...rows];s[0]={...s[0],signature:s[1].signature};
+ assert.throws(()=>check(doc,s),/INVALID_REVIEW_SIGNATURE/);
+});
+test('local evidence cannot assert public chain, same-block finality or authorization',()=>{
+ for(const patch of [{chainId:'8453'},{chainId:'84532'},{releaseStatus:'GO'},
+  {observationScope:'FINALIZED_BASE_BLOCK'},{authorization:'true'}]){
+  assert.throws(()=>evidenceBytes({...doc,...patch}));
+ }
+ assert.throws(()=>evidenceBytes({...doc,boundObserved:'b'.repeat(64)}),/EXPECTED_OBSERVED_MISMATCH/);
+});
+test('accessor and proxy shapes are denied without executing their code',()=>{
+ let calls=0;const d={...doc};
+ Object.defineProperty(d,'checkout',{get(){calls++;return checkout;}});
+ assert.throws(()=>check(d),/INVALID_SHAPE/);
+ const proxy=new Proxy(doc,{getPrototypeOf(){calls++;return Object.prototype;}});
+ assert.throws(()=>check(proxy),/INVALID_SHAPE/);
+ const s=[...rows];Object.defineProperty(s,'0',{get(){calls++;return rows[0];}});
+ assert.throws(()=>check(doc,s),/INVALID_SHAPE/);assert.equal(calls,0);
+});
+test('signed files with a mismatched checkout or scope are denied even under new pins',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);provenance.checkout='b'.repeat(40);
+ changed[6]=Buffer.from(JSON.stringify(provenance));const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/EVIDENCE_SCOPE_MISMATCH/);
+});
