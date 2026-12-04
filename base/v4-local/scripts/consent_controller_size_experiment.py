@@ -124,7 +124,7 @@ def successor_provenance(modular, base):
             "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
-        if result.returncode or not re.search(r"18 tests passed, 0 failed, 0 skipped",result.stdout):
+        if result.returncode or not re.search(r"19 tests passed, 0 failed, 0 skipped",result.stdout):
             raise RuntimeError("successor atomic bootstrap suite failed")
         # Prove the test actually used the identical compiler artifacts.
         for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
@@ -147,8 +147,8 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds and eighteen synthetic local bootstrap, composition, runtime identity and manifest tests; no production authorization",
-              "bootstrapTestsPassed":18,
+              "scope":"two isolated compiler builds and nineteen synthetic local bootstrap, composition, runtime identity and manifest tests; no production authorization",
+              "bootstrapTestsPassed":19,
               "boundManifest":bound_report,
               "prebindingManifest":manifest_report,
               "runtimeIdentityMap":runtime_map}
