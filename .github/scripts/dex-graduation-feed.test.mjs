@@ -174,3 +174,55 @@ test("graduation market list cannot borrow a different pool's metrics or invent 
   assert.equal(filtered()[0].pairAddress,null);
   assert.equal(filtered()[0].priceUsd,undefined);
 });
+
+
+test("Solana background refresh cannot erase current search or overwrite its status",async()=>{
+  const numbers=html.slice(html.indexOf("const fmt="),html.indexOf("async function get("));
+  const identities=html.slice(html.indexOf("function solanaAddressShape("),html.indexOf("function validBaseMarketPair("));
+  const boot=html.slice(html.indexOf("async function load(){"),html.indexOf("function filtered(){"));
+  const search=html.slice(html.indexOf("let dexSearchRequestId=0"),html.indexOf("$('mobileMarketMore').addEventListener"));
+  const nodes=Object.fromEntries(["status","profileCount","pairCount","topVolume","updated"].map(k=>[k,{textContent:"",classList:{remove(){}}}]));
+  const mint="So11111111111111111111111111111111111111112";
+  const other="11111111111111111111111111111111";
+  const pool="22222222222222222222222222222222";
+  const row={chainId:"solana",pairAddress:pool,baseToken:{address:mint,symbol:"SOL"},quoteToken:{address:other},liquidity:{usd:20}};
+  const state={busy:false,search:"SOL",pairs:[],profiles:[],solanaBootRows:[],solanaSearchRows:[],solanaSearchComplete:false};
+  let release,mode="normal";
+  const get=async path=>{
+    if(path==="/token-profiles/latest/v1")return [];
+    if(path.includes("q=SOL")&&mode==="normal")return new Promise(resolve=>release=resolve);
+    if(path.includes("q=SOL")&&mode==="conflict")return {pairs:[{...row,baseToken:{address:other},quoteToken:{address:mint}}]};
+    if(path.includes("q=SOL")&&mode==="search")return {pairs:[row]};
+    if(mode==="failed")return {pairs:null};
+    return {pairs:[]};
+  };
+  const api=new Function("state","$","get","render","renderProfiles","refreshGraduations",numbers+identities+boot+search+
+    ";return {load,rebuildSolanaMarketRows,search:query=>discoverDexSearch(query,++dexSearchRequestId)};")(state,k=>nodes[k],get,()=>{},()=>{},()=>{});
+  const pending=api.load();
+  mode="search";await api.search("SOL");
+  assert.equal(state.pairs.length,1);assert.match(nodes.status.textContent,/Live token search complete/);
+  release({pairs:[]});await pending;
+  assert.equal(state.pairs.length,1);assert.match(nodes.status.textContent,/Live token search complete/);
+  mode="conflict";await api.load();
+  assert.equal(state.pairs.length,0);assert.match(nodes.status.textContent,/No consistent pool/);
+  mode="failed";await api.load();
+  assert.equal(state.pairs.length,0);assert.match(state.loadError,/All Solana market discovery requests failed/);
+  mode="search";await api.load();
+  assert.equal(state.pairs.length,1);assert.equal(state.loadError,null);
+  assert.match(nodes.status.textContent,/Live token search complete/);
+});
+
+test("Solana discovery distinguishes malformed provider response from valid empty response",async()=>{
+  const numbers=html.slice(html.indexOf("const fmt="),html.indexOf("async function get("));
+  const identities=html.slice(html.indexOf("function solanaAddressShape("),html.indexOf("function validBaseMarketPair("));
+  const boot=html.slice(html.indexOf("async function load(){"),html.indexOf("function filtered(){"));
+  const nodes=Object.fromEntries(["status","profileCount","pairCount","topVolume","updated"].map(k=>[k,{textContent:"",classList:{remove(){}}}]));
+  const row={chainId:"solana",pairAddress:"22222222222222222222222222222222",baseToken:{address:"So11111111111111111111111111111111111111112"},quoteToken:{address:"11111111111111111111111111111111"}};
+  const state={busy:false,search:"",profiles:[],pairs:[row],solanaBootRows:[row],solanaSearchRows:[]};
+  let mode="failed";
+  const get=async path=>path.includes("profiles")?[]:mode==="failed"?{pairs:null}:mode==="partial"&&path.includes("q=SOL")?{pairs:null}:{pairs:[]};
+  const load=new Function("state","$","get","render","renderProfiles","refreshGraduations",numbers+identities+boot+";return load;")(state,k=>nodes[k],get,()=>{},()=>{},()=>{});
+  await load();assert.equal(state.pairs.length,1);assert.match(nodes.status.textContent,/temporarily unavailable/);
+  mode="partial";await load();assert.equal(state.pairs.length,0);assert.equal(state.solanaPartialFailures,1);assert.match(nodes.status.textContent,/Partial Solana/);
+  mode="empty";await load();assert.equal(state.solanaPartialFailures,0);assert.equal(state.loadError,null);assert.match(nodes.status.textContent,/Live provider connection/);
+});
