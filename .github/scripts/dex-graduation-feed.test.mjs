@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 
 // Exercise the real inline DEX graduation collector, not a copied implementation.
 const html = readFileSync(new URL("../../dex/index.html", import.meta.url), "utf8");
-const begin = html.indexOf("async function loadGraduations(){");
+const begin = html.indexOf("async function refreshGraduations(){");
 const end = html.indexOf("\nfunction graduationAge(", begin);
 assert.ok(begin > 0 && end > begin, "DEX graduation collector must be present");
 const collector = html.slice(begin, end);
-const makeCollector = new Function("state", "fetch", "utcDayOffset", "normalizeGraduation",
-  collector + "\nreturn loadGraduations;");
+const makeCollector = new Function("state", "fetch", "utcDayOffset", "normalizeGraduation", "render",
+  collector + "\nreturn {loadGraduations,refreshGraduations};");
 
 const recent = mint => ({mint, graduatedAt:Date.now()-10_000});
 const source = (today, yesterday) => async url => {
@@ -17,7 +17,7 @@ const source = (today, yesterday) => async url => {
   if (result instanceof Error) throw result;
   return {ok:result!==404, status:result===404?404:200, json:async()=>result};
 };
-const load = (state, today, yesterday) => makeCollector(state, source(today,yesterday), offset=>offset===0?"today":"yesterday", value=>value);
+const load = (state, today, yesterday) => makeCollector(state, source(today,yesterday), offset=>offset===0?"today":"yesterday", value=>value,()=>{}).loadGraduations;
 
 test("one missing daily file keeps independently verified graduation rows, explicitly partial", async () => {
   const state={graduations:[],graduationStatus:"unavailable"};
@@ -42,7 +42,8 @@ test("two successful empty days are genuinely connected but contain no invented 
 
 test("duplicates and out-of-window graduation timestamps are filtered", async () => {
   const state={graduations:[],graduationStatus:"unavailable"};
-  await load(state,[recent("A"),recent("A"),{mint:"Old",graduatedAt:Date.now()-3*86400000}],{graduations:[recent("B")]})();
+  const a=recent("A");
+  await load(state,[a,{...a},{mint:"Old",graduatedAt:Date.now()-3*86400000}],{graduations:[recent("B")]})();
   assert.equal(state.graduationStatus,"connected");
   assert.deepEqual(state.graduations.map(x=>x.mint).sort(),["A","B"]);
 });
@@ -58,14 +59,14 @@ test("malformed provider JSON is not counted as verified feed coverage", async (
 
 test("real DEX render path distinguishes unavailable and partial graduated feed states", () => {
   assert.match(html, /graduationStatus==='partial'/);
-  assert.match(html, /Graduation feed temporarily unavailable\. No verified graduations to show\./);
-  assert.match(html, /state\.graduations=\[\];console\.warn\('Climboria graduation feed unavailable'/);
+  assert.match(html, /Graduation feed temporarily unavailable\. No provider-reported graduations to show\./);
+  assert.match(html, /state\.graduations=\[\];state\.graduationConflicts=0;\s*console\.warn\('Climboria graduation feed unavailable'/);
 });
 
 test("real graduation normalizer rejects invented launch time and malformed identity", () => {
   const numberSource=html.slice(html.indexOf("const reportedPoolNumber="),html.indexOf("const esc=s=>"));
   const addressSource=html.slice(html.indexOf("function solanaAddressShape("),html.indexOf("function solPairs("));
-  const normalizer=html.slice(html.indexOf("function pick(obj,keys)"),html.indexOf("async function loadGraduations(){"));
+  const normalizer=html.slice(html.indexOf("function pick(obj,keys)"),html.indexOf("async function refreshGraduations(){",html.indexOf("function pick(obj,keys)")));
   const normalize=new Function(numberSource+addressSource+
     "const baseMarketLabel=(v,f)=>typeof v==='string'&&v.trim()?v.trim().slice(0,120):f;"+
     normalizer+";return normalizeGraduation;")();
@@ -114,4 +115,62 @@ test("real market list excludes coerced metrics from ranking and renders unavail
   state.mode="trending";state.pairs=[row,{...row,baseToken:{...row.baseToken,address:"11111111111111111111111111111111"},volume:{h24:0}}];
   assert.equal(api.filtered()[0].volume.h24,0);
   api.render();assert.ok(nodes.rows.innerHTML.includes("$0.000000"));
+});
+
+
+test("graduation identity conflicts are withheld regardless of input order",async()=>{
+  const a={...recent("A"),pool:"poolA",launchAt:Date.now()-100000};
+  for(const other of [{...a,pool:"poolB"},{...a,graduatedAt:a.graduatedAt-86400000},{...a,launchAt:a.launchAt-1000}]){
+    for(const [first,second] of [[a,other],[other,a]]){
+      const state={graduations:[]};
+      await load(state,[first,recent("B")],[second])();
+      assert.deepEqual(state.graduations.map(x=>x.mint),["B"]);
+      assert.equal(state.graduationConflicts,1);
+    }
+  }
+  const state={graduations:[]};
+  await load(state,[{...a,pool:null,launchAt:null}], [a])();
+  assert.equal(state.graduations[0].pool,a.pool);
+  assert.equal(state.graduations[0].launchAt,a.launchAt);
+  assert.equal(state.graduationConflicts,0);
+});
+
+test("late graduation success or failure cannot overwrite the newer refresh",async()=>{
+  for(const oldFails of [true,false]){
+    const pending=[];
+    const state={graduations:[],mode:"newlyGraduated"};
+    let renders=0;
+    const api=makeCollector(state,()=>new Promise(resolve=>pending.push(resolve)),offset=>offset===0?"today":"yesterday",value=>value,()=>renders++);
+    const old=api.refreshGraduations();
+    const current=api.refreshGraduations();
+    const ok=rows=>({ok:true,json:async()=>rows});
+    pending[2](ok([recent("New")]));
+    pending[3](ok([]));
+    await current;
+    const response=oldFails?{ok:false}:ok([recent("Old")]);
+    pending[0](response);pending[1](response);
+    await old;
+    assert.deepEqual(state.graduations.map(x=>x.mint),["New"]);
+    assert.equal(state.graduationStatus,"connected");
+    assert.equal(renders,1);
+  }
+});
+
+test("graduation market list cannot borrow a different pool's metrics or invent venue",()=>{
+  const source=html.slice(html.indexOf("function filtered(){"),html.indexOf("function utcDayOffset("));
+  const address=html.slice(html.indexOf("function solanaAddressShape("),html.indexOf("function solPairs("));
+  const mint="So11111111111111111111111111111111111111112";
+  const pool="11111111111111111111111111111111";
+  const g={mint,pool,graduatedAt:Date.now(),launchAt:null};
+  const pair={baseToken:{address:mint,symbol:"TOKEN"},quoteToken:{symbol:"SOL"},pairAddress:"22222222222222222222222222222222",priceUsd:42,dexId:"venue"};
+  const state={mode:"newlyGraduated",search:"",graduations:[g],pairs:[pair]};
+  const filtered=new Function("state",address+source+";return filtered;")(state);
+  assert.equal(filtered()[0].priceUsd,undefined);
+  assert.equal(filtered()[0].dexId,"—");
+  assert.equal(filtered()[0].quoteToken.symbol,"—");
+  state.pairs=[{...pair,pairAddress:pool}];
+  assert.equal(filtered()[0].priceUsd,42);
+  g.pool=null;
+  assert.equal(filtered()[0].pairAddress,null);
+  assert.equal(filtered()[0].priceUsd,undefined);
 });
