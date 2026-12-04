@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectPrivateResourcePreview} from './private-resource-client-controls-admission.mjs';
+import {openPrivateResourceScene} from './private-resource-client-controls-entry.mjs';
 const HOST='https://game-resource-preview.climboria.fun',PROTOCOL='climboria-resource-preview-v1';
 const ticket='a'.repeat(64);
 function fixture(t,{origin=HOST,reply={ticket,protocol:PROTOCOL,ttlSeconds:30},status=200,protocol=PROTOCOL,join=true}={}){
@@ -61,4 +62,11 @@ test('cancellation during socket admission closes pending connection without sen
  await new Promise(resolve=>setImmediate(resolve));assert.equal(f.sockets.length,1);
  abort.abort();await assert.rejects(pending);
  assert.equal(f.sockets[0].closes,1);assert.equal(f.sockets[0].sent.length,0);
+});
+
+test('scene setup failure after admission releases socket without gameplay commands',async t=>{
+ const f=fixture(t);
+ await assert.rejects(openPrivateResourceScene({getAccessToken:()=> 'fixture.token',draw(){}}));
+ assert.equal(f.sockets.length,1);assert.equal(f.sockets[0].closes,1);
+ assert.equal(f.sockets[0].sent.length,0);
 });
