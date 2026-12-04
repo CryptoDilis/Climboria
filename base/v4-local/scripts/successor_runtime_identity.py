@@ -32,7 +32,7 @@ BOOTSTRAP_OFFSETS = ((605,1764,2237,6927),(336,1077,1848,3712),
     (932,1522,2667,3925,4683))
 
 def template(path, label, fields, expected_offsets=None):
-    a=json.loads(path.read_text())["deployedBytecode"]
+    a=(path if isinstance(path,dict) else json.loads(path.read_text()))["deployedBytecode"]
     code=a["object"]
     if not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+",code) or a.get("linkReferences"):
         raise ValueError("invalid runtime template: "+label)
