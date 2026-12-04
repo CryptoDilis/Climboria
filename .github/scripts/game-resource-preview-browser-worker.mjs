@@ -22,6 +22,7 @@ export default {async fetch(req,env){
  if(req.method!=='GET')return new Response(null,{status:404});
  const assets={
   '/__resource_browser_ci__':['text/html; charset=utf-8',env.CI_PAGE],
+  '/__resource_observer_ci__':['text/html; charset=utf-8',env.CI_OBSERVER],
   '/game/multiplayer/private-resource-client-transport.mjs':['text/javascript',env.CI_TRANSPORT],
   '/game/multiplayer/private-resource-client-controls.mjs':['text/javascript',env.CI_CONTROLS],
   '/game/multiplayer/private-resource-client-controls-panel.mjs':['text/javascript',env.CI_PANEL],
