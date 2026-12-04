@@ -89,7 +89,10 @@ async function player(id,mobile){
  const page=await context.newPage(),errors=[],sockets=[];
  page.on('websocket',socket=>{const record={url:socket.url(),closed:false};sockets.push(record);socket.on('close',()=>{record.closed=true})});
  page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,250)));
- assert.equal((await page.goto(ORIGIN+'/__resource_browser_ci__')).status(),200);
+ const navigation=await page.goto(ORIGIN+'/__resource_browser_ci__');
+ assert.equal(navigation.status(),200);
+ const peer=await navigation.serverAddr();
+ assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4178,'fixture must never contact production');
  await page.waitForFunction(()=>typeof window.startResourceFixture==='function',{},{timeout:25000});
  assert.equal(await page.evaluate(()=>location.origin),ORIGIN);
  assert.equal(await page.evaluate(()=>window.isSecureContext),true);
@@ -99,7 +102,9 @@ async function player(id,mobile){
   assert.equal(denied,403);
  }
  const token=id===A?'fixture.registered.a':'fixture.registered.b';
- await page.evaluate(token=>window.startResourceFixture(token),token);
+ const [admission]=await Promise.all([page.waitForResponse(r=>r.url()===ORIGIN+'/ticket'&&r.request().method()==='POST'),page.evaluate(token=>window.startResourceFixture(token),token)]);
+ assert.equal(admission.status(),200);
+ const ticketPeer=await admission.serverAddr();assert.equal(ticketPeer?.ipAddress,'127.0.0.1');assert.equal(ticketPeer?.port,4178);
  assert.equal(page.url(),ORIGIN+'/__resource_browser_ci__');
  assert.equal(sockets.length,1);assert.equal(sockets[0].url,'wss://game-resource-preview.climboria.fun/ws');
  try{await page.waitForFunction(()=>!!window.qa&&!!qa.read().inventory,{},{timeout:25000})}
