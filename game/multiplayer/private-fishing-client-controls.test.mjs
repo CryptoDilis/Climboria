@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bindPrivateFishingControls} from './private-fishing-client-controls.mjs';
+import {attachPrivateFishingClientTransport} from './private-fishing-client-transport.mjs';
+const id='s_'+'a'.repeat(32),completionId='fixture_completion_0001';
+const joined={type:'fishing-joined',id,site:{id:'moonpool',x:434.5,y:5,z:-260},
+ snapshot:{serverId:id,roomId:'jarrell-peak',position:{x:434.5,y:5,z:-260}},expiresInMs:60000};
+function fixture(){
+ let now=0,serial=0;const listeners=new Map(),sent=[],timers=new Map(),views=[];
+ const socket={readyState:1,send:raw=>sent.push(JSON.parse(raw)),close(){this.readyState=3},
+  addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:(k,v)=>{if(listeners.get(k)===v)listeners.delete(k)}};
+ const transport=attachPrivateFishingClientTransport(socket,joined,{clock:()=>now,
+  setTimer:(fn,ms)=>{const k=++serial;timers.set(k,{fn,at:now+ms});return k},clearTimer:k=>timers.delete(k)});
+ const ui=bindPrivateFishingControls({transport,render:v=>views.push(v)});
+ return {ui,sent,views,frame(t){now=t;return ui.frame(t)},reply(p){listeners.get('message')?.({data:JSON.stringify({type:'result',...p})})},socket};
+}
+const bag=(quantity=0)=>({ok:true,revision:quantity,backpack:{slots:20,occupied:quantity?1:0,grams:500*quantity,capacityGrams:30000,
+ stacks:quantity?[{id:'fixture_stack_0001',item:'reed-carp',quantity}]:[]}});
+function ready(f){
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ assert.deepEqual(f.ui.read().actions,['begin','recover']);
+}
+test('explicit cast, observed bite and reel settle without locally crediting a fish',()=>{
+ const f=fixture();ready(f);
+ assert.equal(f.ui.act('reel').ok,false);
+ assert.equal(f.ui.act('begin').queued,true);assert.equal(f.ui.act('begin').ok,false);
+ f.frame(300);assert.deepEqual(f.sent.at(-1),{type:'begin'});
+ f.reply({ok:true,reason:'cast-started'});f.frame(400);
+ assert.equal(f.ui.read().phase,'waiting');assert.equal(f.ui.act('reel').ok,false);
+ assert.deepEqual(f.sent.at(-1),{type:'status'});
+ f.reply({ok:true,phase:'bite'});f.frame(500);
+ assert.deepEqual(f.ui.read().actions,['reel']);
+ f.ui.act('reel');f.frame(600);assert.deepEqual(f.sent.at(-1),{type:'reel'});
+ f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(700);
+ assert.equal(f.ui.read().inventory,null);assert.deepEqual(f.sent.at(-1),{type:'inspect'});
+ f.reply(bag(1));f.frame(800);
+ assert.equal(f.ui.read().inventory.fish[0].quantity,1);
+ assert.equal(f.ui.read().catchResult.quantity,1);
+ assert.equal(f.sent.filter(p=>p.type==='reel').length,1);
+});
+test('queued action is revalidated after status, and a real blur clears explicit intent',()=>{
+ const f=fixture();ready(f);
+ f.frame(500);assert.deepEqual(f.sent.at(-1),{type:'status'});
+ f.ui.act('begin');f.reply({ok:true,phase:'waiting'});f.frame(600);
+ assert.equal(f.ui.read().error,'fishing-action-no-longer-available');
+ assert.equal(f.sent.some(p=>p.type==='begin'),false);
+ const g=fixture();ready(g);g.ui.act('begin');g.ui.blur();g.frame(300);
+ assert.equal(g.ui.read().error,'fishing-action-cancelled');
+ assert.equal(g.sent.some(p=>p.type==='begin'),false);
+});
+test('pending durable catch requires explicit recovery and owner inspection',()=>{
+ const f=fixture();ready(f);f.ui.act('begin');f.frame(300);
+ f.reply({ok:false,reason:'fishing-completion-pending'});f.frame(400);
+ assert.equal(f.ui.read().recoveryRequired,true);assert.deepEqual(f.ui.read().actions,['recover']);
+ f.ui.act('recover');f.frame(500);
+ assert.deepEqual(f.sent.at(-1),{type:'recover'});
+ f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(600);
+ assert.equal(f.ui.read().inventory,null);assert.equal(f.ui.read().recoveryRequired,false);
+ f.reply(bag(1));f.frame(700);assert.equal(f.ui.read().inventory.fish[0].quantity,1);
+});
+test('invalid frame clock closes admitted transport and prevents further actions',()=>{
+ const f=fixture();ready(f);assert.equal(f.frame(199),false);
+ assert.equal(f.socket.readyState,3);assert.deepEqual(f.ui.read().actions,[]);
+ assert.equal(f.ui.act('begin').ok,false);
+});

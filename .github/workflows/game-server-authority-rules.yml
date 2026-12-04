@@ -36,6 +36,7 @@ on:
       - "game/multiplayer/private-fishing-socket-lifecycle.test.mjs"
       - "game/multiplayer/private-fishing-client-transport.mjs"
       - "game/multiplayer/private-fishing-client-transport.test.mjs"
+      - "game/multiplayer/private-fishing-client-controls*.mjs"
       - "game/multiplayer/worker/fishing-preview-worker.mjs"
       - "game/multiplayer/worker/fishing-preview-worker.test.mjs"
       - "game/multiplayer/worker/resource-preview-worker*.mjs"

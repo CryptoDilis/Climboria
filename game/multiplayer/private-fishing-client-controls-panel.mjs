@@ -1,0 +1,57 @@
+import {bindPrivateFishingControls} from './private-fishing-client-controls.mjs';
+
+const LABELS=Object.freeze({begin:'Cast line',reel:'Reel in',recover:'Recover pending catch'});
+// Only for a dedicated protected bank preview; no public UI or local rewards.
+export function mountPrivateFishingPanel({root,transport}={}){
+ const doc=root?.ownerDocument,win=doc?.defaultView;
+ if(!win||!root.isConnected||typeof root.replaceChildren!=='function')throw Error('Connected fishing panel required');
+ const create=(tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;return el};
+ const heading=create('h2','Fishing');
+ const status=create('output','Synchronizing'),inventory=create('output','—'),result=create('output','—');
+ for(const [name,el] of [['status',status],['inventory',inventory],['result',result]])el.dataset.fishingState=name;
+ status.setAttribute('role','status');result.setAttribute('aria-live','polite');
+ const fields=create('dl');
+ for(const [label,value] of [['Status',status],['Backpack',inventory],['Result',result]]){
+  const dt=create('dt',label),dd=create('dd');dd.append(value);fields.append(dt,dd);
+ }
+ const actions=create('div');actions.setAttribute('role','group');actions.setAttribute('aria-label','Fishing actions');
+ const buttons=new Map();
+ for(const [id,label] of Object.entries(LABELS)){
+  const button=create('button',label);button.type='button';button.disabled=true;button.dataset.fishingControl=id;
+  buttons.set(id,button);actions.append(button);
+ }
+ const leave=create('button','Leave fishing session');leave.type='button';leave.dataset.fishingControl='leave';
+ root.replaceChildren(heading,fields,actions,leave);
+ let disposed=false,raf=null,controller;const listeners=[];
+ const text=(el,s)=>{if(el.textContent!==s)el.textContent=s};
+ function render(v){
+  text(status,v.closed?'Session closed':v.queued?'Queued: '+v.queued:v.recoveryRequired?'Catch recovery required':
+   v.phase==='bite'?'Fish biting — reel in':v.phase==='waiting'?'Waiting for bite':v.inventory?'Ready to fish':'Synchronizing');
+  text(inventory,!v.inventory?'—':v.inventory.fish.length?v.inventory.fish.map(f=>f.item+' × '+f.quantity).join(' · '):'No fish');
+  const c=v.catchResult;
+  text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
+  for(const [id,button] of buttons)button.disabled=!v.actions.includes(id);
+  leave.disabled=v.closed;
+ }
+ function listen(target,name,fn){target.addEventListener(name,fn);listeners.push(()=>target.removeEventListener(name,fn))}
+ function close(reason=null){
+  if(disposed)return;disposed=true;
+  if(raf!==null)win.cancelAnimationFrame(raf);raf=null;
+  for(const remove of listeners.splice(0))remove();
+  controller?.close(reason);
+ }
+ controller=bindPrivateFishingControls({transport,render});
+ for(const [id,button] of buttons)listen(button,'click',()=>{if(!button.disabled)controller.act(id)});
+ listen(win,'blur',()=>controller.blur());
+ listen(doc,'visibilitychange',()=>{if(doc.hidden)controller.blur()});
+ listen(win,'pagehide',()=>close());
+ listen(leave,'click',()=>close());
+ function frame(now){
+  raf=null;if(disposed)return;
+  if(!root.isConnected){close();return}
+  try{if(!controller.frame(now)){close();return}}catch{close('Fishing session unavailable');return}
+  raf=win.requestAnimationFrame(frame);
+ }
+ raf=win.requestAnimationFrame(frame);
+ return Object.freeze({read:controller.read,close});
+}
