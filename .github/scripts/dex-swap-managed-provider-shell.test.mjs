@@ -12,6 +12,8 @@ import {
   initializeManagedSwapHost
 } from "../../dex/provider-managed-swap.mjs";
 
+import { AUDITED_ASSETS, CDN_ORIGIN } from "./jupiter-plugin-asset-drift.mjs";
+
 const EXISTING_API_STATUS_URL = "https://api.climboria.fun/api/swap/provider-status";
 const DEX_API_STATUS_URL = "https://api.climboria.fun/api/dex/provider-status";
 const approved = Object.freeze({
@@ -21,7 +23,7 @@ const approved = Object.freeze({
   dexRuntimeStatusUrl: DEX_API_STATUS_URL,
   provider: "jupiter-terminal",
   scriptUrl: "https://plugin.jup.ag/plugin-1.0.18.js",
-  integrity: "sha384-" + "A".repeat(64)
+  integrity: AUDITED_ASSETS[0].sri
 });
 
 function runtimeResponse(payload, {status=200, cache="no-store", mime="application/json; charset=utf-8", raw=false}={}) {
@@ -133,6 +135,9 @@ test("Swap-only Plugin candidate has a literal source gate; native trading stays
   assert.match(worker, /const SIGNABLE_ORDER_SECURITY_REVIEW_COMPLETE = false;/);
   assert.match(worker, /const EXECUTION_SECURITY_REVIEW_COMPLETE = false;/);
   assert.match(worker, /const THIRD_PARTY_JUPITER_WIDGET_APPROVED = (?:true|false);/);
+  assert.equal((cfg.match(/scriptUrl:\s*"([^"]+)"/)||[])[1], CDN_ORIGIN + AUDITED_ASSETS[0].path);
+  assert.equal((cfg.match(/integrity:\s*"([^"]+)"/)||[])[1], AUDITED_ASSETS[0].sri);
+  assert.deepEqual(validateManagedProviderConfig(approved),{url:CDN_ORIGIN+AUDITED_ASSETS[0].path,integrity:AUDITED_ASSETS[0].sri});
   const statusConfig = (cfg.match(/runtimeStatusUrl:\s*"([^"]+)"/) || [])[1];
   assert.equal(statusConfig, EXISTING_API_STATUS_URL);
 });
@@ -163,6 +168,8 @@ test("provider-loader refuses unreviewed hosts, protocols, missing SRI and redir
   assert.equal(validateManagedProviderConfig({ ...approved, scriptUrl: "https://plugin.jup.ag/plugin-1.0.19.js" }), null,
     "New vendor version requires explicit review and code update");
   assert.equal(validateManagedProviderConfig({ ...approved, integrity: null }), null);
+  assert.equal(validateManagedProviderConfig({ ...approved, integrity: "sha384-" + "A".repeat(64) }), null, "well-shaped but unreviewed digest must be denied");
+  assert.equal(validateManagedProviderConfig({ ...approved, integrity: AUDITED_ASSETS[1].sri }), null, "another audited file digest is not the bootstrap digest");
   assert.equal(validateManagedProviderConfig({ ...approved, integrity: "sha256-" + "A".repeat(64) }), null);
   assert.equal(validateManagedProviderConfig({ ...approved, provider: "untrusted" }), null);
   assert.deepEqual(validateManagedProviderConfig(approved), {
@@ -1661,7 +1668,7 @@ test("both Climboria swap interfaces retain quote-only path and use isolated hos
   assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
   for (const file of ["swap/index.html", "dex/index.html"]) {
     const source = readFileSync(new URL("../../" + file, import.meta.url), "utf8");
-    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=13/);
+    assert.match(source, /\/dex\/provider-managed-swap\.mjs\?v=14/);
     assert.match(source, /\/dex\/provider-managed-swap\.css\?v=2/);
     assert.match(source, /data-climboria-managed-swap-panel hidden/);
     assert.match(source, /data-climboria-managed-swap-open hidden/);

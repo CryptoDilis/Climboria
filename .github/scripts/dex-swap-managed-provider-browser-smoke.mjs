@@ -44,6 +44,21 @@ const MOCK_SCRIPT = [
   "};"
 ].join("\n");
 const sri = "sha384-" + createHash("sha384").update(MOCK_SCRIPT).digest("base64");
+const reviewedSri = "sha384-aPExK0yy7w5DZjkLRMWvSKhuEz9kvz/9vESgWrctox51YnSfx6WWIWrsZBHqVJSy";
+// Synthetic fixture only: substitute exactly the pin in the local host bytes,
+// never weaken production source or the browser SRI check.
+function mockHost(source) {
+  const before='const REVIEWED_BOOTSTRAP_SRI = "'+reviewedSri+'";';
+  assert.equal(source.split(before).length,2,"expected exact production bootstrap pin");
+  return source.replace(before,'const REVIEWED_BOOTSTRAP_SRI = "'+sri+'";');
+}
+async function installMockHost(page) {
+  await page.route(ORIGIN+"/dex/provider-managed-swap.mjs?v=14",async route=>{
+    const response=await route.fetch();
+    assert.equal(response.status(),200);
+    await route.fulfill({response,body:mockHost(await response.text())});
+  });
+}
 
 function mockConfig(integrity = sri, runtimeStatusUrl = null) {
   return "window.CLIMBORIA_SWAP_CONFIG = Object.freeze({" +
@@ -78,6 +93,7 @@ async function selectDexSolana(page,path){
 }
 async function runPage(browser, path, {badHash = false, apiStatus = false} = {}) {
   const page = await browser.newPage({viewport:{width: path === "/dex/" ? 390 : 1280,height:850}});
+  await installMockHost(page);
   let scriptLoads = 0;
   const hostModuleRequests = [];
   const forbidden = [];
@@ -98,12 +114,12 @@ async function runPage(browser, path, {badHash = false, apiStatus = false} = {})
   } else await approveRuntime(page);
   await page.route("**/swap-config.js", route =>
     route.fulfill({status:200,contentType:"application/javascript",
-      body:mockConfig(badHash ? "sha384-" + "A".repeat(64) : sri,
+      body:mockConfig(sri,
         apiStatus ? API_STATUS_URL : null)}));
   await page.route(SCRIPT_URL, route => {
     scriptLoads++;
     return route.fulfill({status:200,contentType:"application/javascript",
-      headers:{"access-control-allow-origin":"*","cache-control":"no-store"},body:MOCK_SCRIPT});
+      headers:{"access-control-allow-origin":"*","cache-control":"no-store"},body:badHash?MOCK_SCRIPT+"\n// tampered fixture":MOCK_SCRIPT});
   });
   try {
     const response = await page.goto(solanaFixtureUrl(ORIGIN,path),{waitUntil:"domcontentloaded",timeout:20000});
@@ -111,8 +127,8 @@ async function runPage(browser, path, {badHash = false, apiStatus = false} = {})
     await selectDexSolana(page,path);
     const button = page.locator("[data-climboria-managed-swap-open]:visible").first();
     await button.waitFor({timeout:15000});
-    assert.deepEqual(hostModuleRequests, [ORIGIN + "/dex/provider-managed-swap.mjs?v=13"],
-      "Swap and DEX must load exactly the reviewed cache-busted v13 host module");
+    assert.deepEqual(hostModuleRequests, [ORIGIN + "/dex/provider-managed-swap.mjs?v=14"],
+      "Swap and DEX must load exactly the reviewed cache-busted v14 host module");
     // Every launcher, including the DEX token-detail action, must point to the
     // actual expandable region, never the embedded third-party SDK mount node.
     const panelId = path === "/swap/" ? "climboriaSwapProviderPanel" : "climboriaDexProviderPanel";
@@ -241,6 +257,7 @@ async function runPage(browser, path, {badHash = false, apiStatus = false} = {})
 
 async function runTabReturnApproval(browser, path, width) {
   const page = await browser.newPage({ viewport:{width,height:850} });
+  await installMockHost(page);
   let approved = true;
   let statuses = 0;
   let sdkLoads = 0;
@@ -342,6 +359,7 @@ async function runTabReturnApproval(browser, path, width) {
 // resurface a Solana wallet widget after the user switches to Base.
 async function runBaseSwitchDuringPendingReopen(browser, width) {
   const page = await browser.newPage({viewport:{width,height:850}});
+  await installMockHost(page);
   const forbidden = [];
   let statusCalls = 0;
   let releaseHeldStatus;
@@ -420,6 +438,7 @@ async function runBaseSwitchDuringPendingReopen(browser, width) {
 
 async function runCloseDuringLoad(browser, path) {
   const page = await browser.newPage({viewport:{width: path === "/dex/" ? 390 : 1280,height:850}});
+  await installMockHost(page);
   let releaseLoad;
   let beginLoad;
   let scriptLoads = 0;
@@ -484,7 +503,7 @@ async function runRollbackWithCache(browser) {
   const host = await readFile(new URL("dex/provider-managed-swap.mjs", root), "utf8");
   // Serve the fixture over real HTTP. Playwright request interception disables
   // the browser cache, so it cannot exercise this rollback.
-  const fixtureHost = host
+  const fixtureHost = mockHost(host)
     .replace('const DEX_RUNTIME_STATUS_URL = "https://api.climboria.fun/api/dex/provider-status";',
       'const DEX_RUNTIME_STATUS_URL = "/dex-runtime-status.json";')
     .replace("script.src = source.url;", 'script.src = "/fixture.js";')
@@ -609,6 +628,7 @@ async function runRollbackWithCache(browser) {
 /** DEX quote-direction selectors work without ever authorizing native trades. */
 async function runDexReadOnlyQuoteDirections(browser) {
   const page = await browser.newPage({viewport:{width:390,height:850}});
+  await installMockHost(page);
   let vendorLoads=0;
   const forbidden=[];
   page.on("request", req => {

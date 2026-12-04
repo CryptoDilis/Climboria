@@ -9,7 +9,7 @@
 // source audit; this source pin does NOT verify dynamically inserted app JS/CSS.
 const OFFICIAL_PLUGIN_HOST = "plugin.jup.ag";
 const REVIEWED_BOOTSTRAP_PATH = "/plugin-1.0.18.js";
-const SHA384_SRI = /^sha384-[A-Za-z0-9+/]{64}$/;
+const REVIEWED_BOOTSTRAP_SRI = "sha384-aPExK0yy7w5DZjkLRMWvSKhuEz9kvz/9vESgWrctox51YnSfx6WWIWrsZBHqVJSy";
 // Choose exactly one operator-controlled status service per release, never an
 // OR/fallback that could authorize a widget after a failed/revoked status.
 const SWAP_RUNTIME_STATUS_URLS = new Set([
@@ -34,14 +34,14 @@ export function managedProviderStatusUrl(config, surface) {
 export function validateManagedProviderConfig(config) {
   if (!config || config.enabled !== true || config.runtimeApproved !== true || config.provider !== "jupiter-terminal" ||
       typeof config.scriptUrl !== "string" || typeof config.integrity !== "string" ||
-      !SHA384_SRI.test(config.integrity) ||
+      config.integrity !== REVIEWED_BOOTSTRAP_SRI ||
       !SWAP_RUNTIME_STATUS_URLS.has(config.runtimeStatusUrl ?? "/swap-runtime-status.json")) return null;
   try {
     const url = new URL(config.scriptUrl);
     if (url.protocol !== "https:" || url.hostname !== OFFICIAL_PLUGIN_HOST ||
         url.port || url.username || url.password || url.search || url.hash ||
         url.pathname !== REVIEWED_BOOTSTRAP_PATH) return null;
-    return Object.freeze({ url: url.href, integrity: config.integrity });
+    return Object.freeze({ url: url.href, integrity: REVIEWED_BOOTSTRAP_SRI });
   } catch {
     return null;
   }
