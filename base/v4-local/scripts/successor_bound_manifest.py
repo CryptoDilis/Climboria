@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Offline local bound-genesis evidence comparison; never a release authorization.
 
-Expected runtime identities include observations captured before binding, not
-independent production pins. The trust anchor must be authenticated separately.
+Expected token and reserve identities are reconstructed from local compiler
+templates and synthetic constructor inputs, not approved production pins. The trust anchor must be authenticated separately.
 """
 import argparse
 import copy
@@ -89,7 +89,7 @@ def capture(log,checkout):
     denied(expected,observed,"0"*64);count+=1
     return expected,observed,{"expectedCanonicalSha256":anchor,"tamperChecksRejected":count,
                               "fieldCount":len(FIELDS),"releaseStatus":STATUS,
-                              "scope":"local bound genesis; constructor runtime observations, not production pins"}
+                              "scope":"local bound genesis; compiler-derived synthetic runtime identities, not production pins"}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
