@@ -7,6 +7,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+from successor_runtime_identity import generate as generate_runtime_identity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -67,12 +68,15 @@ def compiler_identity(path, args):
 
 def successor_provenance(modular, base):
     # Independent caches and outputs, with the same exact source paths/settings.
+    compiled = {}
     def build(path, name, args):
         with tempfile.TemporaryDirectory(prefix="v4-successor-provenance-") as d:
             tmp = pathlib.Path(d)
             subprocess.run(["forge","build",str(path.relative_to(ROOT)),"--optimizer-runs","200",
                             "--out",str(tmp/"out"),"--cache-path",str(tmp/"cache")],cwd=ROOT,check=True)
-            return compiler_identity(tmp/"out"/path.name/(name+".json"),args)
+            artifact_path = tmp/"out"/path.name/(name+".json")
+            compiled[name] = json.loads(artifact_path.read_text())
+            return compiler_identity(artifact_path,args)
     a = build(GENERATED, NAME, ARGS+32)
     b = build(GENERATED, NAME, ARGS+32)
     if a != b or a["creationSha256"] != "98aed865a61286ffd4c96bc683bdc719b50b87e454de2d786516b4e7f51aeb9b":
@@ -107,14 +111,16 @@ def successor_provenance(modular, base):
         raise ValueError("successor bootstrap worst-case constructor size")
     if first["creationKeccak"] != "0xf8bad64b1a27d19d934f6b5a2a541cdfabb9dd6ea17a85b0c6770e1050a1d77d":
         raise ValueError("reviewed successor bootstrap creation identity mismatch")
-    BOOTSTRAP_TEST.write_text(BOOTSTRAP_FIXTURE.read_text())
+    runtime_helpers, runtime_map = generate_runtime_identity(compiled[NAME],compiled[BOOTSTRAP_NAME],ROOT/"out")
+    fixture = replace_once(BOOTSTRAP_FIXTURE.read_text(),"    // RUNTIME_IDENTITY_HELPERS",runtime_helpers)
+    BOOTSTRAP_TEST.write_text(fixture)
     with tempfile.TemporaryDirectory(prefix="v4-successor-bootstrap-tests-") as d:
         tmp = pathlib.Path(d)
         result = subprocess.run(["forge","test","--match-contract","^V4SuccessorOwnerConsentBootstrapExperimentTest$",
             "--optimizer-runs","200","--out",str(tmp/"out"),"--cache-path",str(tmp/"cache"),"-vv"],
             cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         print(result.stdout,flush=True)
-        if result.returncode or not re.search(r"13 tests passed, 0 failed, 0 skipped",result.stdout):
+        if result.returncode or not re.search(r"15 tests passed, 0 failed, 0 skipped",result.stdout):
             raise RuntimeError("successor atomic bootstrap suite failed")
         # Prove the test actually used the identical compiler artifacts.
         for path,name,args,expected in [(GENERATED,NAME,ARGS+32,a),(BOOTSTRAP,BOOTSTRAP_NAME,0,first)]:
@@ -132,8 +138,9 @@ def successor_provenance(modular, base):
               "sourceSha256":{"controller":hashlib.sha256(modular.encode()).hexdigest(),
                               "base":hashlib.sha256(base.encode()).hexdigest(),
                               "bootstrap":hashlib.sha256(src.encode()).hexdigest()},
-              "scope":"two isolated compiler builds and thirteen synthetic local bootstrap and composition tests; no production authorization",
-              "bootstrapTestsPassed":13}
+              "scope":"two isolated compiler builds and fifteen synthetic local bootstrap, composition and runtime identity tests; no production authorization",
+              "bootstrapTestsPassed":15,
+              "runtimeIdentityMap":runtime_map}
     print("V4_SUCCESSOR_PROVENANCE_EVIDENCE",json.dumps(report,sort_keys=True),flush=True)
     if os.environ.get("RUNNER_TEMP"):
         directory = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment"
