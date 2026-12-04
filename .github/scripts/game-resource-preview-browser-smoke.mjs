@@ -70,8 +70,8 @@ window.startObserver=async token=>{
  delete window.startObserver;
 };
 </script>`;
-const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_SCENE,CI_ADMISSION,CI_ENTRY]=await Promise.all(
- ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs','private-resource-client-controls-scene.mjs','private-resource-client-controls-admission.mjs','private-resource-client-controls-entry.mjs']
+const [CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_SCENE,CI_ADMISSION,CI_ENTRY,CI_SHARED_ADMISSION]=await Promise.all(
+ ['private-resource-client-transport.mjs','private-resource-client-controls.mjs','private-resource-client-controls-panel.mjs','private-resource-client-controls-projection.mjs','private-resource-client-controls-scenery.mjs','jarrell-terrain-reference.mjs','private-resource-client-controls-animation.mjs','private-resource-client-controls-scene.mjs','private-resource-client-controls-admission.mjs','private-resource-client-controls-entry.mjs','private-game-preview-admission.mjs']
  .map(name=>readFile(resolve('game/multiplayer',name),'utf8')));
 const CI_ACTIVITY_CLIPS=await readFile(resolve('game/npc/npc-activity-clips.mjs'),'utf8');
 let browser,mf;
@@ -82,7 +82,7 @@ async function start(site){
  mf=new Miniflare({host:'127.0.0.1',port:4178,https:true,modules:true,modulesRoot:resolve('.'),
   scriptPath:resolve('.github/scripts/game-resource-preview-browser-worker.mjs'),compatibilityDate:'2026-08-06',
   bindings:{RESOURCE_BROWSER_CI:'true',RESOURCE_PREVIEW_ENABLED:'true',RESOURCE_PREVIEW_ACCOUNT_ALLOWLIST:A+','+B,
-   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),SUPABASE_PUBLISHABLE_KEY:'fixture-key-1234567890',CI_PAGE:html,CI_OBSERVER,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS,CI_SCENE,CI_ADMISSION,CI_ENTRY},
+   RESOURCE_PREVIEW_CONFIGURATION:JSON.stringify(config),SUPABASE_PUBLISHABLE_KEY:'fixture-key-1234567890',CI_PAGE:html,CI_OBSERVER,CI_TRANSPORT,CI_CONTROLS,CI_PANEL,CI_PROJECTION,CI_SCENERY,CI_TERRAIN,CI_ANIMATION,CI_ACTIVITY_CLIPS,CI_SCENE,CI_ADMISSION,CI_ENTRY,CI_SHARED_ADMISSION},
   durableObjects:{RESOURCE_PREVIEW_ROOMS:{className:'ResourcePreviewRoom',useSQLite:true}}});
  assert.equal((await mf.ready).origin,LOCAL);
  assert.equal((await mf.dispatchFetch(ORIGIN+'/_ticket',{method:'POST'})).status,404);
