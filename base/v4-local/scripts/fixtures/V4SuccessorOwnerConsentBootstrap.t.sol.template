@@ -16,6 +16,12 @@ import {V4TransferGatedModularGenesisLocal} from "../src/V4TransferGatedModularG
 import {V4TransferGatedModularProvenanceLocal} from "../src/V4TransferGatedModularProvenanceLocal.sol";
 import {IModularFactoryLocal,V4ModularStakeFactoryLocal,V4ModularDistributionFactoryLocal,V4ModularGovernanceFactoryLocal} from "../src/V4ModularFactoriesLocal.sol";
 import {V4ModularBurnAwareLegacyFactoryLocal} from "../src/V4ModularBurnAwareLegacyFactoryLocal.sol";
+import {V4SharedEvidenceLocal} from "../src/V4SharedEvidenceLocal.sol";
+import {V4CanonicalStakePrincipalLocal,V4CanonicalStakeRewardsLocal} from "../src/V4CanonicalStakingLocal.sol";
+import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
+import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
+import {V4DaoAuthorizationLocal} from "../src/V4DaoAuthorizationLocal.sol";
+import {V4BurnAwareWitnessAttestationLocal} from "../src/V4BurnAwareWitnessAttestationLocal.sol";
 interface VmSuccessorOwnerConsent {
     function chainId(uint256) external;
     function warp(uint256) external;
@@ -646,6 +652,104 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
             require(token.reserves(i)==r);
             rejectRuntimeMutations(r,expectedReserveCode(asset,address(guard),h,i));
         }
+        assertReserveBalances(0,0);
+    }
+
+    struct AncillaryPlan {
+        address registryAddress;address principalAddress;address milestoneAddress;
+        address daoAddress;address attestationAddress;bytes32 controllerHash;bytes32 assetHash;
+        address policyAddress;address sourceAddress;bytes32 sourceHash;
+    }
+    function ancillaryPlan(bytes32 h,address policy) private returns(AncillaryPlan memory p){
+        address asset=address(token);
+        address helper=vm.computeCreateAddress(address(guard),1);
+        require(helper.codehash==STAGE_RUNTIME_PIN);
+        uint64 n=vm.getNonce(helper);
+        require(n==1&&vm.getNonce(policy)==1);
+        p.registryAddress=vm.computeCreateAddress(helper,n);
+        p.principalAddress=vm.computeCreateAddress(helper,uint256(n)+1);
+        p.milestoneAddress=vm.computeCreateAddress(vm.computeCreateAddress(asset,6),1);
+        p.daoAddress=vm.computeCreateAddress(vm.computeCreateAddress(asset,7),1);
+        p.attestationAddress=vm.computeCreateAddress(policy,1);
+        p.controllerHash=h;p.assetHash=exactAssetHash(asset,h);
+        p.policyAddress=policy;
+        p.sourceAddress=vm.computeCreateAddress(address(factory),1);
+        p.sourceHash=expectedElectorate(p.sourceAddress);
+        require(address(guard.witnessPolicy())==policy);
+        require(p.registryAddress.code.length==0&&p.principalAddress.code.length==0&&
+            p.milestoneAddress.code.length==0&&p.daoAddress.code.length==0&&p.attestationAddress.code.length==0);
+    }
+    function verifyRegistryAndPrincipal(AncillaryPlan memory p) private {
+        address asset=address(token);
+        bytes32[3] memory rw=[asWord(asset),p.assetHash,bytes32(uint256(5))];
+        bytes memory registryCode=expected_registry(rw);
+        rejectRuntimeMutations(p.registryAddress,registryCode);
+        V4SharedEvidenceLocal registry=V4SharedEvidenceLocal(p.registryAddress);
+        require(address(guard.registry())==p.registryAddress&&guard.registryHash()==keccak256(registryCode));
+        uint256[5] memory ids=[uint256(1),2,5,6,8];
+        for(uint256 i;i<5;++i){
+            address r=vm.computeCreateAddress(asset,ids[i]+1);
+            require(registry.memberHash(r)==exactReserveHash(r,asset,p.controllerHash,ids[i]));
+        }
+        require(registry.memberHash(asset)==0&&registry.memberHash(address(guard))==0&&
+            registry.memberHash(vm.computeCreateAddress(asset,5))==0);
+        bytes32[5] memory pw=[asWord(asset),p.assetHash,bytes32(START),asWord(address(guard)),p.controllerHash];
+        bytes memory principalCode=expected_principal(pw);
+        rejectRuntimeMutations(p.principalAddress,principalCode);
+        V4CanonicalStakeRewardsLocal rewards=V4CanonicalStakeRewardsLocal(vm.computeCreateAddress(asset,1));
+        require(address(rewards.principal())==p.principalAddress&&rewards.principalHash()==keccak256(principalCode));
+        require(rewards.tokenHash()==p.assetHash&&rewards.reviewer()==REVIEWER&&rewards.committed()==0&&rewards.paid()==0);
+        require(V4CanonicalStakePrincipalLocal(p.principalAddress).totalLiability()==0&&token.balanceOf(p.principalAddress)==0);
+    }
+    function verifyGovernanceInstances(AncillaryPlan memory p) private {
+        address asset=address(token);
+        address m=vm.computeCreateAddress(asset,6);
+        address d=vm.computeCreateAddress(asset,7);
+        bytes32[4] memory mw=[asWord(m),exactReserveHash(m,asset,p.controllerHash,5),asWord(REVIEWER),bytes32(uint256(1000))];
+        bytes memory milestoneCode=expected_milestone(mw);
+        rejectRuntimeMutations(p.milestoneAddress,milestoneCode);
+        V4GovernancePaymentLocal mv=V4GovernancePaymentLocal(m);
+        require(address(mv.milestone())==p.milestoneAddress&&mv.policyHash()==keccak256(milestoneCode)&&guard.milestoneHash()==mv.policyHash());
+        require(address(mv.registry())==p.registryAddress&&mv.registryHash()==p.registryAddress.codehash);
+        require(V4MilestoneLocal(p.milestoneAddress).spent()==0);
+        bytes32[7] memory dw=[asWord(p.sourceAddress),p.sourceHash,asWord(asset),p.assetHash,
+            asWord(d),exactReserveHash(d,asset,p.controllerHash,6),bytes32(uint256(1000))];
+        bytes memory daoCode=expected_dao(dw);
+        rejectRuntimeMutations(p.daoAddress,daoCode);
+        V4GovernancePaymentLocal dv=V4GovernancePaymentLocal(d);
+        require(address(dv.dao())==p.daoAddress&&dv.policyHash()==keccak256(daoCode)&&guard.daoHash()==dv.policyHash());
+        require(address(dv.registry())==p.registryAddress&&dv.registryHash()==p.registryAddress.codehash);
+        require(V4DaoAuthorizationLocal(p.daoAddress).spent()==0);
+    }
+    function verifyAttestationInstance(AncillaryPlan memory p) private {
+        address asset=address(token);
+        address r=vm.computeCreateAddress(asset,11);
+        bytes32[4] memory context=[bytes32(uint256(11)),bytes32(uint256(12)),bytes32(uint256(13)),bytes32(uint256(14))];
+        bytes32[9] memory aw;
+        aw[0]=asWord(address(guard));aw[1]=asWord(r);aw[2]=asWord(asset);
+        aw[3]=p.controllerHash;aw[4]=p.assetHash;aw[5]=exactReserveHash(r,asset,p.controllerHash,10);
+        aw[6]=legacyCommitment(asset);
+        aw[7]=keccak256(abi.encode("CLIMB_V4_LOCAL_WITNESS_CONTEXT_V1",context));
+        aw[8]=keccak256(abi.encode(keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+            keccak256("CLIMB V4 Local Burn Aware Witness"),keccak256("1"),uint256(31337),p.attestationAddress));
+        bytes memory attestationCode=expected_attestation(aw);
+        rejectRuntimeMutations(p.attestationAddress,attestationCode);
+        require(address(guard.witnessPolicy().attestation())==p.attestationAddress&&
+            guard.witnessPolicy().attestationHash()==keccak256(attestationCode)&&
+            guard.witnessPolicy().controllerHash()==p.controllerHash);
+        V4BurnAwareWitnessAttestationLocal a=V4BurnAwareWitnessAttestationLocal(p.attestationAddress);
+        require(a.witnesses(0)==vm.addr(0x45678)&&a.witnesses(1)==vm.addr(0x56789)&&a.witnesses(2)==vm.addr(0x67890));
+    }
+    function testSuccessorBoundAncillaryRuntimeAndInitialState() public {
+        address policy=vm.computeCreateAddress(address(witnessFactory),vm.getNonce(address(witnessFactory)));
+        bytes memory controllerCode=exactRuntimeFixture();
+        wallet=Safe(payable(factory.wallet()));guard=V4ConsentControllerSizeExperiment(factory.guard());
+        construct();
+        AncillaryPlan memory p=ancillaryPlan(keccak256(controllerCode),policy);
+        submit(address(guard),abi.encodeCall(guard.bindGenesis,(binding())),surviving());
+        verifyRegistryAndPrincipal(p);
+        verifyGovernanceInstances(p);
+        verifyAttestationInstance(p);
         assertReserveBalances(0,0);
     }
 }
