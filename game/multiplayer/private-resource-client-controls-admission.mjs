@@ -8,7 +8,7 @@ const TICKET=/^[a-f0-9]{64}$/;
 const TOKEN=/^[A-Za-z0-9._-]{1,4096}$/;
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 export async function connectPrivateResourcePreview({getAccessToken,signal,timeoutMs=15000}={}){
- if(typeof getAccessToken!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>20000||
+ if((signal!==undefined&&!(signal instanceof AbortSignal))||typeof getAccessToken!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>20000||
     globalThis.location?.origin!==HOST||typeof globalThis.WebSocket!=='function')
   throw Error('Private resource preview unavailable');
  const abort=new AbortController();
