@@ -30,3 +30,16 @@ test('invalid spawn, clip and frame clock fail closed',()=>{
  assert.equal(a.frame({phase:'waiting'},99),false);assert.equal(a.audit().closed,true);
  assert.equal(f.character.visible,false);
 });
+
+import {buildPrivateFishingBank} from './private-fishing-bank-scene.mjs';
+import {authoredJarrellFreshwaterFishingSites,sampleJarrellTerrain} from './jarrell-terrain-reference.mjs';
+test('bounded bank mesh uses the exact authored terrain vertices and diagonal',()=>{
+ for(const site of authoredJarrellFreshwaterFishingSites()){
+  const patch=buildPrivateFishingBank(site);
+  assert.equal(patch.vertices.length,81*3);assert.equal(patch.indices.length,128*3);
+  assert.deepEqual(patch.indices.slice(0,6),[0,9,1,1,9,10]);
+  for(let i=0;i<patch.vertices.length;i+=3){const [x,y,z]=patch.vertices.slice(i,i+3);assert.equal(y,sampleJarrellTerrain(x,z));}
+  assert.ok(patch.vertices.some((y,i)=>i%3===1&&y<0));
+  assert.throws(()=>buildPrivateFishingBank({...site,x:site.x+1}));
+ }
+});
