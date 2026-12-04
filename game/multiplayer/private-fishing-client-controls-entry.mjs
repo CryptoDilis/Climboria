@@ -14,16 +14,17 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
  active.add(root);
  if(visual){activeScenes.add(visual.scene);activeCharacters.add(visual.character)}
  let transport,panel,projection,bank,attached=false,closed=false;
+ function detachVisual(){
+  try{if(attached){attached=false;visual.scene.remove(visual.character)}}finally{bank?.close()}
+ }
  const close=()=>{
   if(closed)return;closed=true;
   signal?.removeEventListener('abort',close);
   try{panel?.close()}finally{
    try{transport?.close()}finally{
     try{projection?.close()}finally{
-     try{if(attached)visual.scene.remove(visual.character)}finally{
-      try{bank?.close()}finally{
-       active.delete(root);if(visual){activeScenes.delete(visual.scene);activeCharacters.delete(visual.character)}
-      }
+     try{detachVisual()}finally{
+      active.delete(root);if(visual){activeScenes.delete(visual.scene);activeCharacters.delete(visual.character)}
      }
     }
    }
@@ -41,7 +42,7 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
   panel=mountPrivateFishingPanel({root,transport,onClose:close,renderView(view){
    if(!projection)return;
    projection.frame(view,performance.now());
-   if(view.closed)bank?.close();
+   if(view.closed)detachVisual();
    visual.draw(Object.freeze({view,character:projection.audit()}));
   }});
   signal?.addEventListener('abort',close,{once:true});
