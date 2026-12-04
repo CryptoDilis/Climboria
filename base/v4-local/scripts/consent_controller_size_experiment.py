@@ -11,6 +11,7 @@ from successor_runtime_identity import generate as generate_runtime_identity
 from successor_prebinding_manifest import capture as capture_manifest, solidity_logs as manifest_logs
 from successor_bound_manifest import capture as capture_bound_manifest, solidity_logs as bound_manifest_logs
 from successor_ancillary_manifest import capture as capture_ancillary_manifest
+from successor_local_receipts import run as run_local_receipts
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -152,6 +153,11 @@ def successor_provenance(modular, base):
             for field in ("creationKeccak","creationSha256","runtimeTemplateSha256","metadataSha256","abiSha256","creationBytes","runtimeBytes"):
                 if actual[field] != expected[field]:
                     raise ValueError("test compiler identity mismatch: "+name+" "+field)
+        # Execute real separate transactions only on an owned loopback Anvil.
+        # The isolated test build still exists here; use its exact artifacts.
+        checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+        receipt_dir = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment" if os.environ.get("RUNNER_TEMP") else tmp/"receipts"
+        receipt_report = run_local_receipts(tmp/"out",runtime_map,checkout,receipt_dir)
     checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
     print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
@@ -176,6 +182,7 @@ def successor_provenance(modular, base):
               "scope":"two isolated compiler builds and twenty synthetic local bootstrap, composition, runtime identity, manifest and gas evidence tests; no production authorization",
               "bootstrapTestsPassed":20,
               "localCallGas":call_gas,
+              "isolatedBootstrapReceipts":receipt_report,
               "boundManifest":bound_report,
               "ancillaryManifest":ancillary_report,
               "prebindingManifest":manifest_report,
