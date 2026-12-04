@@ -5,7 +5,7 @@ import {mountPrivateFishingPanel} from './private-fishing-client-controls-panel.
 // Abort may be bound to logout or navigation by the trusted host.
 const active=new WeakSet();
 export async function openPrivateFishingPanel({root,getAccessToken,signal,timeoutMs}={}){
- if(!root||typeof root!=='object'||!root.isConnected||active.has(root))
+ if((signal!==undefined&&!(signal instanceof AbortSignal))||!root||typeof root!=='object'||!root.isConnected||active.has(root))
   throw Error('Dedicated connected fishing panel required');
  active.add(root);
  let transport,panel,closed=false;
