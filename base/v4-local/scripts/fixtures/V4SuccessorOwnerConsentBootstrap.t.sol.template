@@ -418,4 +418,67 @@ contract V4SuccessorOwnerConsentBootstrapExperimentTest {
         expected[1254+31]=original[1254+31];
         this.verifyRuntime(g,expected);
     }
+
+    // Prebinding local deployment evidence; never an authorization to fund or deploy.
+    function manifestPlan(address w,address g,bytes32 e) private view returns(bytes32){
+        return keccak256(abi.encode("CLIMB_V4_LOCAL_SUCCESSOR_OWNER_CONSENT_SAFE_BOOTSTRAP_V1",uint256(31337),
+            address(factory),w,g,address(singleton),address(singleton).codehash,intended,keccak256(initcode),e));
+    }
+    function manifestElectorate() private pure returns(bytes32){
+        (address[] memory voters,uint256[] memory weights)=electorate();
+        return keccak256(abi.encode("CLIMB_V4_LOCAL_SUCCESSOR_BOOTSTRAP_ELECTORATE_V1",voters,weights,uint256(2),uint256(1 days)));
+    }
+    function expectedOwnerHash() private view returns(bytes32){
+        address[] memory owners=new address[](5);
+        for(uint256 i;i<5;++i)owners[i]=intended[i];
+        return keccak256(abi.encode(owners));
+    }
+    function expectedManifest(bytes32 controllerHash,address policy) private returns(bytes32[26] memory a){
+        address w=vm.computeCreateAddress(address(factory),2);
+        address g=vm.computeCreateAddress(address(factory),3);
+        address s=vm.computeCreateAddress(address(factory),1);
+        a[0]=bytes32(uint256(31337));a[1]=asWord(address(factory));a[2]=asWord(w);a[3]=asWord(g);
+        a[4]=asWord(address(singleton));a[5]=asWord(s);a[6]=asWord(address(verifier));
+        a[7]=asWord(vm.computeCreateAddress(g,1));a[8]=asWord(policy);
+        a[9]=manifestElectorate();a[10]=manifestPlan(w,g,a[9]);
+        a[11]=keccak256(expectedFactoryCode(w,g,s,expectedElectorate(s)));
+        a[12]=controllerHash;
+        a[13]=0xfc93f1e38869f2d54332e80a5ed7ff0b0f5d557a0ae6c6f29de4f89865f806bb;
+        a[14]=0x891f6017fe9003aa4d371e38f67793d90081292cd07b49ce03b0751975d28eb2;
+        a[15]=expectedElectorate(s);a[16]=PIN;a[17]=STAGE_RUNTIME_PIN;a[18]=expectedPolicy(policy,g);
+        a[19]=expectedOwnerHash();
+        a[20]=bytes32(uint256(3));a[21]=bytes32(0);a[22]=bytes32(uint256(1));a[23]=bytes32(0);
+        a[24]=keccak256(abi.encode("CLIMB_V4_LOCAL_SUCCESSOR_OWNER_CONSENT_SAFE_RECORD_V1",a[10],w,a[13],g,a[12],a[14],intended));
+        a[25]=keccak256(abi.encode(uint256(1),uint256(2),uint256(3),uint256(2),uint256(1 days)));
+    }
+    function observedManifest() private view returns(bytes32[26] memory a){
+        address w=factory.wallet();address g=factory.guard();
+        Safe account=Safe(payable(w));V4ConsentControllerSizeExperiment control=V4ConsentControllerSizeExperiment(g);
+        V4VoteSourceLocal s=control.source();
+        control.validateConfig();
+        require(!control.transactionActive()&&control.rotationSerial()==0);
+        (bytes32 pending,,,,)=control.pending();require(pending==0);
+        require(address(control.witnessPolicy().attestation())==address(0));
+        require(address(control.wallet())==w&&address(factory.voteSource())==address(s));
+        a[0]=bytes32(block.chainid);a[1]=asWord(address(factory));a[2]=asWord(w);a[3]=asWord(g);
+        a[4]=asWord(control.singleton());a[5]=asWord(address(s));a[6]=asWord(address(control.epochVerifier()));
+        a[7]=asWord(address(control.stageVerifier()));a[8]=asWord(address(control.witnessPolicy()));
+        a[9]=factory.electorateHash();a[10]=factory.plan();a[11]=address(factory).codehash;a[12]=g.codehash;
+        a[13]=w.codehash;a[14]=control.singleton().codehash;a[15]=address(s).codehash;
+        a[16]=address(control.epochVerifier()).codehash;a[17]=address(control.stageVerifier()).codehash;
+        a[18]=address(control.witnessPolicy()).codehash;
+        a[19]=keccak256(abi.encode(account.getOwners()));a[20]=bytes32(account.getThreshold());
+        a[21]=bytes32(account.nonce());a[22]=bytes32(control.epoch());a[23]=asWord(address(control.token()));
+        a[24]=factory.record();
+        a[25]=keccak256(abi.encode(s.weight(address(0x100004)),s.weight(address(0x100005)),s.totalWeight(),s.quorum(),s.duration()));
+    }
+    function testSuccessorPrebindingManifestExactExpectedAndObserved() public {
+        address policy=vm.computeCreateAddress(address(witnessFactory),vm.getNonce(address(witnessFactory)));
+        bytes memory expectedCode=exactRuntimeFixture();
+        bytes32[26] memory expected=expectedManifest(keccak256(expectedCode),policy);
+        bytes32[26] memory observed=observedManifest();
+        for(uint256 i;i<26;++i)require(expected[i]==observed[i]);
+        // The generator emits separate, named expected/observed words.
+        // MANIFEST_LOG_FIELDS
+    }
 }
