@@ -1,0 +1,73 @@
+// Offline signed local review evidence. No production signer or release authority.
+// Trust inputs must be authenticated separately from the evidence bundle.
+import {createHash,createPublicKey,verify} from 'node:crypto';
+import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
+
+const DOMAIN='CLIMB_V4_LOCAL_SUCCESSOR_EVIDENCE_V1';
+export const FILES=Object.freeze(['prebinding-expected.json','prebinding-observed.json',
+ 'bound-expected.json','bound-observed.json','ancillary-expected.json','ancillary-observed.json','provenance.json']);
+const FIELDS=Object.freeze(['schema','chainId','releaseStatus','checkout','observationScope',
+ 'prebindingExpected','prebindingObserved','boundExpected','boundObserved','ancillaryExpected','ancillaryObserved','provenance']);
+const HASH_FIELDS=FIELDS.slice(5);
+const nonzeroHex=(x,n)=>typeof x==='string'&&x.length===n*2&&/^[0-9a-f]+$/.test(x)&&!/^0+$/.test(x);
+const fail=code=>{throw new Error(code);};
+const sha=b=>createHash('sha256').update(b).digest('hex');
+function snapshot(doc){
+ const x=snapshotStrings(doc,FIELDS);
+ if(x.schema!=='climb-v4-local-successor-signed-evidence-v1'||x.chainId!=='31337'||
+  x.releaseStatus!=='TESTNET_NO_GO_MAINNET_NO_GO'||x.observationScope!=='SEPARATE_SYNTHETIC_LOCAL_FIXTURES'||
+  !nonzeroHex(x.checkout,20))fail('INVALID_LOCAL_DOMAIN');
+ if(HASH_FIELDS.some(k=>!nonzeroHex(x[k],32)))fail('INVALID_HASH');
+ if(x.prebindingExpected!==x.prebindingObserved||x.boundExpected!==x.boundObserved||
+  x.ancillaryExpected!==x.ancillaryObserved)fail('EXPECTED_OBSERVED_MISMATCH');
+ return x;
+}
+export function evidenceBytes(doc){
+ const x=snapshot(doc);
+ return Buffer.from(DOMAIN+'\0'+JSON.stringify(FIELDS.map(k=>x[k])),'ascii');
+}
+export function evidenceId(doc){return sha(evidenceBytes(doc));}
+function copyFiles(files){
+ return snapshotArray(files,FILES.length,FILES.length,x=>{
+  if(!Buffer.isBuffer(x)||x.length===0||x.length>2_000_000)fail('INVALID_FILE');
+  return Buffer.from(x);
+ });
+}
+export function makeEvidence(checkout,files){
+ const copies=copyFiles(files);
+ const doc={schema:'climb-v4-local-successor-signed-evidence-v1',chainId:'31337',
+  releaseStatus:'TESTNET_NO_GO_MAINNET_NO_GO',checkout,observationScope:'SEPARATE_SYNTHETIC_LOCAL_FIXTURES',
+  ...Object.fromEntries(HASH_FIELDS.map((k,i)=>[k,sha(copies[i])]))};
+ return snapshot(doc);
+}
+export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
+ const message=evidenceBytes(doc),id=sha(message);
+ if(!nonzeroHex(expectedId,32)||id!==expectedId)fail('EXTERNAL_EVIDENCE_MISMATCH');
+ const x=Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,JSON.parse(message.toString('ascii').slice(DOMAIN.length+1))[i]])));
+ const copies=copyFiles(files);
+ for(let i=0;i<copies.length;++i){
+  if(sha(copies[i])!==x[HASH_FIELDS[i]])fail('EVIDENCE_FILE_MISMATCH');
+  const json=JSON.parse(copies[i].toString('utf8'));
+  if(json.checkout!==x.checkout||json.releaseStatus!==x.releaseStatus)fail('EVIDENCE_SCOPE_MISMATCH');
+ }
+ const keys=snapshotArray(pinnedKeys,3,3,k=>{
+  if(!nonzeroHex(k,32))fail('INVALID_REVIEW_KEY');
+  strictEd25519Key(Buffer.from(k,'hex'));return k;
+ });
+ if(new Set(keys).size!==3)fail('DUPLICATE_REVIEW_KEY');
+ const sigs=snapshotArray(rows,3,3,row=>{
+  const r=snapshotStrings(row,['key','signature']);
+  if(!nonzeroHex(r.key,32)||!nonzeroHex(r.signature,64))fail('INVALID_REVIEW_SIGNATURE');
+  strictEd25519Signature(Buffer.from(r.signature,'hex'));return r;
+ });
+ const seen=new Set();
+ for(const r of sigs){
+  if(!keys.includes(r.key)||seen.has(r.key))fail('UNTRUSTED_OR_DUPLICATE_REVIEWER');
+  const key=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),Buffer.from(r.key,'hex')]),format:'der',type:'spki'});
+  if(!verify(null,message,key,Buffer.from(r.signature,'hex')))fail('INVALID_REVIEW_SIGNATURE');
+  seen.add(r.key);
+ }
+ return Object.freeze({schema:'climb-v4-local-successor-signed-evidence-result-v1',evidenceId:id,
+  authorization:false,status:'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO',
+  observationScope:x.observationScope,reviewers:Object.freeze([...seen].sort()),fileCount:FILES.length});
+}
