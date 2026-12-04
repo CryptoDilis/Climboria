@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateSwapReleaseAuthorization } from "./swap-release-sha-guard.mjs";
+import { validateSwapReleaseAuthorization, validateSwapReleaseFiles } from "./swap-release-sha-guard.mjs";
 
 const SOURCE = readFileSync(new URL("../../dex/swap-proxy/src/index.mjs", import.meta.url), "utf8");
 const gate = /^const THIRD_PARTY_JUPITER_WIDGET_APPROVED = (true|false);$/m;
@@ -72,4 +72,53 @@ test("production Worker workflow must check approval BEFORE writing secrets or d
   assert.ok(deploy > script, "guard must execute before Wrangler production deployment");
   assert.match(yaml, /if: github.ref == 'refs\/heads\/main'/,
     "release may only deploy from the main branch");
+});
+
+
+const FRONTEND = readFileSync(new URL("../../swap-config.js", import.meta.url), "utf8");
+const WRANGLER = readFileSync(new URL("../../dex/swap-proxy/wrangler.toml", import.meta.url), "utf8");
+
+test("reviewed offline source preflight accepts ON and emergency OFF without authorizing deployment", () => {
+  assert.deepEqual(validateSwapReleaseFiles(on, FRONTEND, WRANGLER), {mode:"source-on",sourcePreflight:true});
+  assert.deepEqual(validateSwapReleaseFiles(off, FRONTEND, WRANGLER), {mode:"source-off",sourcePreflight:true});
+  assert.throws(()=>validateSwapReleaseAuthorization(on,reviewed,""), /CLIMBORIA_SWAP_RELEASE_APPROVED_SHA/);
+});
+
+test("independent DEX gate must be present and canonical even on emergency OFF", () => {
+  const gate="const THIRD_PARTY_JUPITER_DEX_APPROVED = false;";
+  for(const malformed of ["",gate.replace("false","true"),gate.replace("const","let"),gate+"\n"+gate,gate.replace("false","Boolean(0)")]){
+    const mutated=off.replace(gate,malformed);
+    assert.notEqual(mutated,off);
+    assert.throws(()=>validateSwapReleaseAuthorization(mutated,reviewed,reviewed), /Independent DEX provider/);
+    assert.throws(()=>validateSwapReleaseFiles(mutated,FRONTEND,WRANGLER), /Independent DEX provider/);
+  }
+});
+
+test("native, DEX, fees, runtime source and deploy configuration drift fail preflight", () => {
+  const changes=[
+    ["enabled: false,","enabled: true,",/Frontend native execution/],
+    ["surfaces: Object.freeze({ swap: true, dex: false }),","surfaces: Object.freeze({ swap: true, dex: true }),",/Frontend independent DEX/],
+    ["feeCollectionEnabled: false,","feeCollectionEnabled: true,",/Frontend fee collection/],
+    ["feeRecipient: null,",'feeRecipient: "unexpected",',/Frontend fee recipient/],
+    ["providerFeeIntegrationVerified: false","providerFeeIntegrationVerified: true",/Frontend provider fee/],
+    ['runtimeStatusUrl: "https://api.climboria.fun/api/swap/provider-status",','runtimeStatusUrl: "https://api.climboria.fun/api/dex/provider-status",',/Swap status/],
+    ['dexRuntimeStatusUrl: "https://api.climboria.fun/api/dex/provider-status",','dexRuntimeStatusUrl: "https://api.climboria.fun/api/swap/provider-status",',/DEX status/]
+  ];
+  for(const [before,after,expected] of changes){
+    assert.ok(FRONTEND.includes(before));
+    assert.throws(()=>validateSwapReleaseFiles(on,FRONTEND.replace(before,after),WRANGLER),expected);
+  }
+  assert.throws(()=>validateSwapReleaseFiles(on,FRONTEND+"\nfeeCollectionEnabled: true,",WRANGLER),/fee collection/);
+  for(const [before,after,expected] of [
+    ['EXECUTION_ENABLED = "false"','EXECUTION_ENABLED = "true"',/Worker execution/],
+    ['DEPLOYED_GIT_SHA = "unpublished"','DEPLOYED_GIT_SHA = "'+reviewed+'"',/Worker SHA/],
+    ['namespace_id = "20261108"','namespace_id = "123"',/namespace/],
+    ['pattern = "api.climboria.fun"','pattern = "example.invalid"',/custom domain/],
+    ['custom_domain = true','custom_domain = false',/custom domain/],
+    ['class_name = "SwapOrderStore"','class_name = "Other"',/order store class/],
+    ['new_sqlite_classes = ["SwapOrderStore"]','new_sqlite_classes = ["Other"]',/order store migration/]
+  ]){
+    assert.ok(WRANGLER.includes(before));
+    assert.throws(()=>validateSwapReleaseFiles(on,FRONTEND,WRANGLER.replace(before,after)),expected);
+  }
 });
