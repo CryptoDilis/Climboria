@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {Miniflare} from 'miniflare';
 import {attachPrivateFishingClientTransport} from '../../game/multiplayer/private-fishing-client-transport.mjs';
+import {bindPrivateFishingControls} from '../../game/multiplayer/private-fishing-client-controls.mjs';
 import {authoredJarrellFreshwaterFishingSites} from '../../game/multiplayer/jarrell-terrain-reference.mjs';
 import {createJarrellFreshwaterFishingContact} from '../../game/multiplayer/jarrell-freshwater-fishing-contact.mjs';
 
@@ -94,19 +95,33 @@ try{
  assert.equal((await upgrade(ta)).status,403,'consumed ticket must not reopen');
  const b=await connect(await ticket(stub,B));
  assert.notEqual(a.joined.id,b.joined.id);
- assert.equal((await command(a.client,'inspect')).inventory.occupied,0);
  assert.equal((await command(b.client,'inspect')).inventory.occupied,0);
- assert.equal((await command(a.client,'begin')).phase,'waiting');
- // Use only actual server timer ticks, never a client-controlled tick hook.
- const end=Date.now()+6000;let phase='waiting';
- while(Date.now()<end&&phase!=='bite'){await sleep(120);phase=(await command(a.client,'status')).phase;assert.notEqual(phase,'idle','cast lost before bite')}
- assert.equal(phase,'bite','server bite must arrive');
- const result=await command(a.client,'reel');
- assert.equal(result.catchResult.pending,false);assert.equal(result.catchResult.quantity,1);
- assert.equal(result.inventory,null,'catch does not locally mint inventory');
- const fish=result.catchResult.itemId;
- const owned=await command(a.client,'inspect');
- assert.equal(owned.inventory.occupied,1);assert.equal(owned.inventory.fish[0].item,fish);assert.equal(owned.inventory.fish[0].quantity,1);
+ let observedUnreconciled=false;
+ const ui=bindPrivateFishingControls({transport:a.client,render(view){
+  if(view.catchResult?.pending===false&&view.inventory===null)observedUnreconciled=true;
+ }});
+ async function drive(predicate,ms=6000){
+  const deadline=Date.now()+ms;
+  for(;;){
+   assert.equal(ui.frame(performance.now()),true,'fishing controls closed');
+   const view=ui.read();assert.equal(view.error,null,'fishing controls denied: '+view.error);
+   if(predicate(view))return view;
+   assert.ok(Date.now()<deadline,'fishing controls did not reach expected state');
+   await sleep(20);
+  }
+ }
+ const ready=await drive(v=>v.actions.includes('begin'));assert.equal(ready.inventory.occupied,0);
+ assert.equal(ui.act('begin').queued,true);
+ await drive(v=>v.phase==='waiting');
+ // Observe actual server timer ticks; never synthesize a bite or retry a cast.
+ await drive(v=>{assert.notEqual(v.phase,'idle','cast lost before bite');return v.actions.includes('reel')});
+ assert.equal(ui.act('reel').queued,true);
+ const owned=await drive(v=>v.catchResult?.pending===false&&v.inventory?.occupied===1);
+ assert.equal(owned.catchResult.quantity,1);
+ assert.equal(observedUnreconciled,true,'catch does not locally mint inventory');
+ const fish=owned.catchResult.itemId;
+ assert.equal(owned.inventory.fish[0].item,fish);assert.equal(owned.inventory.fish[0].quantity,1);
+ ui.close();
  assert.equal((await command(b.client,'inspect')).inventory.occupied,0,'other account cannot inherit catch');
  const removed=await ticket(stub,B);
  await stop();stub=await start('true',A+','+OTHER);
@@ -120,5 +135,5 @@ try{
  await stop();stub=await start('false');
  assert.equal((await mf.dispatchFetch(HOST+'/ws',{headers:{Origin:HOST,Upgrade:'websocket'}})).status,503);
  assert.equal((await privateFetch(stub,'/_auth',{method:'POST'})).status,503);
- console.log('PASS: actual local fishing Worker upgrade, real timer bite, browser transport, SQLite inventory settlement, account isolation, restart, consumed tickets, allowlist and disabled gates');
+ console.log('PASS: actual local fishing Worker upgrade, real timer bite, protected player controls, browser transport, SQLite inventory settlement, account isolation, restart, consumed tickets, allowlist and disabled gates');
 }finally{await stop();await rm(dir,{recursive:true,force:true})}
