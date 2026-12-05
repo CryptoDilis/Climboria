@@ -6,7 +6,18 @@ import { once } from "node:events";
 const work=process.argv[2];
 assert.ok(work,"Supply isolated build directory");
 const require=createRequire(resolve(work,"package.json"));
-const jayson=require("jayson");
+let jayson;
+try {
+  jayson=require("jayson");
+} catch(error) {
+  // Only the observed missing legacy entry is an expected experimental
+  // rejection. All other loading or runtime errors still fail the job.
+  const missingLegacyEntry = error?.code === "MODULE_NOT_FOUND" &&
+    /Cannot find module ['"][^'"]*\/stream-json\/src\/streamers\/StreamValues['"]/.test(error.message);
+  if (!missingLegacyEntry) throw error;
+  console.error("REJECTED: parent jayson cannot load legacy stream-json StreamValues entry");
+  process.exit(42);
+}
 const server=new jayson.Server({
   echo(args,callback){callback(null,args[0]);}
 });
