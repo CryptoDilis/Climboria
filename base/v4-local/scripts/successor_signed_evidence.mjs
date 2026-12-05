@@ -174,6 +174,53 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
   limitations:'gasUsed is not a safe gas limit; no current chain rules, fee, fork or public receipt evidence'};
  if(JSON.stringify(canonical(report.gasSensitivity))!==JSON.stringify(canonical(sensitivity)))
   fail('GAS_SENSITIVITY_MISMATCH');
+ // Compile-only screen: authenticate arithmetic and observed baseline sizes.
+ // Alternate bytecode is never admitted by this verifier.
+ const screen=JSON.parse(copies[6].toString('utf8')).constructionCompilerScreen;
+ const invalid=()=>fail('CONSTRUCTION_COMPILER_SCREEN_MISMATCH');
+ const typePlan=[['token',[]],['stakeRewards',[0]],['distribution',[1,2,8]],
+  ['closed',[3,4]],['governance',[5,6]],['vesting',[7,9]],['legacyReserve',[10]]];
+ const measured=Number(BigInt(receipts[10].receipt.gasUsed));
+ if(!screen||screen.schema!=='climb-v4-local-construction-compiler-screen-v1'||
+    screen.scope!=='COMPILE_ONLY_NO_SECURITY_EQUIVALENCE_OR_PUBLIC_CHAIN_QUALIFICATION'||
+    screen.authorization!==false||screen.compiler!=='0.8.19'||screen.evm!=='london'||
+    screen.hypotheticalCap!==16777216||screen.marginPercent!==10||
+    screen.measuredConstructionGas!==measured||
+    screen.requiredGasReductionWithoutMargin!==Math.max(0,measured-16777216)||
+    screen.requiredGasReductionWithIllustrativeMargin!==Math.max(0,measured-Math.floor(16777216*100/110))||
+    !Array.isArray(screen.variants)||screen.variants.length!==2)invalid();
+ const validIdentity=r=>r&&Number.isSafeInteger(r.runtimeBytes)&&r.runtimeBytes>0&&r.runtimeBytes<=24576&&
+  Number.isSafeInteger(r.creationBytes)&&r.creationBytes>0&&
+  nonzeroHex(r.runtimeTemplateSha256,32)&&nonzeroHex(r.creationSha256,32);
+ const validateProfile=(p,runs)=>{
+  if(!p||p.optimizerRuns!==runs||!Array.isArray(p.types)||p.types.length!==7||
+     !Array.isArray(p.factories)||p.factories.length!==4||!p.factories.every(validIdentity))invalid();
+  let bytes=0;
+  for(let i=0;i<typePlan.length;i++){
+   const r=p.types[i],[role,ids]=typePlan[i];
+   if(!validIdentity(r)||r.role!==role||JSON.stringify(r.reserveIds)!==JSON.stringify(ids)||
+      r.instances!==(ids.length||1))invalid();
+   bytes+=r.runtimeBytes*r.instances;
+  }
+  if(p.deployedRuntimeBytes!==bytes||p.codeDepositGasComponent!==bytes*200)invalid();
+ };
+ validateProfile(screen.baseline,200);
+ const baseline=screen.baseline;
+ for(const r of baseline.types){
+  const addresses=r.reserveIds.length?r.reserveIds.map(i=>report.composition.reserveAddresses[i]):[report.composition.token];
+  for(const addr of addresses){
+   const code=receipts[10].runtimeSnapshots[addr];
+   if(typeof code!=='string'||!/^0x(?:[0-9a-f]{2})+$/.test(code)||(code.length-2)/2!==r.runtimeBytes)invalid();
+  }
+ }
+ if(baseline.codeDepositGasComponent>measured)invalid();
+ for(let i=0;i<2;i++){
+  const v=screen.variants[i];validateProfile(v,[1,50][i]);
+  const delta=baseline.codeDepositGasComponent-v.codeDepositGasComponent;
+  const changed=v.factories.filter((r,j)=>r.runtimeTemplateSha256!==baseline.factories[j].runtimeTemplateSha256).length;
+  if(v.deploymentAuthorized!==false||v.staticCodeDepositGasDelta!==delta||
+     v.factoryTemplatesChanged!==changed||v.illustrativeResidualIfAllOtherGasUnchanged!==measured-delta)invalid();
+ }
  const keys=snapshotArray(pinnedKeys,3,3,k=>{
   if(!nonzeroHex(k,32))fail('INVALID_REVIEW_KEY');
   strictEd25519Key(Buffer.from(k,'hex'));return k;
