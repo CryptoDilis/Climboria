@@ -38,7 +38,12 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   const c=v.catchResult;
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   for(const [id,button] of buttons)button.disabled=!v.actions.includes(id);
-  for(const {button,x,z} of stepButtons.values())button.disabled=!v.canMove&&!(v.held?.x===x&&v.held?.z===z);
+  // Keep focus on directional controls while a movement transaction settles.
+  // Native disabling a focused button causes focusout and cancels a quick tap.
+  for(const {button} of stepButtons.values()){
+   button.disabled=v.closed;
+   button.setAttribute('aria-disabled',String(!v.canMove));
+  }
   leave.disabled=v.closed;
   renderView(v);
  }
@@ -55,9 +60,9 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
  for(const {button,x,z} of stepButtons.values()){
   button.style.touchAction='none';
   // Keyboard/assistive activation still offers one discrete step.
-  listen(button,'click',event=>{if(event.detail===0&&!button.disabled&&!heldKey&&heldPointer===null)controller.step(x,z)});
+  listen(button,'click',event=>{if(event.detail===0&&controller.read().canMove&&!heldKey&&heldPointer===null)controller.step(x,z)});
   listen(button,'pointerdown',event=>{
-   if(event.button!==0||!event.isPrimary||heldPointer!==null||heldKey||button.disabled)return;
+   if(event.button!==0||!event.isPrimary||heldPointer!==null||heldKey||!controller.read().canMove)return;
    event.preventDefault();
    if(controller.hold(x,z).ok)heldPointer=event.pointerId;
   });
@@ -66,7 +71,7 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   listen(root,'keydown',event=>{
    const d=stepButtons.get(event.key);if(!d||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
    event.preventDefault();
-   if(!event.repeat&&!heldKey&&heldPointer===null&&!d.button.disabled&&controller.hold(d.x,d.z).ok)heldKey=event.key;
+   if(!event.repeat&&!heldKey&&heldPointer===null&&controller.read().canMove&&controller.hold(d.x,d.z).ok)heldKey=event.key;
   });
   listen(win,'keyup',event=>{if(event.key===heldKey){heldKey=null;controller.release()}});
   listen(win,'pointerup',event=>{if(event.pointerId===heldPointer){heldPointer=null;controller.release()}});
