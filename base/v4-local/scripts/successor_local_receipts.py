@@ -85,6 +85,12 @@ def wait_mined(rpc,tx_hash,row,attempts=120,delay=.1):
             time.sleep(delay)
     raise TimeoutError("local mining/read timeout for "+tx_hash)
 
+class RpcError(RuntimeError):
+    def __init__(self,method,error):
+        super().__init__(method+": "+str(error))
+        self.method=method
+        self.error=error
+
 class LocalNode:
     def __enter__(self):
         with socket.socket() as s:
@@ -118,7 +124,7 @@ class LocalNode:
             "method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
         with self.opener.open(req,timeout=15) as response:
             obj=json.load(response)
-        if "error" in obj: raise RuntimeError(method+": "+str(obj["error"]))
+        if "error" in obj: raise RpcError(method,obj["error"])
         return obj["result"]
     def check(self):
         require(int(self.rpc("eth_chainId",[]),16)==CHAIN,"nonlocal chain")
@@ -129,6 +135,15 @@ class LocalNode:
         return self.rpc("eth_getCode",[a,block]).lower()
     def read(self,a,signature,*args,block="latest"):
         return self.rpc("eth_call",[{"to":a,"data":calldata(signature,*args)},block]).lower()
+    def require_revert(self,a,signature,error_signature,block):
+        expected=keccak("0x"+error_signature.encode("ascii").hex())[:10]
+        try:
+            self.read(a,signature,block=block)
+        except RpcError as e:
+            require(e.method=="eth_call" and isinstance(e.error,dict) and
+                e.error.get("code")==3 and e.error.get("data")==expected,"unexpected protected getter revert")
+            return expected
+        raise ValueError("protected getter unexpectedly returned")
     def send(self,label,sender,data,target=None,expected_status="0x1"):
         require(expected_status in ("0x0","0x1"),"invalid expected status")
         self.check()
@@ -486,7 +501,9 @@ def compose(out,descriptions,node,bootstrap,negative=False):
                 "owners":node.read(wallet,"getOwners()",block=at),"threshold":node.read(wallet,"getThreshold()",block=at),
                 "epoch":node.read(guard,"epoch()",block=at),"token":node.read(guard,"token()",block=at),
                 "stage":node.read(guard,"genesisStage()",block=at),"manifest":node.read(guard,"genesisManifest()",block=at),
-                "registry":node.read(guard,"registry()",block=at),"active":node.read(guard,"transactionActive()",block=at),
+                "registryHash":node.read(guard,"registryHash()",block=at),
+                "registryRevert":node.require_revert(guard,"registry()","InvalidConfig()",at),
+                "active":node.read(guard,"transactionActive()",block=at),
                 "burnEnabled":node.read(asset,"burnEnabled()",block=at),
                 "supply":node.read(asset,"totalSupply()",block=at),
                 "balances":[node.read(asset,"balanceOf(address)",r,block=at) for r in [MARKETING,*reserves]],
@@ -506,7 +523,8 @@ def compose(out,descriptions,node,bootstrap,negative=False):
             previous=node.rows[-1]["block"]["number"]
             before=binding_state(previous)
             require(before["safeNonce"]==word(0) and before["token"]==addrword(ZERO) and
-                before["burnEnabled"]==word(0) and before["registry"]==addrword(ZERO) and
+                before["burnEnabled"]==word(0) and before["registryHash"]==word(0) and
+                before["registryRevert"]=="0x35be3ac8" and
                 before["active"]==word(0) and all(code=="0x" for code in before["ancillaryCode"].values()),"binding negative initial state")
             rejected=node.send(label,relayer,bad_payload,wallet,expected_status="0x0")
             after=binding_state(rejected["blockNumber"])
