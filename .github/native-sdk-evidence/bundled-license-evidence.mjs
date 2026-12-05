@@ -3,15 +3,26 @@ import { readFileSync, readdirSync, mkdirSync, writeFileSync, lstatSync, realpat
 import { resolve, sep, basename } from "node:path";
 import { createHash } from "node:crypto";
 
-export function contributingPackages(meta) {
+export function inventoryContributions(meta) {
   const output = meta.outputs?.["out/native-sdk.mjs"];
   assert.ok(output && Array.isArray(output.imports) && output.imports.length === 0, "Require self-contained output metadata");
   assert.deepEqual(output.exports, ["VersionedTransaction"]);
   const packages = new Map();
+  const synthetic = [];
   for (const [input, info] of Object.entries(output.inputs)) {
     assert.ok(Number.isSafeInteger(info.bytesInOutput) && info.bytesInOutput >= 0);
     if (!info.bytesInOutput || input === "entry.mjs") continue;
-    const parts = input.split("/");
+    // esbuild browser-field disabled modules are generated empty stubs.
+    // Require matching zero-byte, import-free source metadata, and retain
+    // attribution to the underlying locked package instead of dropping bytes.
+    const disabled = input.startsWith("(disabled):");
+    const sourcePath = disabled ? input.slice("(disabled):".length) : input;
+    if (disabled) {
+      const original = meta.inputs?.[input];
+      assert.ok(original && original.bytes === 0 && Array.isArray(original.imports) &&
+        original.imports.length === 0, "Unexpected disabled module metadata");
+    }
+    const parts = sourcePath.split("/");
     assert.equal(parts[0], "node_modules");
     assert.ok(parts.every(p => p && p !== "." && p !== ".." && !p.includes("\\")));
     const n = parts.lastIndexOf("node_modules");
@@ -19,17 +30,21 @@ export function contributingPackages(meta) {
     assert.ok(parts.length > nameEnd);
     const root = parts.slice(0, nameEnd).join("/");
     packages.set(root, (packages.get(root) || 0) + info.bytesInOutput);
+    if (disabled) synthetic.push({ input, packagePath:root, bytesInOutput:info.bytesInOutput });
   }
   assert.ok(packages.size > 0);
-  return [...packages].sort(([a],[b]) => a.localeCompare(b,"en"));
+  return { packages:[...packages].sort(([a],[b]) => a.localeCompare(b,"en")), synthetic };
 }
+
+export const contributingPackages = meta => inventoryContributions(meta).packages;
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 export function collectLicenseEvidence(root, outputDir, meta, lock) {
   root = realpathSync(root);
   mkdirSync(outputDir, { recursive: true });
   const evidence = [];
-  for (const [path, bytesInOutput] of contributingPackages(meta)) {
+  const inventory = inventoryContributions(meta);
+  for (const [path, bytesInOutput] of inventory.packages) {
     const locked = lock.packages[path];
     assert.ok(locked, "Bundled package not in lock: " + path);
     const dir = realpathSync(resolve(root, path));
@@ -51,7 +66,7 @@ export function collectLicenseEvidence(root, outputDir, meta, lock) {
       lockLicense:locked.license ?? null, installedLicense:pkg.license ?? null, files,
       status:"requires-human-review" });
   }
-  return { schema:1, status:"candidate-unreviewed", packages:evidence,
+  return { schema:1, status:"candidate-unreviewed", packages:evidence, syntheticDisabledModules:inventory.synthetic,
     missingLicenseFiles:evidence.filter(p=>!p.files.length).map(p=>p.path) };
 }
 
