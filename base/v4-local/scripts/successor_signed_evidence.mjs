@@ -143,7 +143,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
       !s.predictedCode||Object.keys(s.predictedCode).length!==4||Object.values(s.predictedCode).some(code=>code!=='0x'))
      fail('ROLLBACK_EVIDENCE_MISMATCH');
    }else{
-    if(s.safeNonce!==zeroWord||s.token!==zeroWord||s.registry!==zeroWord||s.burnEnabled!==zeroWord||
+    if(s.safeNonce!==zeroWord||s.token!==zeroWord||s.registryHash!==zeroWord||s.registryRevert!=='0x35be3ac8'||s.burnEnabled!==zeroWord||
       s.active!==zeroWord||!s.ancillaryCode||Object.keys(s.ancillaryCode).length!==5||
       Object.values(s.ancillaryCode).some(code=>code!=='0x')||!Array.isArray(s.balances)||s.balances.length!==12)
      fail('ROLLBACK_EVIDENCE_MISMATCH');
