@@ -8,8 +8,8 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
  if(typeof movement!=='boolean'||movement&&(!['input','position','readPosition'].every(k=>typeof transport[k]==='function')||!Number.isFinite(transport.site?.x)||!Number.isFinite(transport.site?.z)))
   throw Error('Admitted fishing movement transport required');
  let closed=false,last=-1,lastSend=-Infinity,lastStatus=-Infinity,active=null,queued=null,error=null;
- let synchronized=false,needsInventory=true,recoveryRequired=false,reelPresentation=0;
- let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity;
+ let synchronized=false,needsInventory=true,recoveryRequired=false,reelPresentation=0,sprintPresentation=0,sprintAcknowledged=false;
+ let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity,sprintCancelled=false;
  const HOLD_LIMIT_MS=5000;
  const confirmed=()=>movement?transport.readPosition():null;
  const stamina=()=>movement&&typeof transport.readStamina==='function'?transport.readStamina():null;
@@ -29,12 +29,12 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   const s=transport.read();
   return Object.freeze({closed:closed||s.closed,phase:s.phase,inventory:s.inventory,catchResult:s.catchResult,
    error,queued,pending:active??s.pending,recoveryRequired,reelPresentation,actions:Object.freeze(eligible(s)),
-   ...(movement?{movement:true,motion,held:held?Object.freeze({x:held.x,z:held.z}):null,position:confirmed()?.position??null,stamina:stamina(),canMove:canMove(s),canSprint:canMove(s)&&sprintReady(),sprint:direction?.sprint===true}:{})});
+   ...(movement?{movement:true,motion,held:held?Object.freeze({x:held.x,z:held.z}):null,position:confirmed()?.position??null,stamina:stamina(),canMove:canMove(s),canSprint:canMove(s)&&sprintReady(),sprintPresentation,sprint:direction?.sprint===true}:{})});
  }
  function draw(){render(read())}
  function close(reason=null){
   if(closed)return;
-  closed=true;queued=null;active=null;motion=null;direction=null;held=null;stepOrigin=null;error=reason;
+  closed=true;queued=null;active=null;motion=null;direction=null;held=null;stepOrigin=null;sprintAcknowledged=false;error=reason;
   try{transport.close()}finally{draw()}
  }
  function send(kind,now){
@@ -66,7 +66,8 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
      // Give the server scheduler one tick opportunity after acknowledgement;
      // server input expiry remains authoritative. Never replay the input.
      stopAfter=s.lastError?now:Math.max(lastSend+150,now+50);
-     if(s.lastError)held=null;
+     if(s.lastError){held=null;sprintAcknowledged=false}
+     else if(direction?.sprint===true&&!sprintCancelled)sprintAcknowledged=true;
     }
     if(kind==='stop'){
      if(s.lastError){close('fishing-stop-unavailable');return false}
@@ -74,6 +75,8 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
     }
     if(kind==='position'&&motion==='refresh'){
      const p=confirmed()?.position,advanced=p&&stepOrigin&&Math.hypot(p.x-stepOrigin.x,p.z-stepOrigin.z)>.01;
+     if(direction?.sprint===true&&sprintAcknowledged&&!sprintCancelled&&!s.lastError&&advanced&&s.phase==='idle'&&!recoveryRequired)sprintPresentation++;
+     sprintAcknowledged=false;
      motion=null;direction=null;stepOrigin=null;
      if(!s.lastError&&!advanced)error='fishing-step-not-moved';
      if(held&&!s.lastError&&advanced&&s.phase==='idle'&&!recoveryRequired){
@@ -121,6 +124,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   if(!canMove(transport.read())||last<0||!Number.isInteger(x)||!Number.isInteger(z)||Math.abs(x)+Math.abs(z)!==1)
    return deny('fishing-movement-unavailable');
   if(sprint&&!sprintReady())return deny('fishing-sprint-unavailable');
+  sprintAcknowledged=false;sprintCancelled=false;
   direction={x,z,sprint};motion='queued';continuation=false;error=null;
   held=keepHeld?{x,z,until:last+HOLD_LIMIT_MS}:null;
   draw();return {ok:true,queued:true};
@@ -137,7 +141,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   draw();
  }
  function blur(){
-  held=null;
+  held=null;sprintAcknowledged=false;sprintCancelled=true;
   if(motion==='queued'){motion=null;direction=null;error='fishing-movement-cancelled';draw()}
   if(queued){queued=null;error='fishing-action-cancelled';draw()}
  }
