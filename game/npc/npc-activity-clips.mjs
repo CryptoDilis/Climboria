@@ -31,20 +31,37 @@ export function buildNpcActivityClips(T,root,neutralPose,requestedNames=null){
   }else if(typeof neutralPose!=='function'||neutralPose(root)!==true)throw Error('NPC neutral rig unavailable');
   const neutral=bones.map(b=>b.quaternion.clone());
   const specs=[
-   ['NPC_Fish',3.2],['NPC_Farm',1.8],['NPC_Gather',1.8],['NPC_Rest',3],['NPC_Tread',1.6],['NPC_BankWalk',.8]
+   ['NPC_Fish',3.2],['NPC_Farm',1.8],['NPC_Gather',1.8],['NPC_Rest',3],['NPC_Tread',1.6],['NPC_BankWalk',.8],['NPC_BankReel',.65],['NPC_BankSprint',.36]
   ];
   if(requestedNames!==null&&(!Array.isArray(requestedNames)||!requestedNames.length||
    requestedNames.some(name=>!specs.some(([id])=>id===name))))throw Error('Unknown activity clip selection');
   for(const [name,duration] of specs){
    if(requestedNames!==null&&!requestedNames.includes(name))continue;
    // Explicit private-preview opt-in; preserve existing default NPC clip catalog.
-   if(name==='NPC_BankWalk'&&requestedNames===null)continue;
-   if(name==='NPC_BankWalk'&&!['LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot'].every(s=>find(s)))throw Error('Bank walk leg rig unavailable');
+   if(['NPC_BankWalk','NPC_BankReel','NPC_BankSprint'].includes(name)&&requestedNames===null)continue;
+   if(['NPC_BankWalk','NPC_BankSprint'].includes(name)&&!['LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot'].every(s=>find(s)))throw Error('Bank walk leg rig unavailable');
    const frames=9,times=[],values=bones.map(()=>[]);
    for(let i=0;i<frames;i++){
     restore(neutral);
     const phase=2*Math.PI*i/(frames-1),wave=Math.sin(phase),swing=(1-Math.cos(phase))/2;
-    if(name==='NPC_BankWalk'){
+    if(name==='NPC_BankReel'){
+     const lift=Math.sin(Math.PI*i/(frames-1));
+     turn('RightArm','RightForeArm',[-.36,-.58+.65*lift,.65]);
+     turn('RightForeArm','RightHand',[-.16,.15+.75*lift,.95-.45*lift]);
+     turn('LeftArm','LeftForeArm',[.28,-.75+.3*lift,.45]);
+     turn('LeftForeArm','LeftHand',[-.1,-.22+.4*lift,.95]);
+     find('Spine').rotateX(-.12*lift);
+    }else if(name==='NPC_BankSprint'){
+     // Short in-place running flourish; never a root-motion displacement.
+     for(const [side,sign] of [['Left',1],['Right',-1]]){
+      const stride=sign*wave;
+      turn(side+'UpLeg',side+'Leg',[sign*.09,-.82,stride*.75]);
+      turn(side+'Leg',side+'Foot',[sign*.04,-.8,-.25-.5*Math.max(0,-stride)]);
+      turn(side+'Arm',side+'ForeArm',[sign*.24,-.8,-stride*.7]);
+      turn(side+'ForeArm',side+'Hand',[sign*.12,-.35,.8-stride*.2]);
+     }
+     find('Spine').rotateX(.16);
+    }else if(name==='NPC_BankWalk'){
      // Opposite arm and leg swings; bone-only in-place motion, no root translation.
      for(const [side,sign] of [['Left',1],['Right',-1]]){
       const stride=sign*wave;

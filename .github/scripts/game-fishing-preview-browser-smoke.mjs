@@ -50,12 +50,13 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const footOffset=-new T.Box3().setFromObject(character).min.y;
 const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
-let observed={seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
+let observed={minStamina:200,seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false},reel:{seconds:0,armChanged:false,starts:0,rodVisible:false,lineHidden:false},sprint:{seconds:0,legChanged:false,starts:0}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
   if(scene.getObjectByName('PrivateFishingLine')||character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
   renderer.render(scene,camera);return;
  }
+ if(view.stamina)observed.minStamina=Math.min(observed.minStamina,view.stamina.stamina);
  if(view.position){
   const p=view.position,last=observed.positions.at(-1);
   if(!last||Math.hypot(p.x-last.x,p.z-last.z)>.01)observed.positions.push({x:p.x,y:p.y,z:p.z});
@@ -63,6 +64,18 @@ function draw({view,character:visual}){
  if(visual.clipName==='NPC_BankWalk'){
   observed.walk.seconds=Math.max(observed.walk.seconds,visual.seconds);
   observed.walk.legChanged=observed.walk.legChanged||bones.some((b,i)=>/upleg|leg|foot/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+ }
+ if(visual.clipName==='NPC_BankSprint'){
+  if(lastClip!=='NPC_BankSprint')observed.sprint.starts++;
+  observed.sprint.seconds=Math.max(observed.sprint.seconds,visual.seconds);
+  observed.sprint.legChanged=observed.sprint.legChanged||bones.some((b,i)=>/upleg|leg|foot/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+ }
+ if(visual.clipName==='NPC_BankReel'){
+  if(lastClip!=='NPC_BankReel')observed.reel.starts++;
+  observed.reel.seconds=Math.max(observed.reel.seconds,visual.seconds);
+  observed.reel.armChanged=observed.reel.armChanged||bones.some((b,i)=>/arm|hand/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+  observed.reel.rodVisible=observed.reel.rodVisible||!!character.getObjectByName('PrivateFishingRod');
+  observed.reel.lineHidden=observed.reel.lineHidden||!scene.getObjectByName('PrivateFishingLine');
  }
  if(visual.clipName==='NPC_Fish'){
   observed.seconds=Math.max(observed.seconds,visual.seconds);
@@ -116,7 +129,7 @@ async function run(id,mobile){
   page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,200)));
   page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[],inputs:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
    const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type,...(p.type==='input'?{x:p.x,z:p.z,sequence:p.sequence}:{})});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason,...(p.position?{position:p.position,observedAtMs:p.observedAtMs}:{})});if(record.events.length>40)record.events.shift()}catch{}};
-   socket.on('framesent',({payload})=>{note('send',payload);try{const p=JSON.parse(payload);if(p.type==='input')record.inputs.push({x:p.x,z:p.z,sequence:p.sequence})}catch{}});socket.on('framereceived',({payload})=>note('receive',payload))});
+   socket.on('framesent',({payload})=>{note('send',payload);try{const p=JSON.parse(payload);if(p.type==='input')record.inputs.push({x:p.x,z:p.z,sequence:p.sequence,sprint:p.sprint})}catch{}});socket.on('framereceived',({payload})=>note('receive',payload))});
   const nav=await page.goto(HOST+'/__fishing_browser_ci__');assert.equal(nav.status(),200);
   const peer=await nav.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4179);
   await page.waitForFunction(()=>typeof window.startFixture==='function');
@@ -140,6 +153,9 @@ async function run(id,mobile){
    }
   };
   await field('inventory','No fish');await field('status','Ready to fish');
+  await field('stamina','200.0 / 200');
+  assert.equal(await page.evaluate(()=>qa.read().stamina.sprintExhausted),false);
+  assert.equal(await page.locator('meter[aria-label="Server stamina"]').evaluate(m=>m.value),200);
   const geometry=await page.evaluate(()=>({g:qa.geometry(),v:qa.visual()}));
   assert.ok(geometry.g.visible&&geometry.g.attached&&geometry.g.meshes>0&&geometry.g.triangles>0);
   assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);assert.equal(geometry.g.line,false);assert.equal(geometry.g.float,false);
@@ -190,6 +206,7 @@ async function run(id,mobile){
   assert.equal(held.walk.legChanged,true,'actual Jarrell leg bone must change');
   assert.equal(held.v.clipName,null,'walking clip must stop after release');
   assert.deepEqual(held.p,held.v.position);
+  await field('stamina','200.0 / 200');
   assert.equal(held.g.x,held.p.x);assert.equal(held.g.z,held.p.z);
   const sent=sockets[0].inputs.slice(inputsBefore);
   assert.ok(sent.length>=4&&sent.length%2===0,'each held step has a paired neutral input');
@@ -225,7 +242,13 @@ async function run(id,mobile){
    console.error('Fishing native settlement diagnostic',JSON.stringify({mobile,...evidence,events:sockets[0].events}));throw error;
   }
   const settled=await page.evaluate(()=>qa.read());
+  await page.waitForFunction(()=>qa.observed().reel.seconds>0&&qa.visual().clipName===null,{},{timeout:3000,polling:25});
   const animated=await page.evaluate(()=>({observed:qa.observed(),visual:qa.visual()}));
+  assert.equal(animated.observed.reel.starts,1);
+  assert.equal(animated.observed.reel.armChanged,true);
+  assert.equal(animated.observed.reel.rodVisible,true);
+  assert.equal(animated.observed.reel.lineHidden,true);
+  assert.equal(settled.reelPresentation,1);
   assert.ok(animated.observed.seconds>0);assert.equal(animated.observed.changed,true);assert.equal(animated.visual.clipName,null);
   assert.equal(settled.catchResult.quantity,1);
   assert.equal(settled.inventory.occupied,1);assert.equal(settled.inventory.fish[0].quantity,1);
@@ -234,6 +257,46 @@ async function run(id,mobile){
   await field('result','Received '+settled.catchResult.itemId);
   assert.deepEqual(await page.evaluate(()=>{const g=qa.geometry();return [g.rod,g.line,g.float]}),[false,false,false]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  // Test exactly one explicit sprint after the successful fishing lifecycle.
+  const beforeSprint=await page.evaluate(()=>qa.read().position);
+  const contact=createJarrellFreshwaterFishingContact({siteId:config.siteId}),[site]=contact.sites;
+  let sprintDirection;
+  for(const [key,axis,ux,uz] of [['ArrowUp','north',0,-1],['ArrowDown','south',0,1],['ArrowLeft','west',-1,0],['ArrowRight','east',1,0]]){
+   let prior=beforeSprint,clear=true;
+   for(let i=1;i<=14;i++){
+    const x=beforeSprint.x+ux*i*.2,z=beforeSprint.z+uz*i*.2,y=contact.sampleWalkableGround(x,z,'jarrell-peak'),next={x,y,z};
+    if(!Number.isFinite(y)||Math.abs(y-prior.y)>.2||!contact.verifyContact(next,site,'jarrell-peak')||!contact.collision.clearMovement(prior,next,'jarrell-peak')){clear=false;break}
+    prior=next;
+   }
+   if(clear){sprintDirection={key,axis,ux,uz};break}
+  }
+  assert.ok(sprintDirection,'authored dry sprint path required');
+  await page.waitForFunction(()=>qa.read().canSprint===true,{},{timeout:8000});
+  const sprintInputs=sockets[0].inputs.length;
+  if(mobile)await page.locator('[data-fishing-sprint="'+sprintDirection.axis+'"]').tap({timeout:8000});
+  else{await page.locator('[data-fishing-move="'+sprintDirection.axis+'"]').focus();await page.keyboard.press('Shift+'+sprintDirection.key)}
+  try{
+   await page.waitForFunction(p=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-p.x,qa.read().position.z-p.z)>.01&&qa.observed().minStamina<200,beforeSprint,{timeout:8000,polling:50});
+  }catch(error){
+   console.error('Fishing native sprint diagnostic',JSON.stringify({mobile,events:sockets[0].events,inputs:sockets[0].inputs.slice(sprintInputs)}));throw error;
+  }
+  const afterSprint=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),stamina:qa.read().stamina,minimum:qa.observed().minStamina}));
+  assert.deepEqual(afterSprint.p,afterSprint.v.position);
+  const sx=afterSprint.p.x-beforeSprint.x,sz=afterSprint.p.z-beforeSprint.z;
+  assert.ok(sx*sprintDirection.ux+sz*sprintDirection.uz>0);
+  assert.ok(Math.hypot(sx,sz)<=2.750001,'sprint must respect server input expiry and speed');
+  assert.ok(afterSprint.minimum<200&&afterSprint.minimum>=197,'one sprint pulse has bounded server stamina charge');
+  const pulses=sockets[0].inputs.slice(sprintInputs);
+  assert.equal(pulses.length,2);assert.equal(pulses[0].sprint,true);
+  assert.equal(pulses[0].x,sprintDirection.ux*.5);assert.equal(pulses[0].z,sprintDirection.uz*.5);
+  assert.equal(pulses[1].sprint,false);assert.equal(pulses[1].x,0);assert.equal(pulses[1].z,0);
+  assert.equal(pulses[1].sequence,pulses[0].sequence+1);
+  await page.waitForFunction(()=>qa.observed().sprint.seconds>0&&qa.visual().clipName===null,{},{timeout:3000,polling:25});
+  const sprintVisual=await page.evaluate(()=>({s:qa.observed().sprint,event:qa.read().sprintPresentation,position:qa.visual().position}));
+  assert.equal(sprintVisual.event,1);assert.equal(sprintVisual.s.starts,1);assert.equal(sprintVisual.s.legChanged,true);
+  assert.deepEqual(sprintVisual.position,afterSprint.p);
+  await sleep(600);assert.equal(sockets[0].inputs.length,sprintInputs+2);
+  assert.equal(await page.evaluate(()=>qa.read().inventory.fish[0].quantity),1);
   if(mobile)await page.evaluate(()=>qa.abort());else await action('leave');
   await field('status','Session closed');
   const removed=await page.evaluate(()=>({geometry:qa.geometry(),visual:qa.visual()}));

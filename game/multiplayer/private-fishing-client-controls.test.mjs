@@ -31,12 +31,15 @@ test('explicit cast, observed bite and reel settle without locally crediting a f
  assert.deepEqual(f.sent.at(-1),{type:'status'});
  f.reply({ok:true,phase:'bite'});f.frame(500);
  assert.deepEqual(f.ui.read().actions,['reel']);
- f.ui.act('reel');f.frame(600);assert.deepEqual(f.sent.at(-1),{type:'reel'});
+ f.ui.act('reel');assert.equal(f.ui.read().reelPresentation,0);
+ f.frame(600);assert.deepEqual(f.sent.at(-1),{type:'reel'});assert.equal(f.ui.read().reelPresentation,0);
  f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(700);
+ assert.equal(f.ui.read().reelPresentation,1);
  assert.equal(f.ui.read().inventory,null);assert.deepEqual(f.sent.at(-1),{type:'inspect'});
  f.reply(bag(1));f.frame(800);
  assert.equal(f.ui.read().inventory.fish[0].quantity,1);
  assert.equal(f.ui.read().catchResult.quantity,1);
+ assert.equal(f.ui.read().reelPresentation,1);
  assert.equal(f.sent.filter(p=>p.type==='reel').length,1);
 });
 test('queued action is revalidated after status, and a real blur clears explicit intent',()=>{
@@ -58,6 +61,7 @@ test('pending durable catch requires explicit recovery and owner inspection',()=
  f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(600);
  assert.equal(f.ui.read().inventory,null);assert.equal(f.ui.read().recoveryRequired,false);
  f.reply(bag(1));f.frame(700);assert.equal(f.ui.read().inventory.fish[0].quantity,1);
+ assert.equal(f.ui.read().reelPresentation,0,'recovery must not trigger a new reel animation');
 });
 test('invalid frame clock closes admitted transport and prevents further actions',()=>{
  const f=fixture();ready(f);assert.equal(f.frame(199),false);
@@ -151,4 +155,84 @@ test('late movement acknowledgement preserves neutral stop opportunity and never
  f.frame(1060);assert.equal(f.ui.read().error,'fishing-step-not-moved');
  assert.equal(f.ui.read().canMove,true);
  assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,1);
+});
+
+test('denied reel never emits a successful presentation event',()=>{
+ const f=fixture();ready(f);f.ui.act('begin');f.frame(300);
+ f.reply({ok:true,reason:'cast-started'});f.frame(400);
+ f.reply({ok:true,phase:'bite'});f.frame(500);
+ f.ui.act('reel');f.frame(600);
+ f.reply({ok:false,reason:'fishing-bite-unavailable'});f.frame(700);
+ assert.equal(f.ui.read().reelPresentation,0);
+ assert.equal(f.ui.read().catchResult,null);
+});
+
+test('depleted stamina is refreshed by bounded idle server reads without local regeneration',()=>{
+ const f=fixture(true);
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000,stamina:38,sprintExhausted:true});
+ f.frame(300);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(500);assert.equal(f.sent.at(-1).type,'status');f.reply({ok:true,phase:'idle'});
+ f.frame(600);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(700);assert.equal(f.sent.at(-1).type,'position');
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1500,stamina:42,sprintExhausted:false});
+ f.frame(800);assert.equal(f.ui.read().stamina.stamina,42);assert.equal(f.ui.read().stamina.sprintExhausted,false);
+});
+
+function sprintReady(f,stamina=200,sprintExhausted=false){
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000,stamina,sprintExhausted});
+ f.frame(300);
+}
+test('sprint requires confirmed stamina and sends exactly one directional pulse followed by neutral',()=>{
+ const f=fixture(true);sprintReady(f);
+ assert.equal(f.ui.read().canSprint,true);
+ assert.equal(f.ui.sprintStep(1,0).ok,true);
+ assert.equal(f.ui.read().sprint,true);
+ assert.equal(f.ui.read().sprintPresentation,0);
+ assert.equal(f.ui.read().held,null);
+ assert.equal(f.ui.sprintStep(1,0).ok,false);
+ assert.equal(f.ui.act('begin').ok,false);
+ f.frame(400);assert.deepEqual(f.sent.at(-1),{type:'input',x:.5,z:0,sprint:true,sequence:0});
+ f.reply({ok:true});f.frame(500);f.frame(550);
+ assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+ f.reply({ok:true});f.frame(650);assert.equal(f.sent.at(-1).type,'position');
+ assert.equal(f.ui.read().stamina.stamina,200);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:436},observedAtMs:1400,stamina:198.8,sprintExhausted:false});
+ f.frame(750);assert.equal(f.ui.read().stamina.stamina,198.8);
+ assert.equal(f.ui.read().sprint,false);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.sprint).length,1);
+});
+test('unknown, depleted or exhausted stamina denies sprint but preserves walking',()=>{
+ const legacy=fixture(true);movementReady(legacy);
+ assert.equal(legacy.ui.sprintStep(1,0).reason,'fishing-sprint-unavailable');
+ for(const [value,exhausted] of [[39,false],[20,true],[0,true]]){
+  const f=fixture(true);sprintReady(f,value,exhausted);
+  assert.equal(f.ui.read().canSprint,false);
+  assert.equal(f.ui.sprintStep(1,0).reason,'fishing-sprint-unavailable');
+  assert.equal(f.ui.step(1,0).ok,true);
+  f.frame(400);assert.equal(f.sent.at(-1).sprint,false);
+ }
+});
+test('blur before dispatch cancels sprint without issuing input',()=>{
+ const f=fixture(true);sprintReady(f);
+ f.ui.sprintStep(1,0);f.ui.blur();f.frame(400);
+ assert.equal(f.sent.some(p=>p.type==='input'),false);
+ assert.equal(f.ui.read().sprint,false);
+});
+
+test('sprint presentation requires acknowledged displacement and is suppressed by blur',()=>{
+ for(const mode of ['blocked','denied','blur']){
+  const f=fixture(true);sprintReady(f);
+  f.ui.sprintStep(1,0);f.frame(400);
+  if(mode==='blur')f.ui.blur();
+  f.reply(mode==='denied'?{ok:false,reason:'invalid-or-replayed-input'}:{ok:true});
+  f.frame(500);f.frame(550);
+  assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+  f.reply({ok:true});f.frame(650);
+  f.reply({ok:true,position:mode==='blocked'?joined.snapshot.position:{...joined.snapshot.position,x:435},observedAtMs:1400,stamina:199,sprintExhausted:false});
+  f.frame(750);assert.equal(f.ui.read().sprintPresentation,0);
+ }
 });
