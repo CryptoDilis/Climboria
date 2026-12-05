@@ -558,6 +558,28 @@ def execute_fresh(out,maps,path,negative=False):
             path.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
     return expected,composition,node.rows
 
+def gas_sensitivity(first,second):
+    """Hypothetical caps only: a receipt's gasUsed is a lower bound, not a safe gas limit."""
+    require(len(first)==len(second)==12,"gas screen receipt count")
+    operations=[]
+    for a,b in zip(first,second):
+        require(a["label"]==b["label"] and a["receipt"]["status"]==b["receipt"]["status"]=="0x1",
+                "gas screen execution identity")
+        measured=max(int(r["receipt"]["gasUsed"],16) for r in (a,b))
+        require(0<measured<=GAS,"gas screen invalid measurement")
+        operations.append({"label":a["label"],"localGasUsed":measured,
+                           "illustrativeTenPercentTarget":(measured*110+99)//100})
+    scenarios=[]
+    # Scenario numbers are NOT sourced public Base or Sepolia limits.
+    for cap in (16_777_216,20_000_000,30_000_000):
+        scenarios.append({"hypotheticalCap":cap,
+            "exceedsMeasuredGas":[r["label"] for r in operations if r["localGasUsed"]>cap],
+            "exceedsIllustrativeTarget":[r["label"] for r in operations if r["illustrativeTenPercentTarget"]>cap]})
+    return {"scope":"HYPOTHETICAL_LOCAL_GAS_SENSITIVITY_ONLY",
+        "baseMainnet":"UNVERIFIED_NO_GO","baseSepolia":"UNVERIFIED_NO_GO",
+        "authorization":False,"marginPercent":10,"operations":operations,"scenarios":scenarios,
+        "limitations":"gasUsed is not a safe gas limit; no current chain rules, fee, fork or public receipt evidence"}
+
 def run(out,maps,checkout,directory):
     directory.mkdir(parents=True,exist_ok=True)
     first_path=directory/"atomic-bootstrap-receipts.json"
@@ -576,9 +598,10 @@ def run(out,maps,checkout,directory):
     require(neg_bootstrap["wallet"]==expected["wallet"] and neg_composition["token"]==composition["token"],"recovery deployment addresses")
     report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v2","checkout":checkout,
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO","chainId":CHAIN,
-            "scope":"two fresh local London Anvil processes; no public finality or fees",
+            "scope":"three fresh local London Anvil processes; no public finality or fees",
             "transactionCount":len(first),"receiptsSha256":hashlib.sha256(first_path.read_bytes()).hexdigest(),
             "verified":expected,"composition":composition,
+            "gasSensitivity":gas_sensitivity(first,second),
             "reproduction":{"freshNodeRuns":2,"transactionCount":len(second),
                 "receiptsSha256":hashlib.sha256(second_path.read_bytes()).hexdigest(),
                 "executionProjectionSha256":projection_digest,"exactExecutionMatch":True,
