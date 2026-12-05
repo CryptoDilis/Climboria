@@ -65,6 +65,8 @@ jobs:
           node .github/scripts/jupiter-plugin-asset-drift.mjs --self-test
           # Native SDK URL inventory and unresolved-provenance OFF gate (offline).
           node --test .github/scripts/dex-swap-native-sdk-evidence.test.mjs
+          # Isolated mock Wallet Standard byte signing; no real wallet or submission.
+          node --test .github/native-sdk-evidence/wallet-standard-byte-candidate.test.mjs
       - name: Test manual GeckoTerminal selected-pool capture (offline fixtures only)
         run: node --test .github/scripts/geckoterminal-selected-pool-capture.test.mjs
       - name: Test live DEX trending cards refresh races and metric integrity (offline fixtures only)
