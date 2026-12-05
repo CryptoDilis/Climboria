@@ -298,6 +298,102 @@ def safe_digest(wallet,guard,data):
         guard,0,keccak(data),0,0,0,0,ZERO,ZERO,0))
     return keccak("0x1901"+domain[2:]+tx[2:])
 
+def principal_code(out,maps,node,block,words):
+    # Name compiler groups by unique sentinel getters on a temporary eth_call
+    # state override, never by reading the target principal's immutable values.
+    artifact=creation(out,"V4CanonicalStakingLocal.sol","V4CanonicalStakePrincipalLocal")
+    desc=maps["principal"]
+    groups=list(desc["fields"])
+    require(len(groups)==5 and set(words)=={"token","tokenHash","start","control","controlHash"},"principal groups")
+    probe=patch(artifact,desc,{g:word(i+1) for i,g in enumerate(groups)})
+    scratch="0x"+keccak("0x"+b"CLIMB_V4_LOCAL_PRINCIPAL_IMMUTABLE_PROBE".hex())[-40:]
+    require(node.code(scratch,block)=="0x","scratch code exists")
+    require(int(node.rpc("eth_getBalance",[scratch,block]),16)==0 and
+        int(node.rpc("eth_getTransactionCount",[scratch,block]),16)==0,"scratch account exists")
+    node.check()
+    mapped={}
+    for name,value in words.items():
+        raw=node.rpc("eth_call",[{"to":scratch,"data":calldata(name+"()")},block,{scratch:{"code":probe}}])
+        require(isinstance(raw,str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",raw),"principal probe result")
+        n=int(raw,16)
+        require(1<=n<=5 and groups[n-1] not in mapped,"principal probe collision")
+        mapped[groups[n-1]]=value
+    require(set(mapped)==set(groups) and node.code(scratch,block)=="0x","principal probe completeness")
+    return patch(artifact,desc,mapped)
+
+def verify_ancillary(out,maps,node,guard,asset,h,asset_hash,reserves,reserve_hashes,calendar,commitment,bootstrap,preblock,block):
+    # Predictions use CREATE addresses of already authenticated parents.
+    helper=create_address(guard,1)
+    policy=create_address(create_address(node.rows[0]["transaction"]["from"].lower(),1),1)
+    source=create_address(bootstrap["factory"],1)
+    require(node.read(guard,"stageVerifier()",block=preblock)==addrword(helper) and
+        node.read(guard,"witnessPolicy()",block=preblock)==addrword(policy),"ancillary parent identities")
+    require(keccak(node.code(helper,preblock))==bootstrap["runtimeKeccak"]["stageVerifier"] and
+        keccak(node.code(policy,preblock))==bootstrap["runtimeKeccak"]["policy"],"ancillary parent runtimes")
+    registry,principal=create_address(helper,1),create_address(helper,2)
+    milestone,dao=create_address(reserves[5],1),create_address(reserves[6],1)
+    attestation=create_address(policy,1)
+    addresses={"registry":registry,"principal":principal,"milestone":milestone,"dao":dao,"attestation":attestation}
+    require(len(set(addresses.values()))==5 and all(node.code(a,preblock)=="0x" for a in addresses.values()),"ancillary prebinding state")
+    def check(role,file,name,words):
+        code=patch(creation(out,file,name),maps[role],words)
+        require(node.code(addresses[role],block)==code,role+" exact runtime")
+        return keccak(code)
+    hashes={}
+    hashes["registry"]=check("registry","V4SharedEvidenceLocal.sol","V4SharedEvidenceLocal",
+        {"token":addrword(asset),"tokenHash":asset_hash,"memberCount":word(5)})
+    require(node.read(guard,"registry()",block=block)==addrword(registry) and
+        node.read(guard,"registryHash()",block=block)==hashes["registry"],"registry controller pin")
+    require(node.read(registry,"memberCount()",block=block)==word(5),"registry member count")
+    for i,r in enumerate(reserves):
+        expected=reserve_hashes[i] if i in (1,2,5,6,8) else word(0)
+        require(node.read(registry,"memberHash(address)",r,block=block)==expected,"registry member "+str(i))
+    for a in (asset,guard,principal,registry):
+        require(node.read(registry,"memberHash(address)",a,block=block)==word(0),"unexpected registry member")
+    code=principal_code(out,maps,node,block,{"token":addrword(asset),"tokenHash":asset_hash,
+        "start":word(calendar),"control":addrword(guard),"controlHash":h})
+    require(node.code(principal,block)==code,"principal exact runtime")
+    hashes["principal"]=keccak(code)
+    rewards=reserves[0]
+    require(node.read(rewards,"principal()",block=block)==addrword(principal) and
+        node.read(rewards,"principalHash()",block=block)==hashes["principal"] and
+        node.read(rewards,"tokenHash()",block=block)==asset_hash and
+        node.read(rewards,"reviewer()",block=block)==addrword(REVIEWER),"staking pins")
+    require(node.read(principal,"totalLiability()",block=block)==word(0) and
+        node.read(asset,"balanceOf(address)",principal,block=block)==word(0) and
+        node.read(rewards,"committed()",block=block)==word(0) and node.read(rewards,"paid()",block=block)==word(0),"initial staking state")
+    hashes["milestone"]=check("milestone","V4MilestoneLocal.sol","V4MilestoneLocal",
+        {"controller":addrword(reserves[5]),"controllerHash":reserve_hashes[5],
+         "reviewer":addrword(REVIEWER),"perMilestoneCap":word(1000)})
+    hashes["dao"]=check("dao","V4DaoAuthorizationLocal.sol","V4DaoAuthorizationLocal",
+        {"source":addrword(source),"sourceHash":bootstrap["runtimeKeccak"]["electorate"],
+         "token":addrword(asset),"tokenHash":asset_hash,"controller":addrword(reserves[6]),
+         "controllerHash":reserve_hashes[6],"perActionCap":word(1000)})
+    for role,i in (("milestone",5),("dao",6)):
+        r=reserves[i]
+        require(node.read(r,role+"()",block=block)==addrword(addresses[role]) and
+            node.read(r,"policyHash()",block=block)==hashes[role] and
+            node.read(guard,role+"Hash()",block=block)==hashes[role] and
+            node.read(r,"registry()",block=block)==addrword(registry) and
+            node.read(r,"registryHash()",block=block)==hashes["registry"] and
+            node.read(addresses[role],"spent()",block=block)==word(0),"governance initial "+role)
+    context_hash=keccak(encode("string,bytes32[4]","CLIMB_V4_LOCAL_WITNESS_CONTEXT_V1",array([word(i) for i in (11,12,13,14)])))
+    domain=keccak(encode("bytes32,bytes32,bytes32,uint256,address",
+        keccak("0x"+b"EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".hex()),
+        keccak("0x"+b"CLIMB V4 Local Burn Aware Witness".hex()),keccak("0x"+b"1".hex()),CHAIN,attestation))
+    hashes["attestation"]=check("attestation","V4BurnAwareWitnessAttestationLocal.sol","V4BurnAwareWitnessAttestationLocal",
+        {"controller":addrword(guard),"reserve":addrword(reserves[10]),"asset":addrword(asset),
+         "controllerHash":h,"assetHash":asset_hash,"reserveHash":reserve_hashes[10],"commitment":commitment,
+         "contextHash":context_hash,"domainSeparator":domain})
+    require(node.read(policy,"attestation()",block=block)==addrword(attestation) and
+        node.read(policy,"attestationHash()",block=block)==hashes["attestation"] and
+        node.read(policy,"controllerHash()",block=block)==h,"attestation pins")
+    for i,k in enumerate((0x45678,0x56789,0x67890)):
+        require(node.read(attestation,"witnesses(uint256)",i,block=block)==addrword(keyaddr(k)),"witness order")
+    require(node.read(reserves[10],"active()",block=block)==word(0) and
+        node.read(reserves[10],"paid()",block=block)==word(0),"legacy reserve remains inactive")
+    return {"addresses":addresses,"runtimeKeccak":hashes,"initialStateVerified":True,"observationBlock":block}
+
 def compose(out,descriptions,node,bootstrap):
     maps={d["label"]:d for d in descriptions}
     deployer,relayer=[a.lower() for a in node.rpc("eth_accounts",[])[:2]]
@@ -374,13 +470,14 @@ def compose(out,descriptions,node,bootstrap):
             node.read(guard,"reserveHash(uint256)",i,block=bound_block)==reserve_hashes[i] and
             keccak(node.code(r,bound_block))==reserve_hashes[i],"bound reserve identity")
     require(node.code(asset,bound_block)==token_code,"bound asset code")
-    # Additional full ancillary reconstruction on isolated receipts remains a separate gate.
-    node.rows[-1]["runtimeSnapshots"]={a:node.code(a,bound_block) for a in [wallet,guard,asset,stage,*reserves]}
+    ancillary=verify_ancillary(out,maps,node,guard,asset,h,asset_hash,reserves,reserve_hashes,
+        calendar,commitment,bootstrap,block,bound_block)
+    node.rows[-1]["runtimeSnapshots"]={a:node.code(a,bound_block) for a in [wallet,guard,asset,stage,*reserves,*ancillary["addresses"].values()]}
     return {"stage":stage,"token":asset,"plan":plan,"record":record,"manifest":manifest,
         "tokenRuntime":asset_hash,"reserveAddresses":reserves,"reserveRuntimeHashes":reserve_hashes,
         "calendar":calendar,"constructionReceiptGasUsed":construction_gas,"constructionBlock":block,
         "bindingReceiptGasUsed":int(binding_receipt["gasUsed"],16),"bindingBlock":bound_block,
-        "ancillaryRuntimeReconstruction":"not yet independently repeated in receipt harness"}
+        "ancillary":ancillary}
 
 def run(out,maps,checkout,directory):
     directory.mkdir(parents=True,exist_ok=True)
