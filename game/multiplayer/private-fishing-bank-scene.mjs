@@ -22,10 +22,18 @@ export function buildPrivateFishingBank(site){
 export function createPrivateFishingBank({T,site}={}){
  const patch=buildPrivateFishingBank(site);
  const group=new T.Group(),resources=[];
+ let closed=false;
  function close(){
-  group.removeFromParent();
-  for(const resource of resources.splice(0))resource.dispose();
-  group.clear();
+  if(closed)return;closed=true;
+  // Use the scene graph API supported by the shipped Three.js version.
+  // Detach before disposing; release children even if one disposal fails.
+  if(group.parent)group.parent.remove(group);
+  let failure=null;
+  for(const child of [...group.children])group.remove(child);
+  for(const resource of resources.splice(0)){
+   try{resource.dispose()}catch(error){failure??=error}
+  }
+  if(failure)throw failure;
  }
  try{
   const ground=new T.BufferGeometry();resources.push(ground);
