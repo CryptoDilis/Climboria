@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only receipt experiment, phase one: atomic successor bootstrap.
+"""Local-only receipt experiment: complete reproducible successor deployment.
 
 No supplied RPC URL, fork, credentials, production keys, or chain selection.
 Start and own a fresh loopback Anvil process; only synthetic accounts and
@@ -135,6 +135,9 @@ class LocalNode:
         tx={"from":sender,"data":data,"gas":hex(GAS),"gasPrice":hex(2_000_000_000),
             "nonce":hex(n),"value":"0x0"}
         if target is not None: tx["to"]=target
+        # Fix each transaction's next-block timestamp independently of host time.
+        timestamp=int(self.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)+1
+        self.rpc("evm_setNextBlockTimestamp",[timestamp])
         h=self.rpc("eth_sendTransaction",[tx])
         # Save the submission before reading a possibly still-pending receipt.
         # Do not retry eth_sendTransaction, change nonce or force empty blocks.
@@ -153,6 +156,7 @@ class LocalNode:
                 actual["input"].lower()==data.lower() and int(actual["value"],16)==0,"transaction plan mismatch")
         require((actual["to"].lower() if actual["to"] else None)==target,"destination mismatch")
         require(0<int(receipt["gasUsed"],16)<=int(actual["gas"],16)==GAS,"gas accounting mismatch")
+        require(int(block["timestamp"],16)==timestamp,"transaction timestamp mismatch")
         if len(self.rows)>1:
             prev=self.rows[-2]["block"]
             require(int(block["number"],16)==int(prev["number"],16)+1 and block["parentHash"]==prev["hash"],"block order mismatch")
@@ -416,7 +420,6 @@ def compose(out,descriptions,node,bootstrap):
     # Pin constructor timestamp before signing/constructing. Only on our owned local node.
     node.check()
     calendar=int(node.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)+1
-    node.rpc("evm_setNextBlockTimestamp",[calendar])
     receipt=node.send("staged-token-construction",relayer,calldata("deploy("+CONFIG+",address[4],bytes32[4])",
         cfg,array(modules),array(hashes)),stage)
     block=receipt["blockNumber"]
@@ -479,18 +482,47 @@ def compose(out,descriptions,node,bootstrap):
         "bindingReceiptGasUsed":int(binding_receipt["gasUsed"],16),"bindingBlock":bound_block,
         "ancillary":ancillary}
 
-def run(out,maps,checkout,directory):
-    directory.mkdir(parents=True,exist_ok=True)
+def receipt_projection(rows):
+    """Compare execution semantics, not a claim of identical block hashes."""
+    require(len(rows)==12,"unexpected receipt count")
+    return [{"label":r["label"],"inputKeccak":r["inputKeccak"],"inputBytes":r["inputBytes"],
+        "sender":r["transaction"]["from"].lower(),"destination":(r["transaction"]["to"] or "").lower(),
+        "nonce":r["transaction"]["nonce"],"value":r["transaction"]["value"],
+        "input":r["transaction"]["input"].lower(),"gasLimit":r["transaction"]["gas"],
+        "gasUsed":r["receipt"]["gasUsed"],"status":r["receipt"]["status"],
+        "created":(r["receipt"]["contractAddress"] or "").lower(),
+        "blockNumber":r["block"]["number"],"timestamp":r["block"]["timestamp"],
+        "runtimeSnapshots":r.get("runtimeSnapshots",{})} for r in rows]
+
+def execute_fresh(out,maps,path):
     with LocalNode() as node:
         try:
             expected=experiment(out,maps,node)
             composition=compose(out,maps,node,expected)
         finally:
-            (directory/"atomic-bootstrap-receipts.json").write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
-    report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v1","checkout":checkout,
+            path.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
+    return expected,composition,node.rows
+
+def run(out,maps,checkout,directory):
+    directory.mkdir(parents=True,exist_ok=True)
+    first_path=directory/"atomic-bootstrap-receipts.json"
+    second_path=directory/"reproduced-bootstrap-receipts.json"
+    expected,composition,first=execute_fresh(out,maps,first_path)
+    reproduced,reproduced_composition,second=execute_fresh(out,maps,second_path)
+    require(expected==reproduced,"bootstrap reproducibility mismatch")
+    require(composition==reproduced_composition,"composition reproducibility mismatch")
+    projection=receipt_projection(first)
+    require(projection==receipt_projection(second),"receipt execution reproducibility mismatch")
+    projection_digest=hashlib.sha256(json.dumps(projection,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v2","checkout":checkout,
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO","chainId":CHAIN,
-            "scope":"fresh local London Anvil; bootstrap, construction and binding; no public finality or fees",
-            "transactionCount":len(node.rows),"receiptsSha256":hashlib.sha256((directory/"atomic-bootstrap-receipts.json").read_bytes()).hexdigest(),"verified":expected,"composition":composition}
+            "scope":"two fresh local London Anvil processes; no public finality or fees",
+            "transactionCount":len(first),"receiptsSha256":hashlib.sha256(first_path.read_bytes()).hexdigest(),
+            "verified":expected,"composition":composition,
+            "reproduction":{"freshNodeRuns":2,"transactionCount":len(second),
+                "receiptsSha256":hashlib.sha256(second_path.read_bytes()).hexdigest(),
+                "executionProjectionSha256":projection_digest,"exactExecutionMatch":True,
+                "blockHashEqualityRequired":False}}
     (directory/"atomic-bootstrap-verification.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     print("V4_SUCCESSOR_ISOLATED_BOOTSTRAP_RECEIPTS",json.dumps(report,sort_keys=True),flush=True)
     return report
