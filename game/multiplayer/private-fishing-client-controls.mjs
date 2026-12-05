@@ -12,6 +12,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
  let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity;
  const HOLD_LIMIT_MS=5000;
  const confirmed=()=>movement?transport.readPosition():null;
+ const stamina=()=>movement&&typeof transport.readStamina==='function'?transport.readStamina():null;
  function canMove(s){return movement&&!closed&&!s.closed&&synchronized&&!!s.inventory&&s.phase==='idle'&&!recoveryRequired&&!queued&&!motion&&!!confirmed()&&(!active||active==='status');}
  function eligible(s){
   if(closed||s.closed||!synchronized||!s.inventory&&!recoveryRequired||queued||
@@ -26,7 +27,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   const s=transport.read();
   return Object.freeze({closed:closed||s.closed,phase:s.phase,inventory:s.inventory,catchResult:s.catchResult,
    error,queued,pending:active??s.pending,recoveryRequired,reelPresentation,actions:Object.freeze(eligible(s)),
-   ...(movement?{movement:true,motion,held:held?Object.freeze({x:held.x,z:held.z}):null,position:confirmed()?.position??null,canMove:canMove(s)}:{})});
+   ...(movement?{movement:true,motion,held:held?Object.freeze({x:held.x,z:held.z}):null,position:confirmed()?.position??null,stamina:stamina(),canMove:canMove(s)}:{})});
  }
  function draw(){render(read())}
  function close(reason=null){
@@ -104,7 +105,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
     else error='fishing-action-no-longer-available';
    }else if(s.phase!=='idle'&&now-lastStatus>=150){send('status',now)}
    else if(s.phase==='idle'&&needsInventory&&!recoveryRequired){send('inspect',now)}
-   else if(movement&&s.phase==='idle'&&!confirmed()&&now-lastPositionRequest>=500){send('position',now)}
+   else if(movement&&s.phase==='idle'&&(!confirmed()||stamina()&&stamina().stamina<200)&&now-lastPositionRequest>=500){send('position',now)}
    else if(now-lastStatus>=500){send('status',now)}
    draw();return !closed;
   }catch{close('fishing-session-unavailable');return false}
