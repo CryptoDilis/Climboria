@@ -99,3 +99,19 @@ test('position reads are owner scoped, tick sourced and never accept client coor
  f.allowed.delete(A);
  assert.equal((await f.send(a,{type:'position'})).reason,'fishing-session-closed');
 });
+
+test('fresh owner stamina projection reflects only server sprint ticks and isolated recovery',async()=>{
+ const f=fixture(),g=f.make(),a=await f.connect(g,A),b=await f.connect(g,B);
+ const before=await f.send(a,{type:'position'});
+ assert.equal(before.stamina,200);assert.equal(before.sprintExhausted,false);
+ assert.equal((await f.send(a,{type:'position',stamina:200})).reason,'invalid-fishing-packet');
+ assert.equal((await f.send(a,{type:'input',x:.01,z:0,sequence:0,sprint:true})).ok,true);
+ const unticked=await f.send(a,{type:'position'});assert.equal(unticked.stamina,200);
+ f.advance(g,1);
+ const sprinted=await f.send(a,{type:'position'});
+ assert.equal(sprinted.stamina,198.8);assert.equal(sprinted.sprintExhausted,false);
+ assert.equal((await f.send(b,{type:'position'})).stamina,200);
+ assert.equal((await f.send(a,{type:'input',x:0,z:0,sequence:1,sprint:false})).ok,true);
+ f.advance(g,1);assert.equal((await f.send(a,{type:'position'})).stamina,199.6);
+ f.advance(g,1);assert.equal((await f.send(a,{type:'position'})).stamina,200);
+});

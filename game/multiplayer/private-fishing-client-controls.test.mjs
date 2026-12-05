@@ -31,12 +31,15 @@ test('explicit cast, observed bite and reel settle without locally crediting a f
  assert.deepEqual(f.sent.at(-1),{type:'status'});
  f.reply({ok:true,phase:'bite'});f.frame(500);
  assert.deepEqual(f.ui.read().actions,['reel']);
- f.ui.act('reel');f.frame(600);assert.deepEqual(f.sent.at(-1),{type:'reel'});
+ f.ui.act('reel');assert.equal(f.ui.read().reelPresentation,0);
+ f.frame(600);assert.deepEqual(f.sent.at(-1),{type:'reel'});assert.equal(f.ui.read().reelPresentation,0);
  f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(700);
+ assert.equal(f.ui.read().reelPresentation,1);
  assert.equal(f.ui.read().inventory,null);assert.deepEqual(f.sent.at(-1),{type:'inspect'});
  f.reply(bag(1));f.frame(800);
  assert.equal(f.ui.read().inventory.fish[0].quantity,1);
  assert.equal(f.ui.read().catchResult.quantity,1);
+ assert.equal(f.ui.read().reelPresentation,1);
  assert.equal(f.sent.filter(p=>p.type==='reel').length,1);
 });
 test('queued action is revalidated after status, and a real blur clears explicit intent',()=>{
@@ -58,6 +61,7 @@ test('pending durable catch requires explicit recovery and owner inspection',()=
  f.reply({ok:true,completionId,itemId:'reed-carp',quantity:1,revision:1});f.frame(600);
  assert.equal(f.ui.read().inventory,null);assert.equal(f.ui.read().recoveryRequired,false);
  f.reply(bag(1));f.frame(700);assert.equal(f.ui.read().inventory.fish[0].quantity,1);
+ assert.equal(f.ui.read().reelPresentation,0,'recovery must not trigger a new reel animation');
 });
 test('invalid frame clock closes admitted transport and prevents further actions',()=>{
  const f=fixture();ready(f);assert.equal(f.frame(199),false);
@@ -151,4 +155,27 @@ test('late movement acknowledgement preserves neutral stop opportunity and never
  f.frame(1060);assert.equal(f.ui.read().error,'fishing-step-not-moved');
  assert.equal(f.ui.read().canMove,true);
  assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,1);
+});
+
+test('denied reel never emits a successful presentation event',()=>{
+ const f=fixture();ready(f);f.ui.act('begin');f.frame(300);
+ f.reply({ok:true,reason:'cast-started'});f.frame(400);
+ f.reply({ok:true,phase:'bite'});f.frame(500);
+ f.ui.act('reel');f.frame(600);
+ f.reply({ok:false,reason:'fishing-bite-unavailable'});f.frame(700);
+ assert.equal(f.ui.read().reelPresentation,0);
+ assert.equal(f.ui.read().catchResult,null);
+});
+
+test('depleted stamina is refreshed by bounded idle server reads without local regeneration',()=>{
+ const f=fixture(true);
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000,stamina:38,sprintExhausted:true});
+ f.frame(300);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(500);assert.equal(f.sent.at(-1).type,'status');f.reply({ok:true,phase:'idle'});
+ f.frame(600);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(700);assert.equal(f.sent.at(-1).type,'position');
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1500,stamina:42,sprintExhausted:false});
+ f.frame(800);assert.equal(f.ui.read().stamina.stamina,42);assert.equal(f.ui.read().stamina.sprintExhausted,false);
 });

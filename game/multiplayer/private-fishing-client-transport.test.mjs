@@ -72,3 +72,25 @@ test('position denial clears projection without inventing a coordinate',()=>{
  t.position();f.receive({ok:true,position:joined.snapshot.position,observedAtMs:99});
  assert.equal(t.read().closed,true,'temporary denial must not reset observation ordering');
 });
+
+test('owner stamina is immutable, observation scoped and cleared with position denial',()=>{
+ const f=fixture(),t=f.attach(),p=joined.snapshot.position;
+ assert.equal(t.readStamina(),null);
+ t.position();f.receive({ok:true,position:p,observedAtMs:100,stamina:18,sprintExhausted:true});
+ assert.deepEqual(t.readStamina(),{stamina:18,sprintExhausted:true,observedAtMs:100});
+ assert.equal(Object.isFrozen(t.readStamina()),true);
+ t.position();f.receive({ok:false,reason:'fishing-position-unavailable'});
+ assert.equal(t.readStamina(),null);assert.equal(t.readPosition(),null);
+ t.position();f.receive({ok:true,position:p,observedAtMs:101,stamina:40,sprintExhausted:false});
+ assert.equal(t.readStamina().stamina,40);
+ t.position();f.receive({ok:true,position:p,observedAtMs:101,stamina:41,sprintExhausted:false});
+ assert.equal(t.read().closed,true);assert.equal(t.readStamina(),null);
+});
+test('malformed, inconsistent or downgraded stamina response fails closed',()=>{
+ for(const vitals of [{stamina:-1,sprintExhausted:false},{stamina:201,sprintExhausted:false},{stamina:0,sprintExhausted:false},{stamina:40,sprintExhausted:true},{stamina:20},{sprintExhausted:false},{}]){
+  const f=fixture(),t=f.attach(),p=joined.snapshot.position;
+  t.position();f.receive({ok:true,position:p,observedAtMs:100,stamina:100,sprintExhausted:false});
+  t.position();f.receive({ok:true,position:p,observedAtMs:101,...vitals});
+  assert.equal(t.read().closed,true);assert.equal(t.readStamina(),null);
+ }
+});

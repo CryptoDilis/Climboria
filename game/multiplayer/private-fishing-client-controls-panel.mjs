@@ -11,9 +11,12 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
  for(const [name,el] of [['status',status],['inventory',inventory],['result',result]])el.dataset.fishingState=name;
  status.setAttribute('role','status');result.setAttribute('aria-live','polite');
  const fields=create('dl');
+ const stamina=create('output','—');stamina.dataset.fishingState='stamina';
+ const meter=create('meter');meter.min=0;meter.max=200;meter.value=0;meter.hidden=true;meter.setAttribute('aria-label','Server stamina');
  for(const [label,value] of [['Status',status],['Backpack',inventory],['Result',result]]){
   const dt=create('dt',label),dd=create('dd');dd.append(value);fields.append(dt,dd);
  }
+ if(movement){const dt=create('dt','Stamina'),dd=create('dd');dd.append(stamina,meter);fields.append(dt,dd)}
  const actions=create('div');actions.setAttribute('role','group');actions.setAttribute('aria-label','Fishing actions');
  const buttons=new Map();
  for(const [id,label] of Object.entries(LABELS)){
@@ -35,6 +38,11 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
    v.phase==='bite'?'Fish biting — reel in':v.phase==='waiting'?'Waiting for bite':v.motion?'Moving — confirming position':
    v.movement&&!v.position?'Synchronizing position':v.inventory?'Ready to fish':'Synchronizing');
   text(inventory,!v.inventory?'—':v.inventory.fish.length?v.inventory.fish.map(f=>f.item+' × '+f.quantity).join(' · '):'No fish');
+  if(movement){
+   const projection=v.stamina;
+   text(stamina,projection?projection.stamina.toFixed(1)+' / 200'+(projection.sprintExhausted?' (exhausted)':''):'—');
+   meter.hidden=!projection;meter.value=projection?.stamina??0;
+  }
   const c=v.catchResult;
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   // Preserve focus during queued/pending actions; disabled focused elements can
