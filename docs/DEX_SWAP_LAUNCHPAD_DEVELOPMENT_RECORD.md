@@ -4619,3 +4619,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - Original [#1427](https://github.com/CryptoDilis/Climboria/pull/1427) head `bb6707c3968efa933e8a22a1a14a94f4b8e23b43`: 5/5 CI workflows successful ([Validate](https://github.com/CryptoDilis/Climboria/actions/runs/47491202513)); branch diverged 38 commits behind main `25b957ac392b5c92e1421610d0cf77b12bc1503a`. Reconcile only the three R4k paths, preserving current main record and exact signing/test blobs. New merge-head CI required; no production approval or gate changes.
 - NEXT: verify reconciled exact-head CI, then isolated discovery and wallet change/disconnect tests. Actual wallet interoperability remains unverified.
+
+
+### 2026-12-05 UTC — R4k merged; R4l isolated discovery candidate
+
+- [#1427](https://github.com/CryptoDilis/Climboria/pull/1427), reconciled head `679c34aa7f774ee4dfe361fce0f062176cce361e`: 5/5 successful ([Validate](https://github.com/CryptoDilis/Climboria/actions/runs/47497623236)); squash merge `d009b6e31540cef50f346ca46851c1ab8d97ab1f`.
+- R4l: reviewed pinned upstream [app discovery](https://github.com/wallet-standard/wallet-standard/blob/c49b56d60fbac2e68e0f3536707fa33030652f9e/packages/core/app/src/wallets.ts) and [events](https://github.com/wallet-standard/wallet-standard/blob/c49b56d60fbac2e68e0f3536707fa33030652f9e/packages/core/features/src/events.ts). Isolated event-target registry, exact account/capability checks, change-event invalidation, unregister and cleanup; synthetic EventTarget tests only. No wallet connect/sign/submit or production integration. Tests not yet executed; CI wiring and actual browser interoperability pending.
+- NEXT: wire explicit discovery tests into isolated CI, harden silent context invalidation and integrate session guard with byte-signing mock tests. Independent review and production gates remain mandatory.
