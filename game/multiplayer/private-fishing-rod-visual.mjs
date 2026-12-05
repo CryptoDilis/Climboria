@@ -44,6 +44,11 @@ export function createPrivateFishingRod({T,character,rig}={}){
    if(!group.parent)character.add(group);
    return true;
   }
-  return Object.freeze({frame,close});
+  function worldTip(){
+   if(closed||!group.parent)return null;
+   group.updateWorldMatrix(true,false);
+   return group.localToWorld(new T.Vector3(0,1,0));
+  }
+  return Object.freeze({frame,close,worldTip});
  }catch(error){close();throw error}
 }

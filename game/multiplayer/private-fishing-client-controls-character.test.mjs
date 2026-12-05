@@ -75,3 +75,41 @@ test('moving character follows only a confirmed coordinate and hides unavailable
  assert.equal(a.audit().visible,false);
  assert.deepEqual(a.audit().position,{x:2.5,y:5.1,z:3});
 });
+
+test('walk clip requires newly confirmed displacement during a held movement transaction',()=>{
+ const f=fixture(),a=bindPrivateFishingCharacter({...f.options,walkClip:{name:'NPC_BankWalk',duration:.8,tracks:[{}]}});
+ const p={x:2,y:5,z:3},v={phase:'idle',movement:true,held:{x:1,z:0},motion:'walking'};
+ a.frame({...v,position:p},0);assert.equal(a.audit().clipName,null);
+ const next={...p,x:2.4};
+ a.frame({...v,position:next},100);assert.equal(a.audit().clipName,'NPC_BankWalk');
+ a.frame({...v,position:next},150);assert.equal(a.audit().seconds,.05);
+ assert.deepEqual(a.audit().position,next);
+ a.frame({...v,position:next},551);assert.equal(a.audit().clipName,null);
+ const advanced={...next,x:2.8};
+ a.frame({...v,position:advanced},600);assert.equal(a.audit().clipName,'NPC_BankWalk');
+ a.frame({...v,position:advanced,held:null},610);assert.equal(a.audit().clipName,null);
+ a.frame({...v,position:advanced},620);assert.equal(a.audit().clipName,null);
+ a.frame({...v,position:advanced,phase:'waiting'},650);assert.equal(a.audit().clipName,'NPC_Fish');
+ a.frame({...v,position:null,phase:'idle'},700);assert.equal(a.audit().clipName,null);
+ assert.equal(a.audit().visible,false);
+ a.close();assert.equal(f.calls.filter(c=>c[0]==='dispose').length,1);
+});
+
+import {selectPrivateFishingFloat} from './private-fishing-line-visual.mjs';
+import {sampleJarrellWaterBody,sampleJarrellGround} from './jarrell-terrain-reference.mjs';
+test('float targets are deterministic, authored submerged freshwater and inside the rendered patch',()=>{
+ let count=0;
+ for(const site of authoredJarrellFreshwaterFishingSites()){
+  const target=selectPrivateFishingFloat(site);
+  assert.deepEqual(target,selectPrivateFishingFloat(site));
+  assert.throws(()=>selectPrivateFishingFloat({...site,x:site.x+1}));
+  if(!target)continue;
+  count++;assert.equal(Object.isFrozen(target),true);
+  assert.equal(sampleJarrellWaterBody(target.x,target.z).id,site.id);
+  assert.ok(sampleJarrellGround(target.x,target.z)<=-.25);
+  assert.equal(target.y,.08);
+  const patch=buildPrivateFishingBank(site);
+  assert.ok(target.x>patch.x0&&target.x<patch.x0+patch.size&&target.z>patch.z0&&target.z<patch.z0+patch.size);
+ }
+ assert.ok(count>0,'at least one authored bank must contain a visible freshwater target');
+});

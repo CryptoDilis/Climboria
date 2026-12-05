@@ -92,7 +92,63 @@ test('blur cancels queued movement and rejected stop closes the session',()=>{
  const f=fixture(true);movementReady(f);
  f.ui.step(0,1);f.ui.blur();f.frame(400);
  assert.equal(f.sent.some(p=>p.type==='input'),false);
- f.ui.step(0,1);f.frame(500);f.reply({ok:true});f.frame(650);
+ f.ui.step(0,1);f.frame(500);f.reply({ok:true});f.frame(600);f.frame(650);
  assert.equal(f.sent.at(-1).z,0);f.reply({ok:false,reason:'invalid-or-replayed-input'});
  assert.equal(f.frame(750),false);assert.equal(f.socket.readyState,3);
+});
+
+test('held walking repeats only after a confirmed displacement and releases without further steps',()=>{
+ const f=fixture(true);movementReady(f);
+ assert.equal(f.ui.hold(1,0).ok,true);
+ f.frame(400);f.reply({ok:true});f.frame(500);f.frame(550);f.reply({ok:true});f.frame(650);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435},observedAtMs:1400});
+ f.frame(750);assert.deepEqual(f.sent.at(-1),{type:'input',x:.5,z:0,sprint:false,sequence:2});
+ f.ui.release();f.reply({ok:true});f.frame(850);f.frame(900);f.reply({ok:true});f.frame(1000);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435.5},observedAtMs:1750});
+ f.frame(1100);assert.equal(f.ui.read().held,null);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,2);
+});
+test('blocked held step terminates without automatic retries',()=>{
+ const f=fixture(true);movementReady(f);
+ f.ui.hold(0,1);f.frame(400);f.reply({ok:true});f.frame(500);f.frame(550);f.reply({ok:true});f.frame(650);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1400});f.frame(750);
+ assert.equal(f.ui.read().held,null);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.ui.read().error,'fishing-step-not-moved');
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.z!==0).length,1);
+});
+test('blur and hold expiry stop continuation without dropping neutral input',()=>{
+ const f=fixture(true);movementReady(f);
+ f.ui.hold(1,0);f.frame(400);f.reply({ok:true});f.ui.blur();f.frame(500);f.frame(550);
+ assert.equal(f.sent.at(-1).x,0);f.reply({ok:true});f.frame(650);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435},observedAtMs:1400});f.frame(750);
+ assert.equal(f.ui.read().held,null);
+ const g=fixture(true);movementReady(g);g.ui.hold(1,0);g.frame(400);g.reply({ok:true});
+ g.frame(5300);assert.equal(g.sent.at(-1).x,.5);g.frame(5350);assert.equal(g.sent.at(-1).x,0);assert.equal(g.ui.read().held,null);
+});
+
+test('quick release retains initial tap and publishes hold atomically',()=>{
+ const f=fixture(true);movementReady(f);
+ assert.equal(f.ui.hold(1,0).ok,true);
+ assert.deepEqual(f.ui.read().held,{x:1,z:0});
+ f.ui.release();assert.equal(f.ui.read().motion,'queued');
+ f.frame(400);assert.equal(f.sent.at(-1).x,.5);
+ f.reply({ok:true});f.frame(500);f.frame(550);assert.equal(f.sent.at(-1).x,0);
+ f.reply({ok:true});f.frame(650);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435},observedAtMs:1400});
+ f.frame(750);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,1);
+});
+
+test('late movement acknowledgement preserves neutral stop opportunity and never repeats direction',()=>{
+ const f=fixture(true);movementReady(f);
+ f.ui.step(1,0);f.frame(400);
+ f.frame(800);assert.equal(f.sent.at(-1).x,.5);
+ f.reply({ok:true});f.frame(810);assert.equal(f.sent.at(-1).x,.5);
+ f.frame(859);assert.equal(f.sent.at(-1).x,.5);
+ f.frame(860);assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+ f.reply({ok:true});f.frame(960);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1600});
+ f.frame(1060);assert.equal(f.ui.read().error,'fishing-step-not-moved');
+ assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,1);
 });
