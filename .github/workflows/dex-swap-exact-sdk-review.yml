@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "22.14.0"
       - name: Test bundled license evidence
-        run: node --test .github/native-sdk-evidence/bundled-license-evidence.test.mjs
+        run: node --test .github/native-sdk-evidence/bundled-license-evidence.test.mjs .github/native-sdk-evidence/advisory-attribution.test.mjs
       - name: Fetch exact historical candidate artifact (read only)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,6 +72,7 @@ jobs:
           npm audit --json --registry=https://registry.npmjs.org/ > "$report/npm-audit.json" || status=$?
           printf 'npm_audit_exit=%s\n' "$status" >> "$report/build-review.txt"
           node --input-type=module -e 'import fs from "node:fs"; const x=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(x.error || !x.metadata?.vulnerabilities || !x.vulnerabilities) throw new Error("Advisory response unavailable"); console.log(JSON.stringify(x.metadata.vulnerabilities));' "$report/npm-audit.json"
+          node "$GITHUB_WORKSPACE/.github/native-sdk-evidence/advisory-attribution.mjs" "$report/npm-audit.json" package-lock.json metafile.json "$report/advisory-attribution.json"
       - name: Upload unreviewed evidence (no production integration)
         if: always()
         uses: actions/upload-artifact@v4
