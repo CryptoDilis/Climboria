@@ -1,0 +1,73 @@
+name: DEX Swap Patched Stream Candidate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/native-sdk-evidence/**"
+      - ".github/workflows/dex-swap-sdk-stream-candidate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Test bounded candidate selection
+        run: node --test .github/native-sdk-evidence/stream-candidate.test.mjs
+      - name: Discover and exercise stable candidate without production changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          export npm_config_registry=https://registry.npmjs.org/
+          export npm_config_ignore_scripts=true
+          export npm_config_audit=false
+          export npm_config_fund=false
+          src="$GITHUB_WORKSPACE/.github/native-sdk-evidence"
+          work="$RUNNER_TEMP/sdk-stream-build"
+          report="$RUNNER_TEMP/sdk-stream-report"
+          mkdir -p "$work/out" "$report"
+          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $src/package-lock.json" | sha256sum -c -
+          npm view stream-json versions --json --registry=https://registry.npmjs.org/ > "$report/registry-versions.json"
+          version="$(node "$src/stream-candidate.mjs" select "$report/registry-versions.json")"
+          printf 'native_release_approved=false\nselected_candidate=%s\n' "$version" > "$report/status.txt"
+          if [[ "$version" == none ]]; then
+            printf 'status=no-stable-3x-candidate-beyond-recorded-range\n' >> "$report/status.txt"
+            cat "$report/status.txt"
+            exit 0
+          fi
+          printf 'status=candidate-unreviewed\n' >> "$report/status.txt"
+          cp "$src/package.json" "$src/package-lock.json" "$src/entry.mjs" "$work/"
+          cd "$work"
+          node "$src/stream-candidate.mjs" manifest package.json "$version"
+          npm install --package-lock-only --ignore-scripts
+          node "$src/stream-candidate.mjs" lock package-lock.json "$version"
+          node "$src/lock-evidence.mjs" package-lock.json "$report/dependency-graph.json"
+          cp package.json package-lock.json "$report/"
+          npm ci --ignore-scripts
+          cmp package-lock.json "$report/package-lock.json"
+          ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
+          node "$src/transaction-roundtrip.mjs" "$work/out/native-sdk.mjs"
+          timeout 30s node "$src/jayson-loopback.mjs" "$work"
+          node "$src/bundled-license-evidence.mjs" "$work" "$report"
+          cp metafile.json out/native-sdk.mjs* "$report/"
+          audit_status=0
+          npm audit --json --registry=https://registry.npmjs.org/ > "$report/npm-audit.json" || audit_status=$?
+          printf 'npm_audit_exit=%s\n' "$audit_status" >> "$report/status.txt"
+          node "$src/advisory-attribution.mjs" "$report/npm-audit.json" package-lock.json metafile.json "$report/advisory-attribution.json"
+      - name: Upload candidate evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-stream-candidate
+          path: ${{ runner.temp }}/sdk-stream-report
+          if-no-files-found: error
+          retention-days: 14
