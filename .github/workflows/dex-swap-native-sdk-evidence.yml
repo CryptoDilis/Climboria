@@ -1,0 +1,73 @@
+name: DEX Swap Native SDK Candidate Evidence
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/native-sdk-evidence/**"
+      - ".github/workflows/dex-swap-native-sdk-evidence.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Test lock evidence validator
+        run: node --test .github/native-sdk-evidence/lock-evidence.test.mjs
+      - name: Resolve candidate lock and build twice without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export npm_config_registry=https://registry.npmjs.org/
+          export npm_config_ignore_scripts=true
+          export npm_config_audit=false
+          export npm_config_fund=false
+          src="$GITHUB_WORKSPACE/.github/native-sdk-evidence"
+          work="$(mktemp -d)"
+          evidence="$RUNNER_TEMP/native-sdk-candidate-evidence"
+          mkdir -p "$evidence" "$work/resolve"
+          cp "$src/package.json" "$work/resolve/"
+          cd "$work/resolve"
+          npm install --package-lock-only --ignore-scripts
+          node "$src/lock-evidence.mjs" "$work/resolve/package-lock.json" "$evidence/dependency-graph.json"
+          cp package-lock.json "$evidence/"
+          for build in first second; do
+            mkdir -p "$work/$build/out"
+            cp "$src/package.json" "$src/entry.mjs" "$work/resolve/package-lock.json" "$work/$build/"
+            cd "$work/$build"
+            npm ci --ignore-scripts
+            ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
+            cmp package-lock.json "$work/resolve/package-lock.json"
+          done
+          diff -r "$work/first/out" "$work/second/out"
+          cmp "$work/first/metafile.json" "$work/second/metafile.json"
+          cp "$work/first/out/"* "$evidence/"
+          cp "$work/first/metafile.json" "$evidence/"
+          cd "$evidence"
+          {
+            printf 'status=candidate-unreviewed\n'
+            printf 'git_sha=%s\n' "$GITHUB_SHA"
+            printf 'node=%s\n' "$(node --version)"
+            printf 'npm=%s\n' "$(npm --version)"
+            printf 'comparison=two identical builds from one generated lock on this runner\n'
+          } > build-context.txt
+          sha256sum package-lock.json dependency-graph.json metafile.json native-sdk.mjs build-context.txt > SHA256SUMS
+          if [[ -f native-sdk.mjs.LEGAL.txt ]]; then sha256sum native-sdk.mjs.LEGAL.txt >> SHA256SUMS; fi
+          cat SHA256SUMS
+      - name: Upload unreviewed candidate evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-sdk-candidate-evidence
+          path: ${{ runner.temp }}/native-sdk-candidate-evidence
+          if-no-files-found: error
+          retention-days: 14
