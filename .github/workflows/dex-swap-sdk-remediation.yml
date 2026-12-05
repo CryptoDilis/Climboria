@@ -1,0 +1,75 @@
+name: DEX Swap SDK Remediation Experiment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/native-sdk-evidence/**"
+      - ".github/workflows/dex-swap-sdk-remediation.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Verify original artifact and expose exact public lock for repository preservation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/CryptoDilis/Climboria/actions/artifacts/15916465779/zip > "$RUNNER_TEMP/sdk-original.zip"
+          echo "bd29a8e27a7beaa6cbb0d13e1a4a918277da917184408eba657cca135401153d  $RUNNER_TEMP/sdk-original.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/sdk-original.zip" package-lock.json > "$RUNNER_TEMP/sdk-original-lock.json"
+          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $RUNNER_TEMP/sdk-original-lock.json" | sha256sum -c -
+          # Only the already verified public package lock, not environment data.
+          base64 -w 768 "$RUNNER_TEMP/sdk-original-lock.json" | sed 's/^/PUBLIC_LOCK_B64:/'
+      - name: Resolve and test scoped overrides in temporary workspace only
+        shell: bash
+        run: |
+          set -euo pipefail
+          export npm_config_registry=https://registry.npmjs.org/
+          export npm_config_ignore_scripts=true
+          export npm_config_audit=false
+          export npm_config_fund=false
+          src="$GITHUB_WORKSPACE/.github/native-sdk-evidence"
+          work="$RUNNER_TEMP/sdk-remediation-build"
+          report="$RUNNER_TEMP/sdk-remediation-report"
+          mkdir -p "$work/out" "$report"
+          cp "$RUNNER_TEMP/sdk-original-lock.json" "$report/original-package-lock.json"
+          cp "$RUNNER_TEMP/sdk-original-lock.json" "$work/package-lock.json"
+          cp "$src/package.json" "$src/entry.mjs" "$work/"
+          cd "$work"
+          node "$src/remediation-experiment.mjs" manifest package.json
+          npm install --package-lock-only --ignore-scripts
+          node "$src/remediation-experiment.mjs" lock package-lock.json
+          node "$src/lock-evidence.mjs" package-lock.json "$report/dependency-graph.json"
+          cp package.json package-lock.json "$report/"
+          npm ci --ignore-scripts
+          cmp package-lock.json "$report/package-lock.json"
+          ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
+          node "$src/transaction-roundtrip.mjs" "$work/out/native-sdk.mjs"
+          node "$src/bundled-license-evidence.mjs" "$work" "$report"
+          cp metafile.json out/native-sdk.mjs* "$report/"
+          status=0
+          npm audit --json --registry=https://registry.npmjs.org/ > "$report/npm-audit.json" || status=$?
+          printf 'status=candidate-unreviewed\nnpm_audit_exit=%s\nnative_release_approved=false\n' "$status" > "$report/experiment.txt"
+          node "$src/advisory-attribution.mjs" "$report/npm-audit.json" package-lock.json metafile.json "$report/advisory-attribution.json"
+      - name: Upload experiment evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-sdk-remediation-experiment
+          path: ${{ runner.temp }}/sdk-remediation-report
+          if-no-files-found: warn
+          retention-days: 14
