@@ -183,3 +183,29 @@ test('hypothetical gas screen cannot conceal an over-cap measured operation',()=
  const d=makeEvidence(checkout,changed);
  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/GAS_SENSITIVITY_MISMATCH/);
 });
+
+test('compiler profile screen cannot be re-signed as a deployment authorization',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ provenance.constructionCompilerScreen.variants[0].deploymentAuthorized=true;
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+});
+test('re-signed compiler screen cannot conceal observed baseline cost or invent savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const screen=provenance.constructionCompilerScreen;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ screen.variants[0].staticCodeDepositGasDelta+=1;
+ assert.throws(seal(),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+ screen.variants[0].staticCodeDepositGasDelta-=1;
+ screen.baseline.types[0].runtimeBytes+=1;
+ screen.baseline.deployedRuntimeBytes+=1;
+ screen.baseline.codeDepositGasComponent+=200;
+ assert.throws(seal(),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+});
