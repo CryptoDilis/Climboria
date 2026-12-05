@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity 0.8.19;
+// Generated in test/ only. Existing guard MUST reject this different stage runtime.
+// No public chain, admission, custody, privileged caller, or production claim.
+import {V4TransferGatedModularGenesisLocal} from "../src/V4TransferGatedModularGenesisLocal.sol";
+import {IModularFactoryLocal} from "../src/V4ModularFactoriesLocal.sol";
+import {V4BurnAwareLegacyReserveLocal} from "../src/V4BurnAwareLegacyReserveLocal.sol";
+
+contract V4SplitProvenanceExperiment {
+    error Denied();
+    bytes32 public expectedPlan;
+    address public expectedToken;
+    V4TransferGatedModularGenesisLocal public token;
+    bytes32 public tokenHash;
+    bytes32 public genesisManifest;
+    bytes32 public record;
+    address public controller;
+    bytes32 public controllerHash;
+    address[11] public reserveAddress;
+    bytes32[11] public reserveHash;
+    event Constructed(address indexed asset,bytes32 indexed plan);
+    event Recorded(address indexed asset,bytes32 indexed plan,bytes32 indexed record);
+    constructor(bytes32 plan){
+        if(block.chainid!=31337||plan==0)revert Denied();
+        expectedPlan=plan;
+        expectedToken=address(uint160(uint256(keccak256(abi.encodePacked(hex"d694",address(this),hex"01")))));
+    }
+    function planDigest(IModularFactoryLocal.Config memory c,address[4] memory modules,bytes32[4] memory hashes)
+        public view returns(bytes32){
+        return keccak256(abi.encode("CLIMB_V4_LOCAL_SPLIT_PROVENANCE_EXPERIMENT_PLAN_V1",block.chainid,address(this),
+            expectedToken,c,c.controller.codehash,modules,hashes));
+    }
+    function _checkPlan(IModularFactoryLocal.Config memory c,address[4] memory modules,bytes32[4] memory hashes) private view {
+        if(block.chainid!=31337||c.controller.code.length==0||planDigest(c,modules,hashes)!=expectedPlan)revert Denied();
+    }
+    function _checkAsset(IModularFactoryLocal.Config memory c) private view {
+        V4TransferGatedModularGenesisLocal t=token;
+        if(address(t)!=expectedToken||address(t).codehash!=tokenHash||t.controller()!=c.controller||
+           c.controller!=controller||c.controller.codehash!=controllerHash||t.controllerHash()!=controllerHash||
+           t.marketing()!=c.marketing||t.initialSupply()!=888888888000000||t.totalSupply()!=888888888000000||
+           t.totalBurned()!=0||t.burnEnabled()||t.balanceOf(c.marketing)!=3111111108000||
+           t.balanceOf(address(this))!=0||t.balanceOf(address(t))!=0||genesisManifest==0||t.manifest()!=genesisManifest)
+            revert Denied();
+        V4BurnAwareLegacyReserveLocal legacy=V4BurnAwareLegacyReserveLocal(t.reserves(10));
+        if(legacy.controller()!=controller||legacy.controllerHash()!=controllerHash||
+           legacy.commitment()!=c.legacyCommitment||legacy.active()||legacy.paid()!=0)revert Denied();
+    }
+    // The complete fixed supply is still minted atomically by the unmodified token constructor.
+    function deploy(IModularFactoryLocal.Config calldata c,address[4] calldata modules,bytes32[4] calldata hashes)
+        external returns(address asset){
+        _checkPlan(c,modules,hashes);
+        if(address(token)!=address(0)||record!=0)revert Denied();
+        controller=c.controller;controllerHash=c.controller.codehash;
+        V4TransferGatedModularGenesisLocal t=new V4TransferGatedModularGenesisLocal(c,modules,hashes);
+        asset=address(t);token=t;tokenHash=asset.codehash;genesisManifest=t.manifest();
+        _checkAsset(c);
+        emit Constructed(asset,expectedPlan);
+    }
+    // Permissionless one-shot recording, not release authority or a new mint path.
+    // Reconstruct genesis manifest from pinned configuration and all live reserve code.
+    // The original constructor manifest is the commitment, not a caller-provided hash.
+    function finalize(IModularFactoryLocal.Config calldata c,address[4] calldata modules,bytes32[4] calldata hashes)
+        external {
+        _checkPlan(c,modules,hashes);
+        if(address(token)==address(0)||record!=0)revert Denied();
+        _checkAsset(c);
+        for(uint256 i;i<4;++i){
+            if(token.factories(i)!=modules[i]||token.factoryHashes(i)!=hashes[i]||
+               modules[i].codehash!=hashes[i]||token.compiledFactoryHash(i)!=hashes[i])revert Denied();
+        }
+        bytes32 m=keccak256(abi.encode("CLIMB_V4_TRANSFER_GATED_MODULAR_GENESIS_LOCAL_V1",block.chainid,address(token),c,modules,hashes));
+        bytes32 r=keccak256(abi.encode("CLIMB_V4_LOCAL_SPLIT_PROVENANCE_EXPERIMENT_RECORD_V1",block.chainid,address(this),
+            expectedPlan,address(token),tokenHash,genesisManifest,controller,controllerHash));
+        for(uint256 i;i<11;++i){
+            address a=token.reserves(i);uint256 amount=token.reserveAmount(i);
+            if(a.code.length==0||token.balanceOf(a)!=amount)revert Denied();
+            for(uint256 j;j<i;++j)if(reserveAddress[j]==a)revert Denied();
+            bytes32 h=a.codehash;reserveAddress[i]=a;reserveHash[i]=h;
+            m=keccak256(abi.encode(m,i,a,h,amount));
+            r=keccak256(abi.encode(r,i,a,h,amount));
+        }
+        if(m!=genesisManifest||r==0)revert Denied();
+        record=r;emit Recorded(address(token),expectedPlan,r);
+    }
+    function validate(address asset,bytes32 plan,bytes32 expectedRecord) external view {
+        if(block.chainid!=31337||asset!=expectedToken||address(token)!=asset||plan!=expectedPlan||
+           expectedRecord==0||record!=expectedRecord||asset.codehash!=tokenHash||
+           controller.codehash!=controllerHash||token.manifest()!=genesisManifest||token.controller()!=controller)revert Denied();
+        for(uint256 i;i<11;++i)
+            if(token.reserves(i)!=reserveAddress[i]||reserveAddress[i].codehash!=reserveHash[i])revert Denied();
+        for(uint256 i;i<4;++i)
+            if(token.factories(i).codehash!=token.factoryHashes(i)||token.factoryHashes(i)!=token.compiledFactoryHash(i))revert Denied();
+    }
+}
