@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '448 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '469 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           for label in V4_ATOMIC_GENESIS_CALL_GAS V4_STAGED_CONSTRUCTION_CALL_GAS V4_STAGED_BINDING_CALL_GAS; do
             grep -Eq "$label: [1-9][0-9]*" "$RUNNER_TEMP/v4-genesis-tests.log"
@@ -104,11 +104,38 @@ jobs:
           V4_REVIEW_BUNDLE="$RUNNER_TEMP/v4-artifacts" \
           V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
           node --test scripts/review_bundle_verify.test.mjs
+      - name: Regression test local receipt polling
+        run: python3 -m unittest discover -s scripts -p 'test_successor_local_receipts.py' -v
+      - name: Measure isolated consent-controller compiler size
+        run: python3 scripts/consent_controller_size_experiment.py
+      - name: Authenticate signed successor evidence with synthetic review keys
+        run: |
+          set -euo pipefail
+          V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
+            node --test --test-reporter=tap scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# pass 21' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-local-successor-provenance-experiment
+          path: ${{ runner.temp }}/v4-successor-experiment/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-reproducible-artifacts
           path: ${{ runner.temp }}/v4-artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: v4-local-isolated-receipt-failure-evidence
+          path: |
+            ${{ runner.temp }}/v4-successor-experiment/atomic-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/reproduced-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/negative-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/split-provenance-receipts.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

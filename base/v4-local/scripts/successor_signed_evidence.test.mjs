@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {FILES,makeEvidence,evidenceBytes,evidenceId,verifyEvidence} from './successor_signed_evidence.mjs';
+
+// Required real CI-generated local fixture artifacts, not invented block observations.
+const dir=process.env.V4_SUCCESSOR_EVIDENCE_DIR;
+if(!dir)throw new Error('V4_SUCCESSOR_EVIDENCE_DIR required');
+const files=FILES.map(n=>readFileSync(join(dir,n)));
+const checkout=JSON.parse(files[6].toString('utf8')).checkout;
+const doc=makeEvidence(checkout,files);
+const pair=()=>{const k=generateKeyPairSync('ed25519');return {...k,key:k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex')};};
+const pairs=[pair(),pair(),pair()],keys=pairs.map(k=>k.key);
+const signed=(d=doc,ks=pairs)=>ks.map(k=>({key:k.key,signature:sign(null,evidenceBytes(d),k.privateKey).toString('hex')}));
+const rows=signed(),id=evidenceId(doc);
+const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
+
+test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
+ const result=check();
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,11);
+ assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
+ assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
+ assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
+ const write=(name,value)=>writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
+ write('signed-evidence.json',doc);write('signed-evidence-signatures.json',rows);
+ write('synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys});
+ write('signed-evidence-verification.json',result);
+});
+test('every individual evidence file is independently hash-bound',()=>{
+ for(let i=0;i<files.length;++i){
+  const changed=files.map(x=>Buffer.from(x));changed[i][0]^=1;
+  assert.throws(()=>check(doc,rows,id,keys,changed),/EVIDENCE_FILE_MISMATCH/);
+ }
+});
+test('unanimously signed substitution cannot replace independently pinned package id',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const alternate=JSON.parse(changed[0]);alternate.fields.plan='0x'+'a'.repeat(64);
+ changed[0]=Buffer.from(JSON.stringify(alternate));changed[1]=Buffer.from(changed[0]);
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),id,keys,changed),/EXTERNAL_EVIDENCE_MISMATCH/);
+ assert.throws(()=>check(doc,rows,'0'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
+});
+test('missing duplicated foreign or weak reviewer keys fail closed',()=>{
+ assert.throws(()=>check(doc,rows.slice(0,2)),/INVALID_SHAPE/);
+ assert.throws(()=>check(doc,[rows[0],rows[0],rows[2]]),/UNTRUSTED_OR_DUPLICATE_REVIEWER/);
+ assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
+ assert.throws(()=>check(doc,signed(doc,[pairs[0],pairs[1],pair()])),/UNTRUSTED_OR_DUPLICATE_REVIEWER/);
+ assert.throws(()=>check(doc,rows,id,[keys[0],keys[1],'01'+'00'.repeat(31)]),/INVALID_SOURCE_KEY/);
+});
+test('cross-document signatures and substituted reviewer signature denied',()=>{
+ const d={...doc,checkout:'a'.repeat(40)};
+ assert.throws(()=>check(doc,signed(d)),/INVALID_REVIEW_SIGNATURE/);
+ const s=[...rows];s[0]={...s[0],signature:s[1].signature};
+ assert.throws(()=>check(doc,s),/INVALID_REVIEW_SIGNATURE/);
+});
+test('local evidence cannot assert public chain, same-block finality or authorization',()=>{
+ for(const patch of [{chainId:'8453'},{chainId:'84532'},{releaseStatus:'GO'},
+  {observationScope:'FINALIZED_BASE_BLOCK'},{authorization:'true'}]){
+  assert.throws(()=>evidenceBytes({...doc,...patch}));
+ }
+ assert.throws(()=>evidenceBytes({...doc,boundObserved:'b'.repeat(64)}),/EXPECTED_OBSERVED_MISMATCH/);
+});
+test('accessor and proxy shapes are denied without executing their code',()=>{
+ let calls=0;const d={...doc};
+ Object.defineProperty(d,'checkout',{get(){calls++;return checkout;}});
+ assert.throws(()=>check(d),/INVALID_SHAPE/);
+ const proxy=new Proxy(doc,{getPrototypeOf(){calls++;return Object.prototype;}});
+ assert.throws(()=>check(proxy),/INVALID_SHAPE/);
+ const s=[...rows];Object.defineProperty(s,'0',{get(){calls++;return rows[0];}});
+ assert.throws(()=>check(doc,s),/INVALID_SHAPE/);assert.equal(calls,0);
+});
+test('signed files with a mismatched checkout or scope are denied even under new pins',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);provenance.checkout='b'.repeat(40);
+ changed[6]=Buffer.from(JSON.stringify(provenance));const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/EVIDENCE_SCOPE_MISMATCH/);
+});
+
+test('raw receipt substitution fails even under a newly signed digest if provenance disagrees',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const receipts=JSON.parse(changed[7]);receipts[0].receipt.gasUsed='0x1';
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/RECEIPT_REPORT_MISMATCH/);
+ // Even a re-signed provenance digest cannot bless a failed receipt.
+ receipts[0].receipt.status='0x0';
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.receiptsSha256=createHash('sha256').update(changed[7]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const failed=makeEvidence(checkout,changed);
+ assert.throws(()=>check(failed,signed(failed),evidenceId(failed),keys,changed),/INVALID_RECEIPT_EVIDENCE/);
+});
+
+test('missing block-pinned ancillary snapshot is denied even under re-signed local provenance',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const receipts=JSON.parse(changed[7]);
+ const address=provenance.isolatedBootstrapReceipts.composition.ancillary.addresses.principal;
+ delete receipts[11].runtimeSnapshots[address];
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ provenance.isolatedBootstrapReceipts.receiptsSha256=createHash('sha256').update(changed[7]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ANCILLARY_RECEIPT_MISMATCH/);
+});
+
+test('second fresh-node receipt artifact must match pinned provenance and first execution',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const repeat=JSON.parse(changed[8]);repeat[4].receipt.gasUsed='0x1';
+ changed[8]=Buffer.from(JSON.stringify(repeat));
+ let d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/REPRODUCTION_REPORT_MISMATCH/);
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.reproduction.receiptsSha256=createHash('sha256').update(changed[8]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/REPRODUCTION_EXECUTION_MISMATCH/);
+});
+test('re-signed second run cannot conceal failed receipts or absent transactions',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const repeat=JSON.parse(changed[8]);repeat[11].receipt.status='0x0';
+ const provenance=JSON.parse(changed[6]);
+ const seal=()=>{
+  changed[8]=Buffer.from(JSON.stringify(repeat));
+  provenance.isolatedBootstrapReceipts.reproduction.receiptsSha256=createHash('sha256').update(changed[8]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ assert.throws(seal(),/INVALID_REPRODUCED_RECEIPT/);
+ repeat.pop();
+ assert.throws(seal(),/REPRODUCTION_REPORT_MISMATCH/);
+});
+
+test('signed negative receipts cannot omit a rejection or substitute successful outcome',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const negative=JSON.parse(changed[9]);
+ const provenance=JSON.parse(changed[6]);
+ const seal=()=>{
+  changed[9]=Buffer.from(JSON.stringify(negative));
+  provenance.isolatedBootstrapReceipts.negativeExecution.receiptsSha256=createHash('sha256').update(changed[9]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ negative[4].receipt.status='0x1';
+ assert.throws(seal(),/INVALID_NEGATIVE_RECEIPT/);
+ negative[4].receipt.status='0x0';
+ negative.pop();
+ assert.throws(seal(),/NEGATIVE_RECEIPT_REPORT_MISMATCH/);
+});
+test('re-signed negative evidence cannot conceal state changes after rejection',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const negative=JSON.parse(changed[9]);
+ negative[4].rollback.after.record='0x'+'1'.repeat(64);
+ changed[9]=Buffer.from(JSON.stringify(negative));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.negativeExecution.receiptsSha256=createHash('sha256').update(changed[9]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ROLLBACK_EVIDENCE_MISMATCH/);
+});
+
+test('hypothetical gas screen cannot be re-signed as a public chain approval',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.gasSensitivity.baseMainnet='GO';
+ provenance.isolatedBootstrapReceipts.gasSensitivity.authorization=true;
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/GAS_SENSITIVITY_MISMATCH/);
+});
+test('hypothetical gas screen cannot conceal an over-cap measured operation',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const screen=provenance.isolatedBootstrapReceipts.gasSensitivity;
+ assert.ok(screen.scenarios[0].exceedsMeasuredGas.includes('staged-token-construction'));
+ screen.scenarios[0].exceedsMeasuredGas=[];
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/GAS_SENSITIVITY_MISMATCH/);
+});
+
+test('compiler profile screen cannot be re-signed as a deployment authorization',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ provenance.constructionCompilerScreen.variants[0].deploymentAuthorized=true;
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+});
+test('re-signed compiler screen cannot conceal observed baseline cost or invent savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const screen=provenance.constructionCompilerScreen;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ screen.variants[0].staticCodeDepositGasDelta+=1;
+ assert.throws(seal(),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+ screen.variants[0].staticCodeDepositGasDelta-=1;
+ screen.baseline.types[0].runtimeBytes+=1;
+ screen.baseline.deployedRuntimeBytes+=1;
+ screen.baseline.codeDepositGasComponent+=200;
+ assert.throws(seal(),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+});
+
+test('split stage evidence cannot be promoted to canonical admission or invented gas savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const split=provenance.splitProvenanceExperiment;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ split.authorization=true;
+ assert.throws(seal(),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
+ split.authorization=false;
+ split.constructionGasReduction+=1;
+ assert.throws(seal(),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
+});
+test('re-signed split receipt evidence cannot claim canonical admission succeeded',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const receipts=JSON.parse(changed[10]);
+ receipts[15].receipt.status='0x1';
+ changed[10]=Buffer.from(JSON.stringify(receipts));
+ const provenance=JSON.parse(changed[6]);
+ provenance.splitProvenanceExperiment.receiptsSha256=createHash('sha256').update(changed[10]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
+});
+
+test('governance specialization cannot authorize alternative reserves or falsify static savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const g=provenance.governanceSpecializationScreen;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ g.variants[0].deploymentAuthorized=true;
+ assert.throws(seal(),/GOVERNANCE_SPECIALIZATION_SCREEN_MISMATCH/);
+ g.variants[0].deploymentAuthorized=false;
+ g.staticCodeDepositGasDelta+=200;
+ assert.throws(seal(),/GOVERNANCE_SPECIALIZATION_SCREEN_MISMATCH/);
+});

@@ -60,7 +60,7 @@ export function verifyReviewBundle(dir,trust){
  check(sha(raw[NAMES[0]])===trust.compilerEvidenceSha256,'EXTERNAL_BUILD_MISMATCH');
  const a=parse(raw[NAMES[0]]),pins=parse(raw[NAMES[2]]),e=parse(raw[NAMES[3]],true);
  check(a.schema==='climb-v4-local-artifacts-v1'&&a.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&
-  a.commit===trust.sourceCommit&&isDeepStrictEqual(a.dependencies,PINS)&&Object.keys(a.contracts).length===80,
+  a.commit===trust.sourceCommit&&isDeepStrictEqual(a.dependencies,PINS)&&Object.keys(a.contracts).length===81,
   'BUILD_DOMAIN_MISMATCH');
  check(pins.schema==='climb-v4-factory-pin-candidate-v1'&&pins.status==='LOCAL_REPRODUCIBLE_EVIDENCE_ONLY_NO_GO'&&
   pins.authorization===false&&pins.commit===a.commit&&pins.compilerEvidenceSha256===sha(raw[NAMES[0]].subarray(0,-1)),

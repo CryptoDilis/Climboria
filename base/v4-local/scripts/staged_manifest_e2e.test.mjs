@@ -44,7 +44,7 @@ test('actual local staged admission ABI is recomputed and unanimously authentica
  assert.equal(bundle.schema,'climb-v4-local-artifacts-v1');
  assert.equal(bundle.releaseStatus,'TESTNET_NO_GO_MAINNET_NO_GO');
  assert.equal(bundle.commit,sourceCommit);
- assert.equal(Object.keys(bundle.contracts).length,80);
+ assert.equal(Object.keys(bundle.contracts).length,81);
  assert.deepEqual(bundle.dependencies,{'openzeppelin-contracts':'dc44c9f1a4c3b10af99492eed84f83ed244203f6',
   'safe-contracts':'bf943f80fec5ac647159d26161446ac5d716a294'});
  const name='V4StagedGenesisAdmissionLocal',entry=bundle.contracts[name+'.sol:'+name];
