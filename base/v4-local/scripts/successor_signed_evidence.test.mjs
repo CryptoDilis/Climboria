@@ -163,3 +163,23 @@ test('re-signed negative evidence cannot conceal state changes after rejection',
  const d=makeEvidence(checkout,changed);
  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ROLLBACK_EVIDENCE_MISMATCH/);
 });
+
+test('hypothetical gas screen cannot be re-signed as a public chain approval',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.gasSensitivity.baseMainnet='GO';
+ provenance.isolatedBootstrapReceipts.gasSensitivity.authorization=true;
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/GAS_SENSITIVITY_MISMATCH/);
+});
+test('hypothetical gas screen cannot conceal an over-cap measured operation',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const screen=provenance.isolatedBootstrapReceipts.gasSensitivity;
+ assert.ok(screen.scenarios[0].exceedsMeasuredGas.includes('staged-token-construction'));
+ screen.scenarios[0].exceedsMeasuredGas=[];
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/GAS_SENSITIVITY_MISMATCH/);
+});
