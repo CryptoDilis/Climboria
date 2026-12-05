@@ -29,6 +29,8 @@ jobs:
         run: |
           google-chrome --version
           node .github/native-sdk-evidence/run-wallet-discovery-browser.mjs
+      - name: Test isolated browser signature verification
+        run: node .github/native-sdk-evidence/run-wallet-signature-browser.mjs
       - name: Verify committed candidate lock and build twice without lifecycle scripts
         shell: bash
         run: |
