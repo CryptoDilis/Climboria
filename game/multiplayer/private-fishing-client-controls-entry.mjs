@@ -1,27 +1,45 @@
 import {connectPrivateFishingPreview} from './private-fishing-client-controls-admission.mjs';
+import {createPrivateFishingCharacter} from './private-fishing-client-controls-character.mjs';
 import {mountPrivateFishingPanel} from './private-fishing-client-controls-panel.mjs';
 
 // One dedicated fixed-bank panel owns its admitted transport until exit.
 // Abort may be bound to logout or navigation by the trusted host.
-const active=new WeakSet();
-export async function openPrivateFishingPanel({root,getAccessToken,signal,timeoutMs}={}){
+const active=new WeakSet(),activeScenes=new WeakSet(),activeCharacters=new WeakSet();
+export async function openPrivateFishingPanel({root,getAccessToken,signal,timeoutMs,visual=null}={}){
  if((signal!==undefined&&!(signal instanceof AbortSignal))||!root||typeof root!=='object'||!root.isConnected||active.has(root))
   throw Error('Dedicated connected fishing panel required');
+ if(visual!==null&&(typeof visual?.scene?.add!=='function'||typeof visual.scene.remove!=='function'||visual.character?.parent!==null||typeof visual.draw!=='function'||activeScenes.has(visual.scene)||activeCharacters.has(visual.character)))
+  throw Error('Dedicated unattached fishing character and scene required');
  active.add(root);
- let transport,panel,closed=false;
+ if(visual){activeScenes.add(visual.scene);activeCharacters.add(visual.character)}
+ let transport,panel,projection,attached=false,closed=false;
  const close=()=>{
   if(closed)return;closed=true;
   signal?.removeEventListener('abort',close);
   try{panel?.close()}finally{
-   try{transport?.close()}finally{active.delete(root)}
+   try{transport?.close()}finally{
+    try{projection?.close()}finally{
+     try{if(attached)visual.scene.remove(visual.character)}finally{
+      active.delete(root);if(visual){activeScenes.delete(visual.scene);activeCharacters.delete(visual.character)}
+     }
+    }
+   }
   }
  };
  try{
   transport=await connectPrivateFishingPreview({getAccessToken,signal,timeoutMs});
   if(signal?.aborted||!root.isConnected)throw Error('Fishing panel cancelled');
-  panel=mountPrivateFishingPanel({root,transport,onClose:close});
+  if(visual){
+   projection=createPrivateFishingCharacter({...visual,position:transport.initialPosition,site:transport.site});
+   visual.scene.add(visual.character);attached=true;
+  }
+  panel=mountPrivateFishingPanel({root,transport,onClose:close,renderView(view){
+   if(!projection)return;
+   projection.frame(view,performance.now());
+   visual.draw(Object.freeze({view,character:projection.audit()}));
+  }});
   signal?.addEventListener('abort',close,{once:true});
   if(signal?.aborted){close();throw Error('Fishing panel cancelled')}
-  return Object.freeze({read:panel.read,close});
+  return Object.freeze({read:panel.read,close,audit:()=>projection?.audit()??null});
  }catch(error){close();throw error}
 }

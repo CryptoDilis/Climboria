@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bindPrivateFishingCharacter} from './private-fishing-client-controls-character.mjs';
+function fixture(){
+ const calls=[],character={visible:true,position:{set(...p){calls.push(['position',...p])}}};
+ const action={reset(){return this},setLoop(){return this},play(){calls.push(['play']);return this},stop(){calls.push(['stop'])}};
+ const mixer={clipAction(c){calls.push(['clip',c.name]);return action},update(dt){calls.push(['update',dt])},stopAllAction(){calls.push(['stopAll'])}};
+ const options={character,position:{x:2,y:5,z:3},site:{x:0,y:5,z:3},footOffset:.2,mixer,
+  clip:{name:'NPC_Fish',duration:3.2,tracks:[{}]},loopRepeat:2201,dispose:()=>calls.push(['dispose'])};
+ return {calls,character,options,make:()=>bindPrivateFishingCharacter(options)};
+}
+test('fixed admitted position and confirmed waiting/bite drive existing fishing clip, not queued input',()=>{
+ const f=fixture(),a=f.make();
+ a.frame({phase:'idle',queued:'begin'},0);assert.equal(a.audit().clipName,null);
+ assert.deepEqual(f.calls[0],['position',2,5.2,3]);
+ a.frame({phase:'waiting'},100);assert.equal(a.audit().clipName,'NPC_Fish');
+ a.frame({phase:'bite'},150);assert.equal(a.audit().seconds,.05);
+ a.frame({phase:'bite'},1000);assert.ok(Math.abs(a.audit().seconds-.15)<1e-9);
+ assert.equal(f.calls.filter(c=>c[0]==='play').length,1);
+ a.frame({phase:'idle',catchResult:{pending:false}},1100);
+ assert.equal(a.audit().clipName,null);assert.equal(f.character.visible,true);
+ a.frame({closed:true},1200);a.close();
+ assert.equal(f.character.visible,false);assert.equal(f.calls.filter(c=>c[0]==='dispose').length,1);
+});
+test('invalid spawn, clip and frame clock fail closed',()=>{
+ const f=fixture();
+ assert.throws(()=>bindPrivateFishingCharacter({...f.options,position:{x:100,y:5,z:3}}));
+ assert.throws(()=>bindPrivateFishingCharacter({...f.options,clip:{name:'NPC_Farm',duration:1,tracks:[{}]}}));
+ const a=f.make();a.frame({phase:'waiting'},100);
+ assert.equal(a.frame({phase:'waiting'},99),false);assert.equal(a.audit().closed,true);
+ assert.equal(f.character.visible,false);
+});

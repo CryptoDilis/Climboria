@@ -2,9 +2,9 @@ import {bindPrivateFishingControls} from './private-fishing-client-controls.mjs'
 
 const LABELS=Object.freeze({begin:'Cast line',reel:'Reel in',recover:'Recover pending catch'});
 // Only for a dedicated protected bank preview; no public UI or local rewards.
-export function mountPrivateFishingPanel({root,transport,onClose=()=>{}}={}){
+export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderView=()=>{}}={}){
  const doc=root?.ownerDocument,win=doc?.defaultView;
- if(typeof onClose!=='function'||!win||!root.isConnected||typeof root.replaceChildren!=='function')throw Error('Connected fishing panel required');
+ if(typeof renderView!=='function'||typeof onClose!=='function'||!win||!root.isConnected||typeof root.replaceChildren!=='function')throw Error('Connected fishing panel required');
  const create=(tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;return el};
  const heading=create('h2','Fishing');
  const status=create('output','Synchronizing'),inventory=create('output','—'),result=create('output','—');
@@ -32,6 +32,7 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{}}={}){
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   for(const [id,button] of buttons)button.disabled=!v.actions.includes(id);
   leave.disabled=v.closed;
+  renderView(v);
  }
  function listen(target,name,fn){target.addEventListener(name,fn);listeners.push(()=>target.removeEventListener(name,fn))}
  function close(reason=null){

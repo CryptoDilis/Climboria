@@ -24,5 +24,5 @@ export default {async fetch(req,env){
  if(!Object.hasOwn(assets,url.pathname))return new Response(null,{status:404});
  const [type,body]=assets[url.pathname];
  return new Response(body,{headers:{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-  'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss://game-fishing-preview.climboria.fun; base-uri 'none'; frame-ancestors 'none'"}});
+  'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss://game-fishing-preview.climboria.fun blob:; img-src 'self' blob: data:; worker-src blob:; base-uri 'none'; frame-ancestors 'none'"}});
 }};

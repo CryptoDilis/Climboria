@@ -26,6 +26,7 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
  let last=start,pending=null,closed=false,sequence=0,expiry=null;
  let phase='idle',inventory=null,catchResult=null,lastError=null;
  const site=Object.freeze({id:joined.site.id,x:joined.site.x,y:joined.site.y,z:joined.site.z});
+ const initialPosition=Object.freeze({...joined.snapshot.position});
  function close(){
   if(closed)return;
   closed=true;phase='idle';
@@ -108,7 +109,7 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
  socket.addEventListener('message',receive);
  socket.addEventListener('close',close);socket.addEventListener('error',close);
  try{expiry=setTimer(close,joined.expiresInMs)}catch{close();throw Error('Fishing expiry unavailable')}
- return Object.freeze({site,close,read:()=>Object.freeze({closed,pending:pending?.type??null,phase,inventory,catchResult,lastError}),
+ return Object.freeze({site,initialPosition,close,read:()=>Object.freeze({closed,pending:pending?.type??null,phase,inventory,catchResult,lastError}),
   status:()=>request({type:'status'}),inspect:()=>request({type:'inspect'}),
   begin:()=>request({type:'begin'}),reel:()=>request({type:'reel'}),recover:()=>request({type:'recover'}),
   input(x,z,sprint=false){
