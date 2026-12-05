@@ -114,14 +114,20 @@ async function run(id,mobile){
   assert.equal(await page.evaluate(()=>qa.rejectDuplicate()),true);
   const button=id=>page.locator('[data-fishing-control="'+id+'"]');
   const action=async id=>mobile?button(id).tap({timeout:8000}):button(id).click({timeout:8000});
-  const field=(name,value)=>page.waitForFunction(({name,value})=>document.querySelector('[data-fishing-state="'+name+'"]').textContent===value,{name,value},{timeout:8000,polling:50});
+  const field=async(name,value)=>{
+   try{await page.waitForFunction(({name,value})=>document.querySelector('[data-fishing-state="'+name+'"]').textContent===value,{name,value},{timeout:8000,polling:50})}
+   catch(error){
+    const evidence=await page.evaluate(()=>({phase:qa.read().phase,error:qa.read().error,queued:qa.read().queued,pending:qa.read().pending,closed:qa.read().closed,recoveryRequired:qa.read().recoveryRequired,focus:document.activeElement?.dataset?.fishingControl??document.activeElement?.dataset?.fishingMove??null,status:document.querySelector('[data-fishing-state="status"]').textContent}));
+    console.error('Fishing native field diagnostic',JSON.stringify({mobile,name,value,...evidence,events:sockets[0].events}));throw error;
+   }
+  };
   await field('inventory','No fish');await field('status','Ready to fish');
   const geometry=await page.evaluate(()=>({g:qa.geometry(),v:qa.visual()}));
   assert.ok(geometry.g.visible&&geometry.g.attached&&geometry.g.meshes>0&&geometry.g.triangles>0);
   assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);
   assert.equal(geometry.g.x,geometry.v.spawn.x);assert.equal(geometry.g.z,geometry.v.spawn.z);
   assert.ok(Math.abs(geometry.g.ground-geometry.v.spawn.y)<.001);assert.equal(geometry.v.clipName,null);
-  assert.equal(await button('reel').isDisabled(),true);
+  assert.equal(await button('reel').getAttribute('aria-disabled'),'true');
   const move=page.locator('[data-fishing-move="'+stepDirection.axis+'"]');
   await page.waitForFunction(()=>qa.read().canMove===true);
   if(mobile)await move.tap({timeout:8000});else{await move.focus();await page.keyboard.press(stepDirection.key)}
@@ -138,7 +144,7 @@ async function run(id,mobile){
   assert.ok(dx*stepDirection.ux+dz*stepDirection.uz>0);
   assert.ok(Math.hypot(dx,dz)<=1.125001,'step must respect server input expiry and speed');
   await action('begin');await field('status','Waiting for bite');
-  assert.equal(await button('begin').isDisabled(),true);
+  assert.equal(await button('begin').getAttribute('aria-disabled'),'true');
   const rod=await page.evaluate(()=>qa.geometry());assert.equal(rod.rod,true);assert.ok(rod.rodGripError<.001);
   await field('status','Fish biting — reel in');
   await action('reel');
