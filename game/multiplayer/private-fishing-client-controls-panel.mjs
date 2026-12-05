@@ -37,7 +37,12 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   text(inventory,!v.inventory?'—':v.inventory.fish.length?v.inventory.fish.map(f=>f.item+' × '+f.quantity).join(' · '):'No fish');
   const c=v.catchResult;
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
-  for(const [id,button] of buttons)button.disabled=!v.actions.includes(id);
+  // Preserve focus during queued/pending actions; disabled focused elements can
+  // emit focusout and cancel the very action that disabled them.
+  for(const [id,button] of buttons){
+   button.disabled=v.closed;
+   button.setAttribute('aria-disabled',String(!v.actions.includes(id)));
+  }
   // Keep focus on directional controls while a movement transaction settles.
   // Native disabling a focused button causes focusout and cancels a quick tap.
   for(const {button} of stepButtons.values()){
@@ -55,7 +60,7 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   try{controller?.close(reason)}finally{onClose()}
  }
  controller=bindPrivateFishingControls({transport,render,movement});
- for(const [id,button] of buttons)listen(button,'click',()=>{if(!button.disabled)controller.act(id)});
+ for(const [id,button] of buttons)listen(button,'click',()=>{if(controller.read().actions.includes(id))controller.act(id)});
  function cancelHold(){heldKey=null;heldPointer=null;controller.blur()}
  for(const {button,x,z} of stepButtons.values()){
   button.style.touchAction='none';
