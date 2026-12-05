@@ -19,7 +19,7 @@ const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
 
 test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
  const result=check();
- assert.equal(result.authorization,false);assert.equal(result.fileCount,10);
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,11);
  assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
  assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
  assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
@@ -208,4 +208,31 @@ test('re-signed compiler screen cannot conceal observed baseline cost or invent 
  screen.baseline.deployedRuntimeBytes+=1;
  screen.baseline.codeDepositGasComponent+=200;
  assert.throws(seal(),/CONSTRUCTION_COMPILER_SCREEN_MISMATCH/);
+});
+
+test('split stage evidence cannot be promoted to canonical admission or invented gas savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const split=provenance.splitProvenanceExperiment;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ split.authorization=true;
+ assert.throws(seal(),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
+ split.authorization=false;
+ split.constructionGasReduction+=1;
+ assert.throws(seal(),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
+});
+test('re-signed split receipt evidence cannot claim canonical admission succeeded',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const receipts=JSON.parse(changed[10]);
+ receipts[15].receipt.status='0x1';
+ changed[10]=Buffer.from(JSON.stringify(receipts));
+ const provenance=JSON.parse(changed[6]);
+ provenance.splitProvenanceExperiment.receiptsSha256=createHash('sha256').update(changed[10]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
 });
