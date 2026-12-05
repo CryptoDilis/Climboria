@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contributingPackages, collectLicenseEvidence } from "./bundled-license-evidence.mjs";
+import { contributingPackages, collectLicenseEvidence, inventoryContributions } from "./bundled-license-evidence.mjs";
 
 const fixture = () => ({ outputs: { "out/native-sdk.mjs": {
   exports:["VersionedTransaction"], imports:[], inputs:{
@@ -46,4 +46,20 @@ test("Record actual license bytes and disclose missing files and version drift",
     lock.packages[paths[0]].version="2.0.0";
     assert.throws(()=>collectLicenseEvidence(root,join(root,"second"),fixture(),lock),/installed version/);
   } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+
+test("Attribute disabled browser stubs to their locked package and retain synthetic evidence",()=>{
+  const meta=fixture();
+  const input="(disabled):node_modules/@scope/sdk/browser.js";
+  meta.inputs={[input]:{bytes:0,imports:[]}};
+  meta.outputs["out/native-sdk.mjs"].inputs[input]={bytesInOutput:91};
+  assert.deepEqual(inventoryContributions(meta),{
+    packages:[["node_modules/@scope/sdk",121],["node_modules/@scope/sdk/node_modules/nested",5]],
+    synthetic:[{input,packagePath:"node_modules/@scope/sdk",bytesInOutput:91}]
+  });
+  for(const original of [undefined,{bytes:1,imports:[]},{bytes:0,imports:[{path:"external"}]}]){
+    meta.inputs[input]=original;
+    assert.throws(()=>inventoryContributions(meta),/Unexpected disabled module metadata/);
+  }
 });
