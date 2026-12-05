@@ -48,3 +48,25 @@ test('request timeout, admission expiry and invalid join fail closed',()=>{
  const b=fixture(),u=b.attach();b.advance(60000);assert.equal(u.read().closed,true);
  const c=fixture();assert.throws(()=>c.attach({...joined,snapshot:{...joined.snapshot,serverId:'forged'}}),/Invalid private fishing admission/);
 });
+
+test('position reads are serialized and reject inconsistent or regressed server observations',()=>{
+ const f=fixture(),t=f.attach(),p={x:434.5,y:5,z:-260};
+ assert.equal(t.readPosition(),null);
+ assert.equal(t.position(),true);assert.equal(t.status(),false);
+ assert.deepEqual(f.sent.at(-1),{type:'position'});
+ f.receive({ok:true,position:p,observedAtMs:100});
+ assert.deepEqual(t.readPosition(),{position:p,observedAtMs:100});
+ assert.equal(Object.isFrozen(t.readPosition().position),true);
+ t.position();f.receive({ok:true,position:{...p,x:p.x+1},observedAtMs:100});
+ assert.equal(t.read().closed,true);assert.equal(t.readPosition(),null);
+ const g=fixture(),u=g.attach();
+ u.position();g.receive({ok:true,position:p,observedAtMs:100});
+ u.position();g.receive({ok:true,position:p,observedAtMs:99});
+ assert.equal(u.read().closed,true);
+});
+test('position denial clears projection without inventing a coordinate',()=>{
+ const f=fixture(),t=f.attach();
+ t.position();f.receive({ok:true,position:joined.snapshot.position,observedAtMs:100});
+ t.position();f.receive({ok:false,reason:'fishing-position-unavailable'});
+ assert.equal(t.readPosition(),null);assert.equal(t.read().closed,false);
+});
