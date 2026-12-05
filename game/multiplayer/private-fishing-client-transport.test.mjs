@@ -69,4 +69,6 @@ test('position denial clears projection without inventing a coordinate',()=>{
  t.position();f.receive({ok:true,position:joined.snapshot.position,observedAtMs:100});
  t.position();f.receive({ok:false,reason:'fishing-position-unavailable'});
  assert.equal(t.readPosition(),null);assert.equal(t.read().closed,false);
+ t.position();f.receive({ok:true,position:joined.snapshot.position,observedAtMs:99});
+ assert.equal(t.read().closed,true,'temporary denial must not reset observation ordering');
 });
