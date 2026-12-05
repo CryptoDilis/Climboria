@@ -9,6 +9,8 @@ import {
 
 const FEATURE = "solana:signTransaction";
 const CHAIN = "solana:mainnet";
+const VERSION = "1.0.0";
+const has = (list, value) => Array.isArray(list) && list.includes(value);
 function requireCondition(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -18,14 +20,14 @@ function toBase64(bytes) {
   return btoa(String.fromCharCode(...bytes));
 }
 function accountMatches(wallet, account, taker) {
-  return wallet?.accounts?.includes(account) &&
+  return wallet?.version === VERSION && has(wallet.accounts,account) &&
     account?.address === taker &&
     account.publicKey instanceof Uint8Array &&
     account.publicKey.length === 32 &&
     encodeBase58(account.publicKey) === taker &&
-    account.chains?.includes(CHAIN) &&
-    account.features?.includes(FEATURE) &&
-    wallet.chains?.includes(CHAIN);
+    has(account.chains,CHAIN) &&
+    has(account.features,FEATURE) &&
+    has(wallet.chains,CHAIN);
 }
 
 export function prepareByteCandidate({ originalTransaction, taker, wallet, account, isCurrent, chain }) {
@@ -33,8 +35,8 @@ export function prepareByteCandidate({ originalTransaction, taker, wallet, accou
   requireCondition(typeof isCurrent === "function" && isCurrent() === true, "Stale or missing context");
   requireCondition(accountMatches(wallet, account, taker), "Wallet account identity or capability mismatch");
   const feature = wallet.features?.[FEATURE];
-  requireCondition(typeof feature?.signTransaction === "function" &&
-    feature.supportedTransactionVersions?.includes(0), "Wallet lacks explicit v0 byte signing support");
+  requireCondition(feature?.version === VERSION && typeof feature.signTransaction === "function" &&
+    has(feature.supportedTransactionVersions,0), "Wallet lacks explicit v0 byte signing support");
   const signTransaction = feature.signTransaction;
   const unsigned = validateUnsignedOrderTransaction({transaction:originalTransaction,taker});
   requireCondition(unsigned.ok, unsigned.error || "Invalid unsigned order");
@@ -57,19 +59,23 @@ export function prepareByteCandidate({ originalTransaction, taker, wallet, accou
   });
   let used=false;
   function assertCurrent() {
+    // Upstream example wallets may allocate a fresh feature wrapper per read.
+    // Revalidate the current descriptor, retaining the original method identity.
+    const currentFeature = wallet.features?.[FEATURE];
     requireCondition(isCurrent() === true && accountMatches(wallet,account,taker) &&
-      wallet.features?.[FEATURE] === feature &&
-      feature.signTransaction === signTransaction &&
-      feature.supportedTransactionVersions?.includes(0),
+      currentFeature?.version === VERSION &&
+      currentFeature.signTransaction === signTransaction &&
+      has(currentFeature.supportedTransactionVersions,0),
       "Wallet or order context changed");
+    return currentFeature;
   }
   return Object.freeze({review, async signOnce() {
     requireCondition(!used,"Candidate signing attempt already consumed");
     used=true;
-    assertCurrent();
+    const currentFeature=assertCurrent();
     // The original base64 remains immutable even if a provider modifies this copy.
     const transaction=parseSolanaV0Transaction(originalTransaction).bytes.slice();
-    const result=await signTransaction.call(feature,{account,transaction,chain:CHAIN});
+    const result=await signTransaction.call(currentFeature,{account,transaction,chain:CHAIN});
     assertCurrent();
     requireCondition(Array.isArray(result) && result.length === 1,
       "Expected exactly one Wallet Standard signing output");
