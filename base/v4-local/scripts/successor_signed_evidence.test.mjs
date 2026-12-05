@@ -236,3 +236,19 @@ test('re-signed split receipt evidence cannot claim canonical admission succeede
  const d=makeEvidence(checkout,changed);
  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/SPLIT_PROVENANCE_EVIDENCE_MISMATCH/);
 });
+
+test('governance specialization cannot authorize alternative reserves or falsify static savings',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const g=provenance.governanceSpecializationScreen;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ g.variants[0].deploymentAuthorized=true;
+ assert.throws(seal(),/GOVERNANCE_SPECIALIZATION_SCREEN_MISMATCH/);
+ g.variants[0].deploymentAuthorized=false;
+ g.staticCodeDepositGasDelta+=200;
+ assert.throws(seal(),/GOVERNANCE_SPECIALIZATION_SCREEN_MISMATCH/);
+});
