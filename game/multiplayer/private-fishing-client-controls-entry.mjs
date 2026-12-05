@@ -49,7 +49,8 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
    if(view.closed)detachVisual();
    else{
     const fishing=projection.audit().visible&&['waiting','bite'].includes(view.phase);
-    rod.frame(fishing);
+    const reeling=projection.audit().visible&&projection.audit().clipName==='NPC_BankReel';
+    rod.frame(fishing||reeling);
     line.frame(fishing?rod.worldTip():null);
    }
    visual.draw(Object.freeze({view,character:projection.audit()}));

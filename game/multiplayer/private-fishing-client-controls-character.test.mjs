@@ -113,3 +113,22 @@ test('float targets are deterministic, authored submerged freshwater and inside 
  }
  assert.ok(count>0,'at least one authored bank must contain a visible freshwater target');
 });
+
+test('acknowledged reel plays once, expires, cancels on new action and never replays recovery',()=>{
+ const f=fixture(),a=bindPrivateFishingCharacter({...f.options,reelClip:{name:'NPC_BankReel',duration:.65,tracks:[{}]}});
+ const caught={phase:'idle',catchResult:{pending:false,completionId:'fixture_completion_0001'}};
+ a.frame({phase:'bite',queued:'reel',reelPresentation:0},0);
+ assert.equal(a.audit().clipName,'NPC_Fish');
+ a.frame({...caught,reelPresentation:0},100);assert.equal(a.audit().clipName,null);
+ a.frame({...caught,reelPresentation:1},200);assert.equal(a.audit().clipName,'NPC_BankReel');
+ a.frame({...caught,reelPresentation:1},250);assert.equal(a.audit().seconds,.05);
+ a.frame({...caught,reelPresentation:1},850);assert.equal(a.audit().clipName,null);
+ a.frame({...caught,reelPresentation:1},900);assert.equal(a.audit().clipName,null);
+ a.frame({...caught,reelPresentation:2},1000);assert.equal(a.audit().clipName,'NPC_BankReel');
+ a.frame({...caught,reelPresentation:2,queued:'begin'},1010);assert.equal(a.audit().clipName,null);
+ a.frame({...caught,reelPresentation:2},1020);assert.equal(a.audit().clipName,null);
+ a.frame({...caught,reelPresentation:3,movement:true,position:null},1030);
+ a.frame({...caught,reelPresentation:3},1040);assert.equal(a.audit().clipName,null);
+ assert.equal(f.calls.filter(c=>c[0]==='clip'&&c[1]==='NPC_BankReel').length,2);
+ a.close();assert.equal(f.calls.filter(c=>c[0]==='dispose').length,1);
+});

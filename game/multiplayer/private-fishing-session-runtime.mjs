@@ -109,7 +109,7 @@ export function createPrivateFishingSessionRuntime({storage,resolveSession,siteI
   const snap=movement.trustedSnapshot(session,ROOM),now=clock();
   if(!snap||!Number.isSafeInteger(now)||now<snap.observedAtMs||now-snap.observedAtMs>100)
    return deny('fishing-position-unavailable');
-  return {ok:true,position:snap.position,observedAtMs:snap.observedAtMs};
+  return {ok:true,position:snap.position,observedAtMs:snap.observedAtMs,stamina:snap.stamina,sprintExhausted:snap.sprintExhausted};
  }
  function inspect(session){return action(session,()=>inventory.inspect(session))}
  return Object.freeze({attach,detach,input,tick,begin,reel,recover,status,position,inspect,site,reviewedForProduction:false});
