@@ -104,6 +104,13 @@ export function createPrivateFishingSessionRuntime({storage,resolveSession,siteI
  function status(session){
   return active(session)?fishing.status(session):deny('fishing-session-denied');
  }
+ function position(session){
+  if(!active(session))return deny('fishing-session-denied');
+  const snap=movement.trustedSnapshot(session,ROOM),now=clock();
+  if(!snap||!Number.isSafeInteger(now)||now<snap.observedAtMs||now-snap.observedAtMs>100)
+   return deny('fishing-position-unavailable');
+  return {ok:true,position:snap.position,observedAtMs:snap.observedAtMs};
+ }
  function inspect(session){return action(session,()=>inventory.inspect(session))}
- return Object.freeze({attach,detach,input,tick,begin,reel,recover,status,inspect,site,reviewedForProduction:false});
+ return Object.freeze({attach,detach,input,tick,begin,reel,recover,status,position,inspect,site,reviewedForProduction:false});
 }
