@@ -30,21 +30,23 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
   }
   last=now;
   if(!view||!['idle','waiting','bite'].includes(view.phase)){
-   character.visible=false;stop();return false;
+   character.visible=false;lastDisplacement=-Infinity;stop();return false;
   }
   try{
    const p=view.movement?view.position:spawn;
    if(!point(p)||Math.abs(p.x-site.x)>8.000001||Math.abs(p.z-site.z)>8.000001){
     character.visible=false;lastDisplacement=-Infinity;stop();return false;
    }
+   const heldMotion=view.phase==='idle'&&view.movement&&view.held&&view.motion;
+   if(!heldMotion)lastDisplacement=-Infinity;
    if(['x','y','z'].some(k=>p[k]!==current[k])){
-    if(Math.hypot(p.x-current.x,p.z-current.z)>.01)lastDisplacement=now;
+    if(heldMotion&&Math.hypot(p.x-current.x,p.z-current.z)>.01)lastDisplacement=now;
     current=Object.freeze({x:p.x,y:p.y,z:p.z});revision++;
    }
    character.position.set(current.x,current.y+footOffset,current.z);character.visible=true;
    // Fishing is driven by acknowledged phases; walking requires actual confirmed displacement
    // and an ongoing held transaction. Never predict a coordinate or animate a blocked initial step.
-   const walking=view.movement&&view.held&&view.motion&&now-lastDisplacement<=450;
+   const walking=heldMotion&&now-lastDisplacement<=450;
    const next=view.phase==='idle'?(walking?walkClip:null):clip;
    if(!next){stop();return true}
    if(activeName!==next.name){
