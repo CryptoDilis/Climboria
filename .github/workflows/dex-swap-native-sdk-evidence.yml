@@ -23,7 +23,7 @@ jobs:
           node-version: "22.14.0"
       - name: Test lock evidence validator
         run: node --test .github/native-sdk-evidence/lock-evidence.test.mjs
-      - name: Resolve candidate lock and build twice without lifecycle scripts
+      - name: Verify committed candidate lock and build twice without lifecycle scripts
         shell: bash
         run: |
           set -euo pipefail
@@ -36,9 +36,9 @@ jobs:
           work="$(mktemp -d)"
           evidence="$RUNNER_TEMP/native-sdk-candidate-evidence"
           mkdir -p "$evidence" "$work/resolve"
-          cp "$src/package.json" "$work/resolve/"
+          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $src/package-lock.json" | sha256sum -c -
+          cp "$src/package.json" "$src/package-lock.json" "$work/resolve/"
           cd "$work/resolve"
-          npm install --package-lock-only --ignore-scripts
           node "$src/lock-evidence.mjs" "$work/resolve/package-lock.json" "$evidence/dependency-graph.json"
           cp package-lock.json "$evidence/"
           for build in first second; do
@@ -59,7 +59,7 @@ jobs:
             printf 'git_sha=%s\n' "$GITHUB_SHA"
             printf 'node=%s\n' "$(node --version)"
             printf 'npm=%s\n' "$(npm --version)"
-            printf 'comparison=two identical builds from one generated lock on this runner\n'
+            printf 'comparison=two identical builds from one committed lock on this runner\n'
           } > build-context.txt
           sha256sum package-lock.json dependency-graph.json metafile.json native-sdk.mjs build-context.txt > SHA256SUMS
           if [[ -f native-sdk.mjs.LEGAL.txt ]]; then sha256sum native-sdk.mjs.LEGAL.txt >> SHA256SUMS; fi
