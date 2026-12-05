@@ -154,6 +154,26 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
     neg.recoveredComposition?.ancillary?.initialStateVerified!==true||
     neg.recoveredComposition?.bindingBlock!==negative[15].block.number)
   fail('RECOVERY_EVIDENCE_MISMATCH');
+ // No caller-selected or self-asserted public network limits are accepted.
+ const operations=receipts.map((r,i)=>{
+  const values=[r,repeat[i]].map(x=>{
+   const raw=x.receipt.gasUsed;
+   if(typeof raw!=='string'||!/^0x[0-9a-f]+$/.test(raw))fail('GAS_SENSITIVITY_MISMATCH');
+   const n=BigInt(raw);
+   if(n<=0n||n>28000000n)fail('GAS_SENSITIVITY_MISMATCH');
+   return Number(n);
+  });
+  const measured=Math.max(...values);
+  return {label:r.label,localGasUsed:measured,illustrativeTenPercentTarget:Math.ceil(measured*110/100)};
+ });
+ const scenarios=[16777216,20000000,30000000].map(cap=>({hypotheticalCap:cap,
+  exceedsMeasuredGas:operations.filter(r=>r.localGasUsed>cap).map(r=>r.label),
+  exceedsIllustrativeTarget:operations.filter(r=>r.illustrativeTenPercentTarget>cap).map(r=>r.label)}));
+ const sensitivity={scope:'HYPOTHETICAL_LOCAL_GAS_SENSITIVITY_ONLY',baseMainnet:'UNVERIFIED_NO_GO',
+  baseSepolia:'UNVERIFIED_NO_GO',authorization:false,marginPercent:10,operations,scenarios,
+  limitations:'gasUsed is not a safe gas limit; no current chain rules, fee, fork or public receipt evidence'};
+ if(JSON.stringify(canonical(report.gasSensitivity))!==JSON.stringify(canonical(sensitivity)))
+  fail('GAS_SENSITIVITY_MISMATCH');
  const keys=snapshotArray(pinnedKeys,3,3,k=>{
   if(!nonzeroHex(k,32))fail('INVALID_REVIEW_KEY');
   strictEd25519Key(Buffer.from(k,'hex'));return k;
