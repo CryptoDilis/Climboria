@@ -12,6 +12,7 @@ from successor_prebinding_manifest import capture as capture_manifest, solidity_
 from successor_bound_manifest import capture as capture_bound_manifest, solidity_logs as bound_manifest_logs
 from successor_ancillary_manifest import capture as capture_ancillary_manifest
 from successor_local_receipts import run as run_local_receipts
+from successor_construction_compiler_screen import run as run_construction_screen
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -158,6 +159,7 @@ def successor_provenance(modular, base):
         checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
         receipt_dir = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment" if os.environ.get("RUNNER_TEMP") else tmp/"receipts"
         receipt_report = run_local_receipts(tmp/"out",runtime_map,checkout,receipt_dir)
+        construction_screen = run_construction_screen(ROOT,receipt_report,receipt_dir)
     checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
     print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
@@ -183,6 +185,7 @@ def successor_provenance(modular, base):
               "bootstrapTestsPassed":20,
               "localCallGas":call_gas,
               "isolatedBootstrapReceipts":receipt_report,
+              "constructionCompilerScreen":construction_screen,
               "boundManifest":bound_report,
               "ancillaryManifest":ancillary_report,
               "prebindingManifest":manifest_report,
