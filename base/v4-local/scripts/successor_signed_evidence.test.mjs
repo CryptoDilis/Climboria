@@ -19,7 +19,7 @@ const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
 
 test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
  const result=check();
- assert.equal(result.authorization,false);assert.equal(result.fileCount,9);
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,10);
  assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
  assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
  assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
@@ -133,4 +133,33 @@ test('re-signed second run cannot conceal failed receipts or absent transactions
  assert.throws(seal(),/INVALID_REPRODUCED_RECEIPT/);
  repeat.pop();
  assert.throws(seal(),/REPRODUCTION_REPORT_MISMATCH/);
+});
+
+test('signed negative receipts cannot omit a rejection or substitute successful outcome',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const negative=JSON.parse(changed[9]);
+ const provenance=JSON.parse(changed[6]);
+ const seal=()=>{
+  changed[9]=Buffer.from(JSON.stringify(negative));
+  provenance.isolatedBootstrapReceipts.negativeExecution.receiptsSha256=createHash('sha256').update(changed[9]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ negative[4].receipt.status='0x1';
+ assert.throws(seal(),/INVALID_NEGATIVE_RECEIPT/);
+ negative[4].receipt.status='0x0';
+ negative.pop();
+ assert.throws(seal(),/NEGATIVE_RECEIPT_REPORT_MISMATCH/);
+});
+test('re-signed negative evidence cannot conceal state changes after rejection',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const negative=JSON.parse(changed[9]);
+ negative[4].rollback.after.record='0x'+'1'.repeat(64);
+ changed[9]=Buffer.from(JSON.stringify(negative));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.negativeExecution.receiptsSha256=createHash('sha256').update(changed[9]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ROLLBACK_EVIDENCE_MISMATCH/);
 });
