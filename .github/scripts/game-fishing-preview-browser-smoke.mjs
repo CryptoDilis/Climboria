@@ -48,7 +48,7 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const footOffset=-new T.Box3().setFromObject(character).min.y;
 const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
-let observed={seconds:0,changed:false,positions:[]},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
+let observed={seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
   if(character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
@@ -58,7 +58,11 @@ function draw({view,character:visual}){
   const p=view.position,last=observed.positions.at(-1);
   if(!last||Math.hypot(p.x-last.x,p.z-last.z)>.01)observed.positions.push({x:p.x,y:p.y,z:p.z});
  }
- if(visual.clipName){
+ if(visual.clipName==='NPC_BankWalk'){
+  observed.walk.seconds=Math.max(observed.walk.seconds,visual.seconds);
+  observed.walk.legChanged=observed.walk.legChanged||bones.some((b,i)=>/upleg|leg|foot/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+ }
+ if(visual.clipName==='NPC_Fish'){
   observed.seconds=Math.max(observed.seconds,visual.seconds);
   observed.changed=observed.changed||bones.some((b,i)=>1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
  }
@@ -170,8 +174,11 @@ async function run(id,mobile){
    if(cdp)await cdp.detach();
   }
   await page.waitForFunction(()=>qa.read().canMove&&!qa.read().held&&!qa.read().motion,{},{timeout:8000,polling:50});
-  const held=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry(),positions:qa.observed().positions}));
+  const held=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry(),positions:qa.observed().positions,walk:qa.observed().walk}));
   assert.ok(held.positions.length>=countBefore+2);
+  assert.ok(held.walk.seconds>0,'confirmed walking clip must advance');
+  assert.equal(held.walk.legChanged,true,'actual Jarrell leg bone must change');
+  assert.equal(held.v.clipName,null,'walking clip must stop after release');
   assert.deepEqual(held.p,held.v.position);
   assert.equal(held.g.x,held.p.x);assert.equal(held.g.z,held.p.z);
   const sent=sockets[0].inputs.slice(inputsBefore);
