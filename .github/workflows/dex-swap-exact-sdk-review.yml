@@ -1,0 +1,82 @@
+name: DEX Swap Exact SDK Candidate Review
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/native-sdk-evidence/**"
+      - ".github/workflows/dex-swap-exact-sdk-review.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Test bundled license evidence
+        run: node --test .github/native-sdk-evidence/bundled-license-evidence.test.mjs
+      - name: Fetch exact historical candidate artifact (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/CryptoDilis/Climboria/actions/artifacts/15916465779/zip > "$RUNNER_TEMP/native-sdk-original.zip"
+          echo "bd29a8e27a7beaa6cbb0d13e1a4a918277da917184408eba657cca135401153d  $RUNNER_TEMP/native-sdk-original.zip" | sha256sum -c -
+      - name: Verify historical lock and rebuild on this separate runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          export npm_config_registry=https://registry.npmjs.org/
+          export npm_config_ignore_scripts=true
+          export npm_config_audit=false
+          export npm_config_fund=false
+          src="$GITHUB_WORKSPACE/.github/native-sdk-evidence"
+          original="$RUNNER_TEMP/native-sdk-original"
+          work="$RUNNER_TEMP/native-sdk-review-build"
+          report="$RUNNER_TEMP/native-sdk-review-report"
+          mkdir -p "$original" "$work/out" "$report"
+          unzip -q "$RUNNER_TEMP/native-sdk-original.zip" -d "$original"
+          (cd "$original" && sha256sum -c SHA256SUMS)
+          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $original/package-lock.json" | sha256sum -c -
+          cp "$src/package.json" "$src/entry.mjs" "$original/package-lock.json" "$work/"
+          cd "$work"
+          node "$src/lock-evidence.mjs" package-lock.json "$report/dependency-graph.json"
+          cmp "$report/dependency-graph.json" "$original/dependency-graph.json"
+          npm ci --ignore-scripts
+          cmp package-lock.json "$original/package-lock.json"
+          ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
+          cmp out/native-sdk.mjs "$original/native-sdk.mjs"
+          cmp out/native-sdk.mjs.LEGAL.txt "$original/native-sdk.mjs.LEGAL.txt"
+          cmp metafile.json "$original/metafile.json"
+          node "$src/bundled-license-evidence.mjs" "$work" "$report"
+          cp package-lock.json metafile.json out/native-sdk.mjs.LEGAL.txt "$report/"
+          sha256sum out/native-sdk.mjs
+          printf 'status=candidate-unreviewed\noriginal_artifact=15916465779\ncomparison=identical_on_separate_runner\n' > "$report/build-review.txt"
+      - name: Capture registry advisory response without treating it as release approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native-sdk-review-build"
+          report="$RUNNER_TEMP/native-sdk-review-report"
+          status=0
+          npm audit --json --registry=https://registry.npmjs.org/ > "$report/npm-audit.json" || status=$?
+          printf 'npm_audit_exit=%s\n' "$status" >> "$report/build-review.txt"
+          node --input-type=module -e 'import fs from "node:fs"; const x=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(x.error || !x.metadata?.vulnerabilities || !x.vulnerabilities) throw new Error("Advisory response unavailable"); console.log(JSON.stringify(x.metadata.vulnerabilities));' "$report/npm-audit.json"
+      - name: Upload unreviewed evidence (no production integration)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-sdk-exact-review
+          path: ${{ runner.temp }}/native-sdk-review-report
+          if-no-files-found: warn
+          retention-days: 14
