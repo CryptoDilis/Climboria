@@ -66,6 +66,25 @@ def patch(artifact,description,words):
             raw[offset:offset+32]=v
     return "0x"+raw.hex()
 
+def wait_mined(rpc,tx_hash,row,attempts=120,delay=.1):
+    """Poll read-only RPCs for one submitted hash; never resubmit or mine a block."""
+    for attempt in range(attempts):
+        receipt=rpc("eth_getTransactionReceipt",[tx_hash])
+        if receipt is not None:
+            row["receipt"]=receipt
+            require(isinstance(receipt,dict) and receipt.get("transactionHash")==tx_hash and
+                    isinstance(receipt.get("blockHash"),str),"invalid mined receipt")
+            actual=rpc("eth_getTransactionByHash",[tx_hash])
+            if actual is not None:
+                row["transaction"]=actual
+                block=rpc("eth_getBlockByHash",[receipt["blockHash"],False])
+                if block is not None:
+                    row["block"]=block
+                    return receipt,actual,block
+        if attempt+1<attempts:
+            time.sleep(delay)
+    raise TimeoutError("local mining/read timeout for "+tx_hash)
+
 class LocalNode:
     def __enter__(self):
         with socket.socket() as s:
@@ -117,13 +136,17 @@ class LocalNode:
             "nonce":hex(n),"value":"0x0"}
         if target is not None: tx["to"]=target
         h=self.rpc("eth_sendTransaction",[tx])
-        receipt=self.rpc("eth_getTransactionReceipt",[h])
-        actual=self.rpc("eth_getTransactionByHash",[h])
-        block=self.rpc("eth_getBlockByHash",[receipt["blockHash"],False])
-        # Retain raw evidence even when an assertion fails.
-        self.rows.append({"label":label,"transaction":actual,"receipt":receipt,"block":block,
-                          "inputKeccak":keccak(data),"inputBytes":(len(data)-2)//2})
+        # Save the submission before reading a possibly still-pending receipt.
+        # Do not retry eth_sendTransaction, change nonce or force empty blocks.
+        row={"label":label,"submittedHash":h,"expectedTransaction":tx,
+             "transaction":None,"receipt":None,"block":None,
+             "inputKeccak":keccak(data),"inputBytes":(len(data)-2)//2}
+        self.rows.append(row)
+        require(isinstance(h,str) and re.fullmatch(r"0x[0-9a-f]{64}",h),"invalid submitted transaction hash")
+        receipt,actual,block=wait_mined(self.rpc,h,row)
+        self.check()
         require(receipt["status"]=="0x1" and receipt["transactionHash"]==h==actual["hash"],"transaction failed: "+label)
+        require(isinstance(actual,dict) and isinstance(block,dict),"invalid transaction/block response")
         require(actual["blockHash"]==receipt["blockHash"]==block["hash"] and
                 actual["blockNumber"]==receipt["blockNumber"]==block["number"] and h in block["transactions"],"receipt/block mismatch")
         require(actual["from"].lower()==sender and int(actual["nonce"],16)==n and
