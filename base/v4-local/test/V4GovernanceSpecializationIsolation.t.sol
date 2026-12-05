@@ -2,6 +2,7 @@
 pragma solidity 0.8.19;
 import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {V4GovernancePaymentLocal} from "../src/V4GovernancePaymentLocal.sol";
 import {IV4DistributionControl} from "../src/V4DistributionLocal.sol";
 import {V4SharedEvidenceLocal} from "../src/V4SharedEvidenceLocal.sol";
 import {V4MilestoneLocal} from "../src/V4MilestoneLocal.sol";
@@ -187,6 +188,17 @@ contract V4SpecializationHarness is IV4DistributionControl {
         balanceOf[address(a)]=1000;balanceOf[address(b)]=1000;
         a.bind(reviewer,source,100);b.bind(reviewer,source,100);
     }
+    function setupCanonical(V4VoteSourceLocal source,address reviewer) external returns(V4GovernancePaymentLocal a,V4GovernancePaymentLocal b){
+        a=new V4GovernancePaymentLocal(this,5);b=new V4GovernancePaymentLocal(this,6);
+        address[] memory members=new address[](5);
+        members[0]=address(a);members[1]=address(b);
+        for(uint256 i=2;i<5;i++)members[i]=address(new V4SpecializationMember());
+        registry=new V4SharedEvidenceLocal(address(this),members);
+        balanceOf[address(a)]=1000;balanceOf[address(b)]=1000;
+        a.bind(reviewer,source,100);b.bind(reviewer,source,100);
+    }
+    function canonicalMilestonePay(V4GovernancePaymentLocal a,V4MilestoneLocal.Request calldata m) external {a.payMilestone(m);}
+    function canonicalDaoPay(V4GovernancePaymentLocal b,V4DaoAuthorizationLocal.Request calldata d) external {b.payDao(d);}
     function milestonePay(V4GovernancePool5SizeExperiment a,V4MilestoneLocal.Request calldata m) external {a.payMilestone(m);}
     function daoPay(V4GovernancePool6SizeExperiment b,V4DaoAuthorizationLocal.Request calldata d) external {b.payDao(d);}
 }
@@ -228,5 +240,61 @@ contract V4GovernanceSpecializationBoundTest {
         try h.milestonePay(a,m){revert("replay accepted");}catch{}
         try h.daoPay(b,d){revert("replay accepted");}catch{}
         require(h.balanceOf(RECIPIENT)==30,"replay balance");
+    }
+}
+
+contract V4GovernanceSpecializationDifferentialTest {
+    IV4SpecializationTimeVm private constant vm=IV4SpecializationTimeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    address private constant REVIEWER=address(0x234567);
+    address private constant VOTER=address(0x345678);
+    address private constant RECIPIENT=address(0x123456);
+    function _vote(V4VoteSourceLocal source,bytes32 id) private {
+        vm.prank(VOTER);source.propose(id);
+        vm.prank(VOTER);source.vote(id,true);
+    }
+    function _scenario(bool specialized) private returns(bytes32) {
+        vm.warp(100 days);
+        address[] memory voters=new address[](1);voters[0]=VOTER;
+        uint256[] memory weights=new uint256[](1);weights[0]=1;
+        V4VoteSourceLocal source=new V4VoteSourceLocal(voters,weights,1,1 days);
+        V4SpecializationHarness h=new V4SpecializationHarness();
+        address a;address b;
+        if(specialized){
+            (V4GovernancePool5SizeExperiment x,V4GovernancePool6SizeExperiment y)=h.setup(source,REVIEWER);
+            a=address(x);b=address(y);
+        }else{
+            (V4GovernancePaymentLocal x,V4GovernancePaymentLocal y)=h.setupCanonical(source,REVIEWER);
+            a=address(x);b=address(y);
+        }
+        V4GovernancePaymentLocal p=V4GovernancePaymentLocal(a);
+        V4GovernancePaymentLocal q=V4GovernancePaymentLocal(b);
+        V4MilestoneLocal milestone=p.milestone();
+        V4DaoAuthorizationLocal dao=q.dao();
+        bytes32 evidence=bytes32(uint256(42));
+        V4MilestoneLocal.Request memory m=V4MilestoneLocal.Request(bytes32(uint256(1)),evidence,RECIPIENT,10,1,2,block.timestamp+10 days,bytes32(uint256(3)));
+        V4DaoAuthorizationLocal.Request memory d=V4DaoAuthorizationLocal.Request(RECIPIENT,20,evidence,1,2,block.timestamp+10 days,bytes32(uint256(5)));
+        bytes32 id=dao.digest(d);
+        vm.prank(REVIEWER);milestone.approve(m);
+        _vote(source,id);
+        vm.warp(block.timestamp+4 days);
+        h.canonicalMilestonePay(p,m);
+        try h.canonicalDaoPay(q,d){revert("cross pool reuse accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected error");
+        }
+        (address vault,bytes32 proposal)=h.registry().consumed(evidence);
+        require(vault==a&&proposal==milestone.digest(m),"wrong evidence owner");
+        require(!dao.consumed(id)&&!dao.usedEvidence(evidence)&&dao.spent()==0,"DAO rollback");
+        require(h.balanceOf(RECIPIENT)==10&&h.balanceOf(a)==990&&h.balanceOf(b)==1000,"cross pool balances");
+        d.evidence=bytes32(uint256(43));
+        _vote(source,dao.digest(d));
+        vm.warp(block.timestamp+4 days);
+        h.canonicalDaoPay(q,d);
+        require(dao.spent()==20&&milestone.spent()==10&&h.balanceOf(RECIPIENT)==30,"successful recovery");
+        return keccak256(abi.encode(h.balanceOf(a),h.balanceOf(b),h.balanceOf(RECIPIENT),milestone.spent(),dao.spent(),dao.usedEvidence(d.evidence)));
+    }
+    function testCanonicalAndSpecializedCrossPoolEvidenceEquivalence() external {
+        vm.chainId(31337);
+        bytes32 canonical=_scenario(false);
+        require(canonical==_scenario(true),"differential state mismatch");
     }
 }
