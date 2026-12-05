@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 import {Miniflare} from 'miniflare';
 import {authoredJarrellFreshwaterFishingSites} from '../../game/multiplayer/jarrell-terrain-reference.mjs';
+import {selectPrivateFishingFloat} from '../../game/multiplayer/private-fishing-line-visual.mjs';
 import {createJarrellFreshwaterFishingContact} from '../../game/multiplayer/jarrell-freshwater-fishing-contact.mjs';
 
 const HOST='https://game-fishing-preview.climboria.fun',LOCAL='https://127.0.0.1:4179';
@@ -12,6 +13,7 @@ const limits=Object.fromEntries(['reed-carp','golden-trout','moonpool-koi','wood
 let config,stepDirection;
 for(const {id} of authoredJarrellFreshwaterFishingSites()){
  const contact=createJarrellFreshwaterFishingContact({siteId:id}),[site]=contact.sites;
+ if(!selectPrivateFishingFloat(site))continue;
  for(let dx=-4;dx<=4&&!config;dx++)for(let dz=-4;dz<=4&&!config;dz++){
   const x=site.x+dx,z=site.z+dz,y=contact.sampleWalkableGround(x,z,'jarrell-peak');
   if(!Number.isFinite(y)||!contact.verifyContact({x,y,z},site,'jarrell-peak'))continue;
@@ -51,7 +53,7 @@ const bindPose=bones.map(b=>b.quaternion.clone());
 let observed={seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
-  if(character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
+  if(scene.getObjectByName('PrivateFishingLine')||character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
   renderer.render(scene,camera);return;
  }
  if(view.position){
@@ -80,9 +82,17 @@ window.startFixture=async token=>{
  const options={root,getAccessToken:()=>token,signal:abort.signal,movement:true,visual:{T,scene,character,rig:gltf.scene,footOffset,draw}};
  const panel=await openPrivateFishingPanel(options);
  window.qa={read:panel.read,abort:()=>abort.abort(),visual:panel.audit,observed:()=>observed,geometry(){
-  character.updateMatrixWorld(true);const rod=character.getObjectByName('PrivateFishingRod');
+  scene.updateMatrixWorld(true);const rod=character.getObjectByName('PrivateFishingRod');
+  const line=scene.getObjectByName('PrivateFishingLine'),float=scene.getObjectByName('PrivateFishingFloat');
+  const points=line?.children.find(o=>o.isLine)?.geometry.attributes.position;
+  const lineStart=points?new T.Vector3().fromBufferAttribute(points,0):null;
+  const lineEnd=points?new T.Vector3().fromBufferAttribute(points,1):null;
+  const tip=rod?rod.localToWorld(new T.Vector3(0,1,0)):null;
+  const floatWorld=float?float.getWorldPosition(new T.Vector3()):null;
+  if(lineStart)line.localToWorld(lineStart);
+  if(lineEnd)line.localToWorld(lineEnd);
   const hand=bones.find(b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'')==='mixamorigrighthand');
-  return {rod:!!rod,rodGripError:rod?rod.getWorldPosition(new T.Vector3()).distanceTo(hand.getWorldPosition(new T.Vector3())):null,visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,bank:!!scene.getObjectByName('PrivateFishingBank'),water:!!scene.getObjectByName('PrivateFishingWater'),x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y};
+  return {line:!!line,float:!!float,lineStartError:lineStart&&tip?lineStart.distanceTo(tip):null,lineEndError:lineEnd&&floatWorld?lineEnd.distanceTo(floatWorld):null,floatPosition:floatWorld,rod:!!rod,rodGripError:rod?rod.getWorldPosition(new T.Vector3()).distanceTo(hand.getWorldPosition(new T.Vector3())):null,visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,bank:!!scene.getObjectByName('PrivateFishingBank'),water:!!scene.getObjectByName('PrivateFishingWater'),x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y};
  },async rejectDuplicate(){
   try{await openPrivateFishingPanel(options);return false}catch{return true}
  }};
@@ -91,7 +101,7 @@ window.startFixture=async token=>{
 </script>`;
 const assets={'/__fishing_browser_ci__':['text/html; charset=utf-8',html]};
 for(const name of ['private-game-preview-admission.mjs','private-fishing-client-transport.mjs','private-fishing-client-controls.mjs',
- 'private-fishing-client-controls-panel.mjs','private-fishing-client-controls-admission.mjs','private-fishing-client-controls-entry.mjs','private-fishing-client-controls-character.mjs','private-fishing-bank-scene.mjs','private-fishing-rod-visual.mjs','jarrell-terrain-reference.mjs'])
+ 'private-fishing-client-controls-panel.mjs','private-fishing-client-controls-admission.mjs','private-fishing-client-controls-entry.mjs','private-fishing-client-controls-character.mjs','private-fishing-bank-scene.mjs','private-fishing-rod-visual.mjs','private-fishing-line-visual.mjs','jarrell-terrain-reference.mjs'])
  assets['/game/multiplayer/'+name]=['text/javascript',await readFile(resolve('game/multiplayer',name),'utf8')];
 assets['/game/npc/npc-activity-clips.mjs']=['text/javascript',await readFile(resolve('game/npc/npc-activity-clips.mjs'),'utf8')];
 let browser,mf;
@@ -132,7 +142,7 @@ async function run(id,mobile){
   await field('inventory','No fish');await field('status','Ready to fish');
   const geometry=await page.evaluate(()=>({g:qa.geometry(),v:qa.visual()}));
   assert.ok(geometry.g.visible&&geometry.g.attached&&geometry.g.meshes>0&&geometry.g.triangles>0);
-  assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);
+  assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);assert.equal(geometry.g.line,false);assert.equal(geometry.g.float,false);
   assert.equal(geometry.g.x,geometry.v.spawn.x);assert.equal(geometry.g.z,geometry.v.spawn.z);
   assert.ok(Math.abs(geometry.g.ground-geometry.v.spawn.y)<.001);assert.equal(geometry.v.clipName,null);
   assert.equal(await button('reel').getAttribute('aria-disabled'),'true');
@@ -201,6 +211,10 @@ async function run(id,mobile){
   assert.equal(await button('begin').evaluate(b=>b.disabled),false);
   assert.equal(await button('begin').getAttribute('aria-disabled'),'true');
   const rod=await page.evaluate(()=>qa.geometry());assert.equal(rod.rod,true);assert.ok(rod.rodGripError<.001);
+  assert.equal(rod.line,true);assert.equal(rod.float,true);
+  assert.ok(rod.lineStartError<.001);assert.ok(rod.lineEndError<.001);
+  const floatTarget=selectPrivateFishingFloat(authoredJarrellFreshwaterFishingSites().find(s=>s.id===config.siteId));
+  assert.deepEqual(rod.floatPosition,floatTarget);
   await field('status','Fish biting — reel in');
   await button('reel').focus();
   await action('reel');
@@ -218,12 +232,12 @@ async function run(id,mobile){
   assert.equal(settled.catchResult.itemId,settled.inventory.fish[0].item);
   await field('inventory',settled.catchResult.itemId+' × 1');
   await field('result','Received '+settled.catchResult.itemId);
-  assert.equal(await page.evaluate(()=>qa.geometry().rod),false);
+  assert.deepEqual(await page.evaluate(()=>{const g=qa.geometry();return [g.rod,g.line,g.float]}),[false,false,false]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(mobile)await page.evaluate(()=>qa.abort());else await action('leave');
   await field('status','Session closed');
   const removed=await page.evaluate(()=>({geometry:qa.geometry(),visual:qa.visual()}));
-  assert.equal(removed.geometry.visible,false);assert.equal(removed.geometry.attached,false);assert.equal(removed.visual.closed,true);assert.equal(removed.geometry.rod,false);assert.equal(removed.geometry.bank,false);assert.equal(removed.geometry.water,false);assert.equal(removed.geometry.triangles,0,'closed-frame renderer must submit no triangles');
+  assert.equal(removed.geometry.visible,false);assert.equal(removed.geometry.attached,false);assert.equal(removed.visual.closed,true);assert.equal(removed.geometry.rod,false);assert.equal(removed.geometry.line,false);assert.equal(removed.geometry.float,false);assert.equal(removed.geometry.bank,false);assert.equal(removed.geometry.water,false);assert.equal(removed.geometry.triangles,0,'closed-frame renderer must submit no triangles');
   const deadline=Date.now()+5000;
   while(!sockets[0].closed&&Date.now()<deadline)await sleep(25);
   assert.equal(sockets[0].closed,true);
