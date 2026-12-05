@@ -238,17 +238,162 @@ def experiment(out,descriptions,node):
         "policy":keccak(policy_code),"electorate":source_hash,"wallet":PROXY,"stageVerifier":stage_hash},
         "bootstrapReceiptGasUsed":int(receipt["gasUsed"],16),"receiptBlock":block}
 
+# Exact fixed local allocation and constructor parameters, not observed balances.
+ALLOCATIONS=(106666666560000,71111111040000,53333333280000,35555555520000,
+    177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000)
+MARKETING="0x"+format(0x100001,"040x")
+TEAM="0x"+format(0x100007,"040x")
+ADVISOR="0x"+format(0x100008,"040x")
+MODULES=(
+    ("V4ModularFactoriesLocal.sol","V4ModularStakeFactoryLocal","0x5ce4dc99eaa35598efccc0813ffb533726ff69c3d65ba84bd2ef58cd3fe1715b"),
+    ("V4ModularFactoriesLocal.sol","V4ModularDistributionFactoryLocal","0xe217153b906d5928c43a30344d2aaae353a8ac6f2ae64e8623fe2bf2a32eb1ad"),
+    ("V4ModularFactoriesLocal.sol","V4ModularGovernanceFactoryLocal","0xab0ca4dc0a836c3add84c0da378e76278b894a4a500e529d81db649a39fe0459"),
+    ("V4ModularBurnAwareLegacyFactoryLocal.sol","V4ModularBurnAwareLegacyFactoryLocal","0xebc05f33ce2b7f2ab9ef07242ccf34263b0555dfa41900c0ae7091030b7ca76f"),
+)
+CONFIG="(address,address,address,address,address[3],bytes32)"
+def tup(*xs):
+    return "("+",".join(map(str,xs))+")"
+def legacy_commitment(asset,reserve):
+    claim=tup(word(1),99,"0x"+format(0x20001,"040x"),100)
+    root=keccak(keccak(encode("uint256,address,address,bytes32,uint64,(bytes32,uint64,address,uint256)",
+        CHAIN,reserve,asset,word(7),100,claim)))
+    terms=tup(root,word(7),word(8),100,START+8*86400,START+20*86400,100)
+    return keccak(encode("string,uint256,address,address,(bytes32,bytes32,bytes32,uint64,uint256,uint256,uint256)",
+        "CLIMB_V4_SYNTHETIC_BURN_AWARE_RESERVE_V1",CHAIN,reserve,asset,terms))
+
+def reserve_code(out,maps,asset,guard,h,calendar,commitment,i):
+    common={"token":addrword(asset),"control":addrword(guard),"controlHash":h}
+    if i==0:
+        file,name,label,words="V4CanonicalStakingLocal.sol","V4CanonicalStakeRewardsLocal","stakeRewards",{**common,"start":word(calendar)}
+    elif i in (1,2,8):
+        file,name,label,words="V4DistributionLocal.sol","V4DistributionLocal","distribution",{**common,"start":word(calendar),"pool":word(i)}
+    elif i in (3,4):
+        file,name,label,words="V4GenesisLocalFixture.sol","V4ClosedReserveFixture","closed",{"token":addrword(asset),"reserveId":word(i)}
+    elif i in (5,6):
+        file,name,label,words="V4GovernancePaymentLocal.sol","V4GovernancePaymentLocal","governance",{**common,"pool":word(i)}
+    elif i in (7,9):
+        file,name,label,words="V4BoundVestingLocal.sol","V4BoundVestingLocal","vesting",{**common,"start":word(calendar),
+            "beneficiary":addrword(TEAM if i==7 else ADVISOR),"reserveId":word(i),"allocation":word(ALLOCATIONS[i])}
+    else:
+        require(i==10,"invalid reserve")
+        file,name,label,words="V4BurnAwareLegacyReserveLocal.sol","V4BurnAwareLegacyReserveLocal","legacyReserve",{
+            "token":addrword(asset),"controller":addrword(guard),"controllerHash":h,"commitment":commitment}
+    return patch(creation(out,file,name),maps[label],words)
+
+def verify_balances(node,asset,reserves,block):
+    require(node.read(asset,"totalSupply()",block=block)==word(888888888000000) and
+        node.read(asset,"totalBurned()",block=block)==word(0) and node.read(asset,"decimals()",block=block)==word(6),"token supply/decimals")
+    require(node.read(asset,"balanceOf(address)",MARKETING,block=block)==word(3111111108000),"marketing allocation")
+    require(sum(ALLOCATIONS)+3111111108000==888888888000000,"allocation conservation")
+    for i,r in enumerate(reserves):
+        require(node.read(asset,"reserves(uint256)",i,block=block)==addrword(r) and
+            node.read(asset,"balanceOf(address)",r,block=block)==word(ALLOCATIONS[i]) and
+            node.read(asset,"reserveAmount(uint256)",i,block=block)==word(ALLOCATIONS[i]),"reserve allocation "+str(i))
+
+def safe_digest(wallet,guard,data):
+    domain=keccak(encode("bytes32,uint256,address",
+        keccak("0x"+b"EIP712Domain(uint256 chainId,address verifyingContract)".hex()),CHAIN,wallet))
+    tx=keccak(encode("bytes32,address,uint256,bytes32,uint8,uint256,uint256,uint256,address,address,uint256",
+        keccak("0x"+b"SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)".hex()),
+        guard,0,keccak(data),0,0,0,0,ZERO,ZERO,0))
+    return keccak("0x1901"+domain[2:]+tx[2:])
+
+def compose(out,descriptions,node,bootstrap):
+    maps={d["label"]:d for d in descriptions}
+    deployer,relayer=[a.lower() for a in node.rpc("eth_accounts",[])[:2]]
+    guard=bootstrap["guard"];wallet=bootstrap["wallet"];h=bootstrap["runtimeKeccak"]["controller"]
+    modules=[];hashes=[]
+    for file,name,pin in MODULES:
+        m=node.deploy(name,deployer,creation(out,file,name))
+        require(keccak(node.code(m))==pin,"factory runtime pin "+name)
+        modules.append(m);hashes.append(pin)
+    stage=create_address(deployer,node.nonce(deployer));asset=create_address(stage,1)
+    reserves=[create_address(asset,i+1) for i in range(11)]
+    commitment=legacy_commitment(asset,reserves[10])
+    cfg=tup(guard,MARKETING,TEAM,ADVISOR,array([ZERO]*3),commitment)
+    plan=keccak(encode("string,uint256,address,address,"+CONFIG+",bytes32,address[4],bytes32[4]",
+        "CLIMB_V4_TRANSFER_GATED_MODULAR_CONSTRUCTOR_PLAN_V1",CHAIN,stage,asset,cfg,h,array(modules),array(hashes)))
+    require(node.deploy("staged-provenance-factory",deployer,creation(out,
+        "V4TransferGatedModularProvenanceLocal.sol","V4TransferGatedModularProvenanceLocal"),encode("bytes32",plan))==stage,"stage prediction")
+    require(keccak(node.code(stage))=="0xbbb7d0f791727cb14f472eae8851b29da87862602f2eec103a781a4f5a85e199","stage runtime pin")
+    require(node.read(stage,"planDigest("+CONFIG+",address[4],bytes32[4])",cfg,array(modules),array(hashes))==plan,"stage plan")
+    # Pin constructor timestamp before signing/constructing. Only on our owned local node.
+    node.check()
+    calendar=int(node.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)+1
+    node.rpc("evm_setNextBlockTimestamp",[calendar])
+    receipt=node.send("staged-token-construction",relayer,calldata("deploy("+CONFIG+",address[4],bytes32[4])",
+        cfg,array(modules),array(hashes)),stage)
+    block=receipt["blockNumber"]
+    require(int(node.rows[-1]["block"]["timestamp"],16)==calendar,"constructor timestamp")
+    token_code=patch(creation(out,"V4TransferGatedModularGenesisLocal.sol","V4TransferGatedModularGenesisLocal"),
+        maps["asset"],{"controllerHash":h,"controller":addrword(guard),"marketing":addrword(MARKETING)})
+    require(node.code(asset,block)==token_code,"token runtime")
+    asset_hash=keccak(token_code)
+    reserve_hashes=[]
+    manifest=keccak(encode("string,uint256,address,"+CONFIG+",address[4],bytes32[4]",
+        "CLIMB_V4_TRANSFER_GATED_MODULAR_GENESIS_LOCAL_V1",CHAIN,asset,cfg,array(modules),array(hashes)))
+    for i,r in enumerate(reserves):
+        code=reserve_code(out,maps,asset,guard,h,calendar,commitment,i)
+        require(node.code(r,block)==code,"reserve runtime "+str(i))
+        rh=keccak(code);reserve_hashes.append(rh)
+        manifest=keccak(encode("bytes32,uint256,address,bytes32,uint256",manifest,i,r,rh,ALLOCATIONS[i]))
+    record=keccak(encode("string,uint256,address,bytes32,address,bytes32,bytes32,address,bytes32",
+        "CLIMB_V4_TRANSFER_GATED_MODULAR_CONSTRUCTOR_RECORD_V1",CHAIN,stage,plan,asset,asset_hash,manifest,guard,h))
+    for i,r in enumerate(reserves):
+        record=keccak(encode("bytes32,uint256,address,bytes32,uint256",record,i,r,reserve_hashes[i],ALLOCATIONS[i]))
+        require(node.read(stage,"reserveAddress(uint256)",i,block=block)==addrword(r) and
+            node.read(stage,"reserveHash(uint256)",i,block=block)==reserve_hashes[i],"stage reserve pins")
+    require(node.read(stage,"record()",block=block)==record and node.read(stage,"genesisManifest()",block=block)==manifest and
+        node.read(asset,"manifest()",block=block)==manifest and node.read(stage,"token()",block=block)==addrword(asset),"stage record")
+    require(node.read(asset,"burnEnabled()",block=block)==word(0) and node.read(guard,"token()",block=block)==addrword(ZERO),"prebinding gate")
+    verify_balances(node,asset,reserves,block)
+    node.rows[-1]["runtimeSnapshots"]={a:node.code(a,block) for a in [stage,asset,*reserves,*modules]}
+    construction_gas=int(receipt["gasUsed"],16)
+    from_time=calendar
+    data=calldata("bindGenesis((address,bytes32,bytes32,address,uint256,uint256))",
+        tup(stage,plan,record,MARKETING,from_time,from_time+3600))
+    digest=safe_digest(wallet,guard,data)
+    require(node.read(wallet,"getTransactionHash(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,uint256)",
+        guard,0,data,0,0,0,0,ZERO,ZERO,0)==digest,"independent Safe digest")
+    signers=sorted((keyaddr(n),n) for n in (0x12345,0x23456,0x34567))
+    q="0x"+"".join(signature(n,digest)[2:] for _,n in signers)
+    payload=calldata("execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
+        guard,0,data,0,0,0,0,ZERO,ZERO,q)
+    binding_receipt=node.send("safe-genesis-binding",relayer,payload,wallet)
+    bound_block=binding_receipt["blockNumber"]
+    require(node.read(guard,"validateConfig()",block=bound_block)=="0x" and
+        node.read(wallet,"nonce()",block=bound_block)==word(1) and
+        node.read(wallet,"getOwners()",block=bound_block)==encode("address[]",array(bootstrap["owners"])).lower() and
+        node.read(wallet,"getThreshold()",block=bound_block)==word(3),"bound Safe state")
+    require(node.read(guard,"token()",block=bound_block)==addrword(asset) and node.read(guard,"tokenHash()",block=bound_block)==asset_hash and
+        node.read(guard,"genesisStage()",block=bound_block)==addrword(stage) and node.read(guard,"genesisManifest()",block=bound_block)==record and
+        node.read(asset,"burnEnabled()",block=bound_block)==word(1),"bound token state")
+    verify_balances(node,asset,reserves,bound_block)
+    for i,r in enumerate(reserves):
+        require(node.read(guard,"reserveAddress(uint256)",i,block=bound_block)==addrword(r) and
+            node.read(guard,"reserveHash(uint256)",i,block=bound_block)==reserve_hashes[i] and
+            keccak(node.code(r,bound_block))==reserve_hashes[i],"bound reserve identity")
+    require(node.code(asset,bound_block)==token_code,"bound asset code")
+    # Additional full ancillary reconstruction on isolated receipts remains a separate gate.
+    node.rows[-1]["runtimeSnapshots"]={a:node.code(a,bound_block) for a in [wallet,guard,asset,stage,*reserves]}
+    return {"stage":stage,"token":asset,"plan":plan,"record":record,"manifest":manifest,
+        "tokenRuntime":asset_hash,"reserveAddresses":reserves,"reserveRuntimeHashes":reserve_hashes,
+        "calendar":calendar,"constructionReceiptGasUsed":construction_gas,"constructionBlock":block,
+        "bindingReceiptGasUsed":int(binding_receipt["gasUsed"],16),"bindingBlock":bound_block,
+        "ancillaryRuntimeReconstruction":"not yet independently repeated in receipt harness"}
+
 def run(out,maps,checkout,directory):
     directory.mkdir(parents=True,exist_ok=True)
     with LocalNode() as node:
         try:
             expected=experiment(out,maps,node)
+            composition=compose(out,maps,node,expected)
         finally:
             (directory/"atomic-bootstrap-receipts.json").write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
     report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v1","checkout":checkout,
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO","chainId":CHAIN,
-            "scope":"fresh local London Anvil; bootstrap only; no public finality or fees",
-            "transactionCount":len(node.rows),"receiptsSha256":hashlib.sha256((directory/"atomic-bootstrap-receipts.json").read_bytes()).hexdigest(),"verified":expected}
+            "scope":"fresh local London Anvil; bootstrap, construction and binding; no public finality or fees",
+            "transactionCount":len(node.rows),"receiptsSha256":hashlib.sha256((directory/"atomic-bootstrap-receipts.json").read_bytes()).hexdigest(),"verified":expected,"composition":composition}
     (directory/"atomic-bootstrap-verification.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     print("V4_SUCCESSOR_ISOLATED_BOOTSTRAP_RECEIPTS",json.dumps(report,sort_keys=True),flush=True)
     return report
