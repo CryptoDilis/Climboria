@@ -37,8 +37,9 @@ export function createDiscovery(target){
   return Object.freeze({
     list(){return Object.freeze([...wallets].flatMap(wallet=>{try{return Array.isArray(wallet.accounts)?wallet.accounts.filter(a=>eligible(wallet,a)).map(account=>Object.freeze({wallet,account})):[];}catch{return [];}}));},
     select(wallet,account){
-      if(closed||!wallets.has(wallet)||!eligible(wallet,account))throw new Error("Ineligible wallet account");
+      if(closed||!wallets.has(wallet)||!eligible(wallet,account)||closed||!wallets.has(wallet))throw new Error("Ineligible wallet account");
       const e=wallet.features[EVENTS], on=e.on, sign=wallet.features[SIGN].signTransaction, address=account.address;
+      if(closed||!wallets.has(wallet))throw new Error("Wallet context changed before subscription");
       let active=true, off;
       const session={wallet,close(){if(!active)return;active=false;sessions.delete(session);if(typeof off==="function"){try{off();}catch{/* already invalid */}}}};
       sessions.add(session);
@@ -50,7 +51,7 @@ export function createDiscovery(target){
       function isCurrent(){
         if(!active)return false;
         try {
-          if(!closed&&wallets.has(wallet)&&eligible(wallet,account)&&account.address===address&&wallet.features[EVENTS].on===on&&wallet.features[SIGN].signTransaction===sign&&active)return true;
+          if(!closed&&wallets.has(wallet)&&eligible(wallet,account)&&account.address===address&&wallet.features[EVENTS].on===on&&wallet.features[SIGN].signTransaction===sign&&active&&!closed&&wallets.has(wallet))return true;
         }catch{/* fail closed */}
         session.close();
         return false;

@@ -66,3 +66,32 @@ test("discovered session guards signing before and during mock wallet prompt",as
   assert.equal(x.listeners.size,0);
  }
 });
+
+test("duplicate registration cannot unregister another registration; stale cleanup cannot revoke new registration",()=>{
+ const x=fixture();
+ let duplicate, fresh;
+ function announce(callback){
+  const event=new Event("wallet-standard:register-wallet");
+  Object.defineProperty(event,"detail",{value:callback});x.target.dispatchEvent(event);
+ }
+ announce(api=>{duplicate=api.register(x.wallet,x.wallet);});
+ duplicate();assert.equal(x.discovery.list().length,1);
+ const old=x.discovery.select(x.wallet,x.account);
+ x.unregister();assert.equal(old.isCurrent(),false);
+ announce(api=>{fresh=api.register(x.wallet,x.wallet);});
+ const current=x.discovery.select(x.wallet,x.account);
+ x.unregister();duplicate();assert.equal(current.isCurrent(),true);
+ fresh();assert.equal(current.isCurrent(),false);assert.equal(x.listeners.size,0);x.discovery.close();
+});
+test("provider getter closing discovery during eligibility cannot create session",()=>{
+ const x=fixture(),features=x.wallet.features;
+ Object.defineProperty(x.wallet,"features",{get(){x.discovery.close();return features;}});
+ assert.throws(()=>x.discovery.select(x.wallet,x.account),/Ineligible|context changed/);
+ assert.equal(x.listeners.size,0);assert.equal(x.discovery.list().length,0);
+});
+test("unsubscribe failure cannot revive invalidated session",()=>{
+ const x=fixture();
+ x.wallet.features["standard:events"].on=(_,cb)=>{x.listeners.add(cb);return()=>{throw Error("provider cleanup failure");};};
+ const s=x.discovery.select(x.wallet,x.account);x.change();assert.equal(s.isCurrent(),false);
+ x.change();assert.equal(s.isCurrent(),false);x.discovery.close();
+});

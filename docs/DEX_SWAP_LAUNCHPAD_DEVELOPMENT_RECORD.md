@@ -4632,3 +4632,9 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1430](https://github.com/CryptoDilis/Climboria/pull/1430) initial head `5bca4432a2faacffd1fed759084d030f2886e280`: five workflows successful ([native candidate](https://github.com/CryptoDilis/Climboria/actions/runs/47498041433)), but discovery tests were not explicitly wired there. Now latch observed silent context invalidation, deduplicate batch registrations, compose discovered session with existing byte-signing candidate in synthetic tests (valid, before prompt, during prompt, unregister). Explicit read-only native evidence CI runs both test files. New exact-head tests unverified. No production changes. Silent unobserved changes and actual browser/wallet behavior remain unverified.
 - NEXT: verify exact-head CI and test job, inspect edge cases and real browser evidence before independent review. No production integration or gate change.
+
+
+### 2026-12-05 UTC — R4l verified CI and reentrancy regressions
+
+- [#1430](https://github.com/CryptoDilis/Climboria/pull/1430) head `87502f11dfb83a802af08dbc25d810315d1d3a96`: 5/5 successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47498388901/job/145606605317) explicitly confirms discovery and signing-session test step succeeded. Harden registration and closed-state rechecks around provider getters; add duplicate/stale unregister ownership, reentrant close and throwing unsubscribe regressions. Provider cleanup failure can leave provider-owned listeners but cannot revive the session. New exact-head CI pending. No real browser or wallet tested; no production changes.
+- NEXT: verify new CI, add isolated browser harness evidence and independent review; keep native gates closed.
