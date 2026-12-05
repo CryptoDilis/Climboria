@@ -1,5 +1,5 @@
 # Global payments product — proposed use-case specification
-Date: 2026-12-05. Working name ClimbPay; final brand not selected. This document is a proposed product scope, not a claim of implementation, approval, commercial availability or grant eligibility. Existing prototype remains testnet-only; existing Climboria workstreams untouched.
+Date: 2026-12-05. Owner-selected development brand: Climbase Pay; commercial trademark and brand clearance pending. This document is a proposed product scope, not a claim of implementation, approval, commercial availability or grant eligibility. Existing prototype remains testnet-only; existing Climboria workstreams untouched.
 
 ## Vision
 Global, simple, secure and fast payment infrastructure built on Base, using USDC initially. Nationality-neutral design. Actual geographic availability depends on lawful supported corridors and partners. No new token or mandatory CLIMB holdings. Integrate existing wallets rather than building a custodial wallet. Never advertise guaranteed safety, instantaneous payout or worldwide availability.
@@ -29,4 +29,4 @@ No custody, mainnet, fiat conversion, escrow, automated debits or payment fees i
 ## Proposed business model and grant evidence
 Free core payment tools initially; evaluate paid business reporting/API services and disclosed partner revenue arrangements only after legal review and actual cost/market validation. No mandatory token or undisclosed fees.
 Grant case: open-source reusable Base integration, real opt-in user interviews and pilot merchants/overseas workers, verified testnet demo, legitimate unique transactions, completion rate, total cost and time, integration success and retention. Do not fabricate usage, savings or partner commitments. Current grant criteria and competitors not independently verified.
-Next: execute existing unit/browser suite, verify official testnet configuration and actual testnet transfer, implement QR and unique invoice reconciliation, then SDK and global remittance UX. Final brand selection remains pending.
+Next: execute existing unit/browser suite, verify official testnet configuration and actual testnet transfer, implement QR and unique invoice reconciliation, then SDK and global remittance UX. Brand selected for development; trademark, domain and brand guideline clearance pending before commercial use.
