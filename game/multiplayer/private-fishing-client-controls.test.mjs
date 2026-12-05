@@ -179,3 +179,45 @@ test('depleted stamina is refreshed by bounded idle server reads without local r
  f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1500,stamina:42,sprintExhausted:false});
  f.frame(800);assert.equal(f.ui.read().stamina.stamina,42);assert.equal(f.ui.read().stamina.sprintExhausted,false);
 });
+
+function sprintReady(f,stamina=200,sprintExhausted=false){
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000,stamina,sprintExhausted});
+ f.frame(300);
+}
+test('sprint requires confirmed stamina and sends exactly one directional pulse followed by neutral',()=>{
+ const f=fixture(true);sprintReady(f);
+ assert.equal(f.ui.read().canSprint,true);
+ assert.equal(f.ui.sprintStep(1,0).ok,true);
+ assert.equal(f.ui.read().sprint,true);
+ assert.equal(f.ui.read().held,null);
+ assert.equal(f.ui.sprintStep(1,0).ok,false);
+ assert.equal(f.ui.act('begin').ok,false);
+ f.frame(400);assert.deepEqual(f.sent.at(-1),{type:'input',x:.5,z:0,sprint:true,sequence:0});
+ f.reply({ok:true});f.frame(500);f.frame(550);
+ assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+ f.reply({ok:true});f.frame(650);assert.equal(f.sent.at(-1).type,'position');
+ assert.equal(f.ui.read().stamina.stamina,200);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:436},observedAtMs:1400,stamina:198.8,sprintExhausted:false});
+ f.frame(750);assert.equal(f.ui.read().stamina.stamina,198.8);
+ assert.equal(f.ui.read().sprint,false);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.sprint).length,1);
+});
+test('unknown, depleted or exhausted stamina denies sprint but preserves walking',()=>{
+ const legacy=fixture(true);movementReady(legacy);
+ assert.equal(legacy.ui.sprintStep(1,0).reason,'fishing-sprint-unavailable');
+ for(const [value,exhausted] of [[39,false],[20,true],[0,true]]){
+  const f=fixture(true);sprintReady(f,value,exhausted);
+  assert.equal(f.ui.read().canSprint,false);
+  assert.equal(f.ui.sprintStep(1,0).reason,'fishing-sprint-unavailable');
+  assert.equal(f.ui.step(1,0).ok,true);
+  f.frame(400);assert.equal(f.sent.at(-1).sprint,false);
+ }
+});
+test('blur before dispatch cancels sprint without issuing input',()=>{
+ const f=fixture(true);sprintReady(f);
+ f.ui.sprintStep(1,0);f.ui.blur();f.frame(400);
+ assert.equal(f.sent.some(p=>p.type==='input'),false);
+ assert.equal(f.ui.read().sprint,false);
+});
