@@ -97,7 +97,7 @@ async function run(id,mobile){
   const page=await context.newPage(),errors=[],sockets=[];
   page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,200)));
   page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
-   const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason});if(record.events.length>40)record.events.shift()}catch{}};
+   const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type,...(p.type==='input'?{x:p.x,z:p.z,sequence:p.sequence}:{})});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason,...(p.position?{position:p.position,observedAtMs:p.observedAtMs}:{})});if(record.events.length>40)record.events.shift()}catch{}};
    socket.on('framesent',({payload})=>note('send',payload));socket.on('framereceived',({payload})=>note('receive',payload))});
   const nav=await page.goto(HOST+'/__fishing_browser_ci__');assert.equal(nav.status(),200);
   const peer=await nav.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4179);
@@ -135,7 +135,7 @@ async function run(id,mobile){
    await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
   }catch(error){
    const evidence=await page.evaluate(()=>({motion:qa.read().motion,held:qa.read().held,canMove:qa.read().canMove,error:qa.read().error,phase:qa.read().phase,closed:qa.read().closed,position:qa.read().position,spawn:qa.visual().spawn,focus:document.activeElement?.dataset?.fishingMove??null}));
-   console.error('Fishing native movement diagnostic',JSON.stringify({mobile,...evidence}));throw error;
+   console.error('Fishing native movement diagnostic',JSON.stringify({mobile,...evidence,events:sockets[0].events}));throw error;
   }
   const moved=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry()}));
   assert.deepEqual(moved.v.position,moved.p);
