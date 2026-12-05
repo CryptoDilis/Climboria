@@ -3,18 +3,18 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
 
-const DOMAIN='CLIMB_V4_LOCAL_SUCCESSOR_EVIDENCE_V4';
+const DOMAIN='CLIMB_V4_LOCAL_SUCCESSOR_EVIDENCE_V5';
 export const FILES=Object.freeze(['prebinding-expected.json','prebinding-observed.json',
- 'bound-expected.json','bound-observed.json','ancillary-expected.json','ancillary-observed.json','provenance.json','atomic-bootstrap-receipts.json','reproduced-bootstrap-receipts.json','negative-bootstrap-receipts.json']);
+ 'bound-expected.json','bound-observed.json','ancillary-expected.json','ancillary-observed.json','provenance.json','atomic-bootstrap-receipts.json','reproduced-bootstrap-receipts.json','negative-bootstrap-receipts.json','split-provenance-receipts.json']);
 const FIELDS=Object.freeze(['schema','chainId','releaseStatus','checkout','observationScope',
- 'prebindingExpected','prebindingObserved','boundExpected','boundObserved','ancillaryExpected','ancillaryObserved','provenance','isolatedReceipts','reproducedReceipts','negativeReceipts']);
+ 'prebindingExpected','prebindingObserved','boundExpected','boundObserved','ancillaryExpected','ancillaryObserved','provenance','isolatedReceipts','reproducedReceipts','negativeReceipts','splitProvenanceReceipts']);
 const HASH_FIELDS=FIELDS.slice(5);
 const nonzeroHex=(x,n)=>typeof x==='string'&&x.length===n*2&&/^[0-9a-f]+$/.test(x)&&!/^0+$/.test(x);
 const fail=code=>{throw new Error(code);};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 function snapshot(doc){
  const x=snapshotStrings(doc,FIELDS);
- if(x.schema!=='climb-v4-local-successor-signed-evidence-v4'||x.chainId!=='31337'||
+ if(x.schema!=='climb-v4-local-successor-signed-evidence-v5'||x.chainId!=='31337'||
   x.releaseStatus!=='TESTNET_NO_GO_MAINNET_NO_GO'||x.observationScope!=='SEPARATE_SYNTHETIC_LOCAL_FIXTURES'||
   !nonzeroHex(x.checkout,20))fail('INVALID_LOCAL_DOMAIN');
  if(HASH_FIELDS.some(k=>!nonzeroHex(x[k],32)))fail('INVALID_HASH');
@@ -35,7 +35,7 @@ function copyFiles(files){
 }
 export function makeEvidence(checkout,files){
  const copies=copyFiles(files);
- const doc={schema:'climb-v4-local-successor-signed-evidence-v4',chainId:'31337',
+ const doc={schema:'climb-v4-local-successor-signed-evidence-v5',chainId:'31337',
   releaseStatus:'TESTNET_NO_GO_MAINNET_NO_GO',checkout,observationScope:'SEPARATE_SYNTHETIC_LOCAL_FIXTURES',
   ...Object.fromEntries(HASH_FIELDS.map((k,i)=>[k,sha(copies[i])]))};
  return snapshot(doc);
@@ -221,6 +221,43 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
   if(v.deploymentAuthorized!==false||v.staticCodeDepositGasDelta!==delta||
      v.factoryTemplatesChanged!==changed||v.illustrativeResidualIfAllOtherGasUnchanged!==measured-delta)invalid();
  }
+ const split=JSON.parse(copies[10].toString('utf8'));
+ const splitReport=JSON.parse(copies[6].toString('utf8')).splitProvenanceExperiment;
+ const splitLabels=[...labels.slice(0,9),'split-provenance-factory','split-token-construction',
+  'reject-split-wrong-plan','split-provenance-finalize','reject-split-construction-replay',
+  'reject-split-finalization-replay','reject-split-canonical-admission'];
+ const splitDenied=new Set([11,13,14,15]);
+ const invalidSplit=()=>fail('SPLIT_PROVENANCE_EVIDENCE_MISMATCH');
+ if(!splitReport||splitReport.schema!=='climb-v4-local-split-provenance-experiment-v1'||
+    splitReport.scope!=='LOCAL_EXPERIMENT_CANONICAL_ADMISSION_DENIED'||splitReport.authorization!==false||
+    splitReport.receiptsSha256!==x.splitProvenanceReceipts||splitReport.transactionCount!==16||
+    splitReport.expectedReverts!==4||split.length!==16||!nonzeroHex(splitReport.sourceSha256,32)||
+    splitReport.sameTokenReserveRuntimeAndAllocation!==true||splitReport.canonicalAdmissionRejected!==true||
+    splitReport.allTransfersRemainGated!==true||splitReport.tokenRuntime!==report.composition.tokenRuntime||
+    splitReport.tokenManifest!==report.composition.manifest||
+    !/^0x[0-9a-f]{64}$/.test(splitReport.stageRuntimeKeccak)||
+    splitReport.stageRuntimeKeccak==='0xbbb7d0f791727cb14f472eae8851b29da87862602f2eec103a781a4f5a85e199')invalidSplit();
+ for(let i=0;i<split.length;i++){
+  const r=split[i],denied=splitDenied.has(i);
+  if(r.label!==splitLabels[i]||r.receipt?.status!==(denied?'0x0':'0x1')||
+    r.submittedHash!==r.receipt.transactionHash||r.submittedHash!==r.transaction?.hash||
+    r.receipt.blockHash!==r.block?.hash||r.transaction.blockHash!==r.block.hash||
+    !r.block.transactions.includes(r.submittedHash)||(i>0&&r.block.parentHash!==split[i-1].block.hash)||
+    (denied&&(r.receipt.contractAddress!==null||r.receipt.logs.length!==0)))invalidSplit();
+ }
+ for(const address of [report.composition.token,...report.composition.reserveAddresses]){
+  const original=receipts[10].runtimeSnapshots[address];
+  if(!original||split[10].runtimeSnapshots?.[address]!==original||
+    split[15].runtimeSnapshots?.[address]!==original)invalidSplit();
+ }
+ const splitGas=Number(BigInt(split[10].receipt.gasUsed)),finalizeGas=Number(BigInt(split[12].receipt.gasUsed));
+ if(!Number.isSafeInteger(splitGas)||splitGas<=0||!Number.isSafeInteger(finalizeGas)||finalizeGas<=0||
+    splitReport.baselineConstructionGas!==measured||splitReport.splitConstructionGas!==splitGas||
+    splitReport.splitFinalizeGas!==finalizeGas||splitReport.constructionGasReduction!==measured-splitGas||
+    splitReport.combinedGas!==splitGas+finalizeGas||splitReport.hypotheticalCap!==16777216||
+    splitReport.illustrativeMarginTarget!==15252014||
+    splitReport.constructionBelowHypotheticalCap!==(splitGas<=16777216)||
+    splitReport.constructionBelowIllustrativeTarget!==(splitGas<=15252014))invalidSplit();
  const keys=snapshotArray(pinnedKeys,3,3,k=>{
   if(!nonzeroHex(k,32))fail('INVALID_REVIEW_KEY');
   strictEd25519Key(Buffer.from(k,'hex'));return k;
@@ -238,7 +275,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
   if(!verify(null,message,key,Buffer.from(r.signature,'hex')))fail('INVALID_REVIEW_SIGNATURE');
   seen.add(r.key);
  }
- return Object.freeze({schema:'climb-v4-local-successor-signed-evidence-result-v4',evidenceId:id,
+ return Object.freeze({schema:'climb-v4-local-successor-signed-evidence-result-v5',evidenceId:id,
   authorization:false,status:'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO',
   observationScope:x.observationScope,reviewers:Object.freeze([...seen].sort()),fileCount:FILES.length});
 }
