@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   review:
@@ -24,14 +23,6 @@ jobs:
           node-version: "22.14.0"
       - name: Test bundled license evidence
         run: node --test .github/native-sdk-evidence/bundled-license-evidence.test.mjs .github/native-sdk-evidence/advisory-attribution.test.mjs
-      - name: Fetch exact historical candidate artifact (read only)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api repos/CryptoDilis/Climboria/actions/artifacts/15916465779/zip > "$RUNNER_TEMP/native-sdk-original.zip"
-          echo "bd29a8e27a7beaa6cbb0d13e1a4a918277da917184408eba657cca135401153d  $RUNNER_TEMP/native-sdk-original.zip" | sha256sum -c -
       - name: Verify historical lock and rebuild on this separate runner
         shell: bash
         run: |
@@ -41,27 +32,25 @@ jobs:
           export npm_config_audit=false
           export npm_config_fund=false
           src="$GITHUB_WORKSPACE/.github/native-sdk-evidence"
-          original="$RUNNER_TEMP/native-sdk-original"
           work="$RUNNER_TEMP/native-sdk-review-build"
           report="$RUNNER_TEMP/native-sdk-review-report"
-          mkdir -p "$original" "$work/out" "$report"
-          unzip -q "$RUNNER_TEMP/native-sdk-original.zip" -d "$original"
-          (cd "$original" && sha256sum -c SHA256SUMS)
-          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $original/package-lock.json" | sha256sum -c -
-          cp "$src/package.json" "$src/entry.mjs" "$original/package-lock.json" "$work/"
+          mkdir -p "$work/out" "$report"
+          echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $src/package-lock.json" | sha256sum -c -
+          cp "$src/package.json" "$src/entry.mjs" "$src/package-lock.json" "$work/"
           cd "$work"
           node "$src/lock-evidence.mjs" package-lock.json "$report/dependency-graph.json"
-          cmp "$report/dependency-graph.json" "$original/dependency-graph.json"
+          echo "b9416cd4941f9aee085896efe9c9e4894b3b3e4dfcb9d0bd9eff6c873df4d11b  $report/dependency-graph.json" | sha256sum -c -
           npm ci --ignore-scripts
-          cmp package-lock.json "$original/package-lock.json"
+          cmp package-lock.json "$src/package-lock.json"
           ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
-          cmp out/native-sdk.mjs "$original/native-sdk.mjs"
-          cmp out/native-sdk.mjs.LEGAL.txt "$original/native-sdk.mjs.LEGAL.txt"
-          cmp metafile.json "$original/metafile.json"
+          echo "83867bee3165203924730f5a3ee13ffeb97865d5568c270756d1cc5c505d0912  out/native-sdk.mjs" | sha256sum -c -
+          echo "8825a8cf9529485bafed8a87fdba68be4f848beed019f429dbdafe90f6b2f53b  out/native-sdk.mjs.LEGAL.txt" | sha256sum -c -
+          echo "f8fb9f0f9fec5d055e80c6f1f67cc5f109adc1361eb701878ce76bc61baa919e  metafile.json" | sha256sum -c -
+          node "$src/transaction-roundtrip.mjs" "$work/out/native-sdk.mjs"
           node "$src/bundled-license-evidence.mjs" "$work" "$report"
           cp package-lock.json metafile.json out/native-sdk.mjs.LEGAL.txt "$report/"
           sha256sum out/native-sdk.mjs
-          printf 'status=candidate-unreviewed\noriginal_artifact=15916465779\ncomparison=identical_on_separate_runner\n' > "$report/build-review.txt"
+          printf 'status=candidate-unreviewed\noriginal_artifact=15916465779\ncomparison=matches_historical_sha256_on_separate_runner\n' > "$report/build-review.txt"
       - name: Capture registry advisory response without treating it as release approval
         shell: bash
         run: |
