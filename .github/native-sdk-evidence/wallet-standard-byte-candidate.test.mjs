@@ -7,14 +7,14 @@ function fixture(requiredSigners=2) {
   const f=makeFixture(requiredSigners);
   const account={address:f.taker,publicKey:f.keys[0],chains:["solana:mainnet"],features:["solana:signTransaction"]};
   let current=true, calls=0;
-  const feature={supportedTransactionVersions:[0],async signTransaction(input) {
+  const feature={version:"1.0.0",supportedTransactionVersions:[0],async signTransaction(input) {
     calls++;
     assert.equal(input.account,account);
     assert.equal(input.chain,"solana:mainnet");
     assert.deepEqual(Buffer.from(input.transaction),Buffer.from(f.original,"base64"));
     return [{signedTransaction:Uint8Array.from(Buffer.from(f.signed,"base64"))}];
   }};
-  const wallet={accounts:[account],chains:["solana:mainnet"],features:{"solana:signTransaction":feature}};
+  const wallet={version:"1.0.0",accounts:[account],chains:["solana:mainnet"],features:{"solana:signTransaction":feature}};
   const args={originalTransaction:f.original,taker:f.taker,wallet,account,isCurrent:()=>current,chain:"solana:mainnet"};
   return {f,args,account,feature,wallet,calls:()=>calls,stale:()=>{current=false;}};
 }
@@ -35,6 +35,11 @@ test("offline byte signing preserves original message and signature slots; never
 test("reject mismatched chain, unsupported version, identity, stale or pre-signed order before prompt",()=>{
   for(const mutate of [
     x=>{x.args.chain="solana:devnet";},
+    x=>{x.wallet.version="2.0.0";},
+    x=>{x.feature.version="2.0.0";},
+    x=>{delete x.feature.version;},
+    x=>{x.account.chains="solana:mainnet";},
+    x=>{x.feature.supportedTransactionVersions={includes:()=>true};},
     x=>{x.feature.supportedTransactionVersions=["legacy"];},
     x=>{x.account.publicKey=new Uint8Array(32);},
     x=>{x.account.features=[];},
@@ -51,7 +56,7 @@ test("reject mismatched chain, unsupported version, identity, stale or pre-signe
 test("reject stale order before signing, replaced feature, and context changes during wallet prompt",async()=>{
   for(const mutate of [
     x=>x.stale(),
-    x=>{x.wallet.features["solana:signTransaction"]={...x.feature};}
+    x=>{x.wallet.features["solana:signTransaction"]={...x.feature,signTransaction:async()=>[]};}
   ]){
     const x=fixture(),p=prepareByteCandidate(x.args);mutate(x);
     await assert.rejects(p.signOnce(),/context changed/);
@@ -76,4 +81,32 @@ test("reject mutated message, missing or invalid taker signature, changed other 
     const x=fixture();x.feature.signTransaction=async()=>mutate(x);
     await assert.rejects(prepareByteCandidate(x.args).signOnce());
   }
+});
+
+
+test("upstream-style fresh feature wrappers preserve stable signing method identity",async()=>{
+  const x=fixture();
+  Object.defineProperty(x.wallet,"features",{get(){return {"solana:signTransaction":{...x.feature,supportedTransactionVersions:[...x.feature.supportedTransactionVersions]}};}});
+  const p=prepareByteCandidate(x.args);
+  assert.deepEqual(await p.signOnce(),{signedTransaction:x.f.signed,submissionPerformed:false});
+  assert.equal(x.calls(),1);
+});
+test("fresh wrappers still reject feature version, method, and capability changes before or after prompt",async()=>{
+  for(const mutate of [
+    x=>{x.feature.version="2.0.0";},
+    x=>{x.feature.signTransaction=async()=>[];},
+    x=>{x.feature.supportedTransactionVersions=["legacy"];},
+    x=>{x.wallet.version="2.0.0";}
+  ]){
+    const x=fixture();
+    Object.defineProperty(x.wallet,"features",{get(){return {"solana:signTransaction":{...x.feature}};}});
+    const p=prepareByteCandidate(x.args);
+    mutate(x);
+    await assert.rejects(p.signOnce(),/context changed/);
+    assert.equal(x.calls(),0);
+  }
+  const x=fixture(),original=x.feature.signTransaction;
+  x.feature.signTransaction=async function(input){const result=await original(input);x.feature.version="2.0.0";return result;};
+  Object.defineProperty(x.wallet,"features",{get(){return {"solana:signTransaction":{...x.feature}};}});
+  await assert.rejects(prepareByteCandidate(x.args).signOnce(),/context changed/);
 });
