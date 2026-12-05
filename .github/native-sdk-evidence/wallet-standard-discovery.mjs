@@ -21,7 +21,7 @@ export function createDiscovery(target){
   const invalidate=(wallet)=>{for(const session of [...sessions]) if(!wallet||session.wallet===wallet) session.close();};
   function register(...items){
     if(closed)return ()=>{};
-    const added=items.filter(w=>w&&typeof w==="object"&&!wallets.has(w));
+    const added=[...new Set(items)].filter(w=>w&&typeof w==="object"&&!wallets.has(w));
     for(const w of added)wallets.add(w);
     let active=true;
     return ()=>{if(!active)return;active=false;for(const w of added){wallets.delete(w);invalidate(w);}};
@@ -48,7 +48,12 @@ export function createDiscovery(target){
         if(!active){try{off();}catch{} throw new Error("Wallet changed during subscription");}
       }catch(error){session.close();throw error;}
       function isCurrent(){
-        try{return active&&!closed&&wallets.has(wallet)&&eligible(wallet,account)&&account.address===address&&wallet.features[EVENTS].on===on&&wallet.features[SIGN].signTransaction===sign;}catch{return false;}
+        if(!active)return false;
+        try {
+          if(!closed&&wallets.has(wallet)&&eligible(wallet,account)&&account.address===address&&wallet.features[EVENTS].on===on&&wallet.features[SIGN].signTransaction===sign&&active)return true;
+        }catch{/* fail closed */}
+        session.close();
+        return false;
       }
       if(!isCurrent()){session.close();throw new Error("Wallet context changed");}
       return Object.freeze({wallet,account,isCurrent,close:()=>session.close()});

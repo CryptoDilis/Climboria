@@ -23,6 +23,8 @@ jobs:
           node-version: "22.14.0"
       - name: Test lock evidence validator
         run: node --test .github/native-sdk-evidence/lock-evidence.test.mjs
+      - name: Test isolated wallet discovery and signing sessions
+        run: node --test .github/native-sdk-evidence/wallet-standard-discovery.test.mjs .github/native-sdk-evidence/wallet-standard-byte-candidate.test.mjs
       - name: Verify committed candidate lock and build twice without lifecycle scripts
         shell: bash
         run: |
