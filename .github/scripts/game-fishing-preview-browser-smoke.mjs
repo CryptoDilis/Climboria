@@ -143,10 +143,15 @@ async function run(id,mobile){
   const dx=moved.p.x-moved.v.spawn.x,dz=moved.p.z-moved.v.spawn.z;
   assert.ok(dx*stepDirection.ux+dz*stepDirection.uz>0);
   assert.ok(Math.hypot(dx,dz)<=1.125001,'step must respect server input expiry and speed');
+  // Exercise the focused action path on both desktop and touch contexts.
+  // The action must remain focusable while its request is being acknowledged.
+  await button('begin').focus();
   await action('begin');await field('status','Waiting for bite');
+  assert.equal(await button('begin').evaluate(b=>b.disabled),false);
   assert.equal(await button('begin').getAttribute('aria-disabled'),'true');
   const rod=await page.evaluate(()=>qa.geometry());assert.equal(rod.rod,true);assert.ok(rod.rodGripError<.001);
   await field('status','Fish biting — reel in');
+  await button('reel').focus();
   await action('reel');
   try{
    await page.waitForFunction(()=>qa.read().catchResult?.pending===false&&qa.read().inventory?.fish.length===1,{},{timeout:8000,polling:50});
