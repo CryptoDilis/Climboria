@@ -3,20 +3,21 @@ import {buildNpcActivityClips} from '../npc/npc-activity-clips.mjs';
 // Server-confirmed bank rendering only. No movement command, client bite timer, catch
 // proof or local inventory mutation. Reuse the admitted spawn and existing rig.
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
-export function bindPrivateFishingCharacter({character,position,site,mixer,clip,loopRepeat,footOffset=0,dispose=()=>{}}={}){
+export function bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip=null,loopRepeat,footOffset=0,dispose=()=>{}}={}){
  if(typeof character?.position?.set!=='function'||!point(position)||!point(site)||
     Math.hypot(position.x-site.x,position.z-site.z)>5||
     !Number.isFinite(footOffset)||Math.abs(footOffset)>10||
     !['clipAction','update','stopAllAction'].every(k=>typeof mixer?.[k]==='function')||
     clip?.name!=='NPC_Fish'||!Number.isFinite(clip.duration)||clip.duration<=0||!clip.tracks?.length||
+    (walkClip!==null&&(walkClip.name!=='NPC_BankWalk'||!Number.isFinite(walkClip.duration)||walkClip.duration<=0||!walkClip.tracks?.length))||
     loopRepeat===undefined||typeof dispose!=='function')
   throw Error('Dedicated admitted fishing rig and bank required');
  const spawn=Object.freeze({x:position.x,y:position.y,z:position.z});
- let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0,current=spawn;
+ let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0,current=spawn,activeName=null,lastDisplacement=-Infinity;
  character.visible=false;
  function stop(){
   if(!active)return;
-  active.stop();active=null;lastUpdate=null;revision++;
+  active.stop();active=null;activeName=null;lastUpdate=null;revision++;
  }
  function close(){
   if(closed)return;closed=true;character.visible=false;
@@ -34,14 +35,20 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
   try{
    const p=view.movement?view.position:spawn;
    if(!point(p)||Math.abs(p.x-site.x)>8.000001||Math.abs(p.z-site.z)>8.000001){
-    character.visible=false;stop();return false;
+    character.visible=false;lastDisplacement=-Infinity;stop();return false;
    }
-   if(['x','y','z'].some(k=>p[k]!==current[k])){current=Object.freeze({x:p.x,y:p.y,z:p.z});revision++}
+   if(['x','y','z'].some(k=>p[k]!==current[k])){
+    if(Math.hypot(p.x-current.x,p.z-current.z)>.01)lastDisplacement=now;
+    current=Object.freeze({x:p.x,y:p.y,z:p.z});revision++;
+   }
    character.position.set(current.x,current.y+footOffset,current.z);character.visible=true;
-   // No animation on queued cast or local click. Only acknowledged phases.
-   if(view.phase==='idle'){stop();return true}
-   if(!active){
-    active=mixer.clipAction(clip);active.reset().setLoop(loopRepeat,Infinity).play();
+   // Fishing is driven by acknowledged phases; walking requires actual confirmed displacement
+   // and an ongoing held transaction. Never predict a coordinate or animate a blocked initial step.
+   const walking=view.movement&&view.held&&view.motion&&now-lastDisplacement<=450;
+   const next=view.phase==='idle'?(walking?walkClip:null):clip;
+   if(!next){stop();return true}
+   if(activeName!==next.name){
+    stop();active=mixer.clipAction(next);activeName=next.name;active.reset().setLoop(loopRepeat,Infinity).play();
     mixer.update(0);lastUpdate=now;seconds=0;revision++;
    }else if(now-lastUpdate>=33){
     const dt=Math.min((now-lastUpdate)/1000,.1);
@@ -51,16 +58,16 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
   }catch(error){close();throw error}
  }
  return Object.freeze({frame,close,audit:()=>Object.freeze({closed,visible:character.visible,
-  clipName:active?'NPC_Fish':null,seconds,revision,spawn,position:current})});
+  clipName:activeName,seconds,revision,spawn,position:current})});
 }
 export function createPrivateFishingCharacter({T,character,rig,position,site,footOffset=0}={}){
  if(typeof T?.AnimationMixer!=='function'||typeof character?.traverse!=='function'||typeof rig?.traverse!=='function')
   throw Error('Dedicated fishing character required');
  let descendant=false;character.traverse(node=>{if(node===rig)descendant=true});
  if(!descendant)throw Error('Fishing rig must belong to character');
- const [clip]=buildNpcActivityClips(T,rig,undefined,['NPC_Fish']);
+ const [clip,walkClip]=buildNpcActivityClips(T,rig,undefined,['NPC_Fish','NPC_BankWalk']);
  const mixer=new T.AnimationMixer(rig);
- try{return bindPrivateFishingCharacter({character,position,site,mixer,clip,loopRepeat:T.LoopRepeat,footOffset,
+ try{return bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip,loopRepeat:T.LoopRepeat,footOffset,
   dispose:()=>mixer.uncacheRoot(rig)})}
  catch(error){mixer.stopAllAction();mixer.uncacheRoot(rig);throw error}
 }
