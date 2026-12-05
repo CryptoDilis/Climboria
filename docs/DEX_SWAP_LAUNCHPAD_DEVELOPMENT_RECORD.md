@@ -4638,3 +4638,9 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1430](https://github.com/CryptoDilis/Climboria/pull/1430) head `87502f11dfb83a802af08dbc25d810315d1d3a96`: 5/5 successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47498388901/job/145606605317) explicitly confirms discovery and signing-session test step succeeded. Harden registration and closed-state rechecks around provider getters; add duplicate/stale unregister ownership, reentrant close and throwing unsubscribe regressions. Provider cleanup failure can leave provider-owned listeners but cannot revive the session. New exact-head CI pending. No real browser or wallet tested; no production changes.
 - NEXT: verify new CI, add isolated browser harness evidence and independent review; keep native gates closed.
+
+
+### 2026-12-05 UTC — R4l headless browser discovery harness
+
+- [#1430](https://github.com/CryptoDilis/Climboria/pull/1430) head `f8978b990427da1c174cbf7a26e84e924b88377a`: 5/5 successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47498689332/job/145607542683) confirms discovery/signing regression step passed. Add isolated real DOM Window event harness with synthetic wallets, early/late registration, duplicate ownership, per-wallet session isolation, account restoration, silent disconnect, unregister and cleanup. Loopback-only allowlisted test server, restrictive CSP, fresh browser profile, extensions disabled, bounded execution and explicit pass marker. CI uses runner-installed Chrome (version logged, not independently pinned), no new package dependencies. Browser test not yet executed; not real wallet interoperability or security approval. No production imports, deployment, connection or submission.
+- NEXT: verify exact-head browser CI and inspect evidence; independently review candidate and actual wallet compatibility. Keep native execution gated.
