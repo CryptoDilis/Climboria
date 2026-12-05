@@ -84,3 +84,18 @@ test('ticket expiry, session expiry, rate and byte limits deny further activity'
  const c=await f.connect(g,A);assert.equal((await c.receive('x'.repeat(513))).reason,'fishing-message-limit');
  assert.equal((await f.send(c,{type:'status'})).reason,'fishing-session-closed');
 });
+
+test('position reads are owner scoped, tick sourced and never accept client coordinates',async()=>{
+ const f=fixture(),g=f.make(),a=await f.connect(g,A),b=await f.connect(g,B);
+ const first=await f.send(a,{type:'position'});assert.equal(first.ok,true);
+ assert.deepEqual(first.position,a.snapshot.position);
+ assert.equal((await f.send(a,{type:'position',accountId:B})).reason,'invalid-fishing-packet');
+ assert.equal((await f.send(a,{type:'position',x:10})).reason,'invalid-fishing-packet');
+ f.advance(g,1);
+ const next=await f.send(a,{type:'position'});assert.ok(next.observedAtMs>first.observedAtMs);
+ assert.deepEqual((await f.send(b,{type:'position'})).position,b.snapshot.position);
+ f.at(next.observedAtMs+101);
+ assert.equal((await f.send(a,{type:'position'})).reason,'fishing-position-unavailable');
+ f.allowed.delete(A);
+ assert.equal((await f.send(a,{type:'position'})).reason,'fishing-session-closed');
+});

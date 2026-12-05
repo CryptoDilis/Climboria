@@ -27,9 +27,10 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
  let phase='idle',inventory=null,catchResult=null,lastError=null;
  const site=Object.freeze({id:joined.site.id,x:joined.site.x,y:joined.site.y,z:joined.site.z});
  const initialPosition=Object.freeze({...joined.snapshot.position});
+ let confirmedPosition=null,lastPosition=null;
  function close(){
   if(closed)return;
-  closed=true;phase='idle';
+  closed=true;phase='idle';confirmedPosition=null;
   if(pending){clearTimer(pending.timer);pending=null}
   if(expiry!==null){clearTimer(expiry);expiry=null}
   socket.removeEventListener('message',receive);
@@ -76,11 +77,20 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
   if(!p.ok){
    if(typeof p.reason!=='string'||p.reason.length>128){close();return}
    lastError=p.reason;
+   if(job.type==='position')confirmedPosition=null;
    if(terminal.has(p.reason)){close();return}
    if(job.type==='reel'&&p.pending===true){
     if(!idOk(p.completionId)){close();return}
     phase='idle';catchResult=Object.freeze({pending:true,completionId:p.completionId});
    }
+   return;
+  }
+  if(job.type==='position'){
+   if(!point(p.position)||!uint(p.observedAtMs)||
+    (lastPosition&&(p.observedAtMs<lastPosition.observedAtMs||
+     (p.observedAtMs===lastPosition.observedAtMs&&['x','y','z'].some(k=>p.position[k]!==lastPosition.position[k]))))){close();return}
+   confirmedPosition=Object.freeze({position:Object.freeze({x:p.position.x,y:p.position.y,z:p.position.z}),observedAtMs:p.observedAtMs});
+   lastPosition=confirmedPosition;
    return;
   }
   if(job.type==='status'){
@@ -110,6 +120,7 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
  socket.addEventListener('close',close);socket.addEventListener('error',close);
  try{expiry=setTimer(close,joined.expiresInMs)}catch{close();throw Error('Fishing expiry unavailable')}
  return Object.freeze({site,initialPosition,close,read:()=>Object.freeze({closed,pending:pending?.type??null,phase,inventory,catchResult,lastError}),
+  readPosition:()=>confirmedPosition,position:()=>request({type:'position'}),
   status:()=>request({type:'status'}),inspect:()=>request({type:'inspect'}),
   begin:()=>request({type:'begin'}),reel:()=>request({type:'reel'}),recover:()=>request({type:'recover'}),
   input(x,z,sprint=false){

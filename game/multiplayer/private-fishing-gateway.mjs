@@ -73,7 +73,7 @@ export function createPrivateFishingGateway({storage,clock,allowAccount,sessionI
     let result;
     if(m.type==='input'&&exact(m,['type','x','z','sequence','sprint']))
      result=runtime.input(id,{x:m.x,z:m.z,sequence:m.sequence,sprint:m.sprint});
-    else if(['begin','reel','recover','status','inspect'].includes(m.type)&&exact(m,['type']))
+    else if(['begin','reel','recover','status','position','inspect'].includes(m.type)&&exact(m,['type']))
      result=await runtime[m.type](id);
     else return deny('invalid-fishing-packet');
     if(sessions.get(id)!==p)return deny('fishing-session-closed');
