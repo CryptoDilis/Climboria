@@ -252,45 +252,57 @@ contract V4GovernanceSpecializationDifferentialTest {
         vm.prank(VOTER);source.propose(id);
         vm.prank(VOTER);source.vote(id,true);
     }
-    function _scenario(bool specialized) private returns(bytes32) {
+    struct Scenario {
+        V4VoteSourceLocal source;
+        V4SpecializationHarness h;
+        V4GovernancePaymentLocal p;
+        V4GovernancePaymentLocal q;
+        V4MilestoneLocal milestone;
+        V4DaoAuthorizationLocal dao;
+        V4MilestoneLocal.Request m;
+        V4DaoAuthorizationLocal.Request d;
+        bytes32 id;
+    }
+    function _prepare(bool specialized) private returns(Scenario memory t) {
         vm.warp(100 days);
         address[] memory voters=new address[](1);voters[0]=VOTER;
         uint256[] memory weights=new uint256[](1);weights[0]=1;
-        V4VoteSourceLocal source=new V4VoteSourceLocal(voters,weights,1,1 days);
-        V4SpecializationHarness h=new V4SpecializationHarness();
-        address a;address b;
+        t.source=new V4VoteSourceLocal(voters,weights,1,1 days);
+        t.h=new V4SpecializationHarness();
         if(specialized){
-            (V4GovernancePool5SizeExperiment x,V4GovernancePool6SizeExperiment y)=h.setup(source,REVIEWER);
-            a=address(x);b=address(y);
+            (V4GovernancePool5SizeExperiment x,V4GovernancePool6SizeExperiment y)=t.h.setup(t.source,REVIEWER);
+            t.p=V4GovernancePaymentLocal(address(x));t.q=V4GovernancePaymentLocal(address(y));
         }else{
-            (V4GovernancePaymentLocal x,V4GovernancePaymentLocal y)=h.setupCanonical(source,REVIEWER);
-            a=address(x);b=address(y);
+            (t.p,t.q)=t.h.setupCanonical(t.source,REVIEWER);
         }
-        V4GovernancePaymentLocal p=V4GovernancePaymentLocal(a);
-        V4GovernancePaymentLocal q=V4GovernancePaymentLocal(b);
-        V4MilestoneLocal milestone=p.milestone();
-        V4DaoAuthorizationLocal dao=q.dao();
+        t.milestone=t.p.milestone();t.dao=t.q.dao();
         bytes32 evidence=bytes32(uint256(42));
-        V4MilestoneLocal.Request memory m=V4MilestoneLocal.Request(bytes32(uint256(1)),evidence,RECIPIENT,10,1,2,block.timestamp+10 days,bytes32(uint256(3)));
-        V4DaoAuthorizationLocal.Request memory d=V4DaoAuthorizationLocal.Request(RECIPIENT,20,evidence,1,2,block.timestamp+10 days,bytes32(uint256(5)));
-        bytes32 id=dao.digest(d);
-        vm.prank(REVIEWER);milestone.approve(m);
-        _vote(source,id);
+        t.m=V4MilestoneLocal.Request(bytes32(uint256(1)),evidence,RECIPIENT,10,1,2,block.timestamp+10 days,bytes32(uint256(3)));
+        t.d=V4DaoAuthorizationLocal.Request(RECIPIENT,20,evidence,1,2,block.timestamp+10 days,bytes32(uint256(5)));
+        t.id=t.dao.digest(t.d);
+        vm.prank(REVIEWER);t.milestone.approve(t.m);
+        _vote(t.source,t.id);
         vm.warp(block.timestamp+4 days);
-        h.canonicalMilestonePay(p,m);
-        try h.canonicalDaoPay(q,d){revert("cross pool reuse accepted");}catch(bytes memory reason){
+    }
+    function _assertRejectedReuse(Scenario memory t) private {
+        try t.h.canonicalDaoPay(t.q,t.d){revert("cross pool reuse accepted");}catch(bytes memory reason){
             require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected error");
         }
-        (address vault,bytes32 proposal)=h.registry().consumed(evidence);
-        require(vault==a&&proposal==milestone.digest(m),"wrong evidence owner");
-        require(!dao.consumed(id)&&!dao.usedEvidence(evidence)&&dao.spent()==0,"DAO rollback");
-        require(h.balanceOf(RECIPIENT)==10&&h.balanceOf(a)==990&&h.balanceOf(b)==1000,"cross pool balances");
-        d.evidence=bytes32(uint256(43));
-        _vote(source,dao.digest(d));
+        (address vault,bytes32 proposal)=t.h.registry().consumed(t.m.evidence);
+        require(vault==address(t.p)&&proposal==t.milestone.digest(t.m),"wrong evidence owner");
+        require(!t.dao.consumed(t.id)&&!t.dao.usedEvidence(t.m.evidence)&&t.dao.spent()==0,"DAO rollback");
+        require(t.h.balanceOf(RECIPIENT)==10&&t.h.balanceOf(address(t.p))==990&&t.h.balanceOf(address(t.q))==1000,"cross pool balances");
+    }
+    function _scenario(bool specialized) private returns(bytes32) {
+        Scenario memory t=_prepare(specialized);
+        t.h.canonicalMilestonePay(t.p,t.m);
+        _assertRejectedReuse(t);
+        t.d.evidence=bytes32(uint256(43));
+        _vote(t.source,t.dao.digest(t.d));
         vm.warp(block.timestamp+4 days);
-        h.canonicalDaoPay(q,d);
-        require(dao.spent()==20&&milestone.spent()==10&&h.balanceOf(RECIPIENT)==30,"successful recovery");
-        return keccak256(abi.encode(h.balanceOf(a),h.balanceOf(b),h.balanceOf(RECIPIENT),milestone.spent(),dao.spent(),dao.usedEvidence(d.evidence)));
+        t.h.canonicalDaoPay(t.q,t.d);
+        require(t.dao.spent()==20&&t.milestone.spent()==10&&t.h.balanceOf(RECIPIENT)==30,"successful recovery");
+        return keccak256(abi.encode(t.h.balanceOf(address(t.p)),t.h.balanceOf(address(t.q)),t.h.balanceOf(RECIPIENT),t.milestone.spent(),t.dao.spent(),t.dao.usedEvidence(t.d.evidence)));
     }
     function testCanonicalAndSpecializedCrossPoolEvidenceEquivalence() external {
         vm.chainId(31337);
