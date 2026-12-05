@@ -14,6 +14,10 @@ jobs:
   candidate:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        stream-version: ['3.7.0', '3.8.0', '3.9.0']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +27,9 @@ jobs:
           node-version: "22.14.0"
       - name: Test bounded candidate selection
         run: node --test .github/native-sdk-evidence/stream-candidate.test.mjs
-      - name: Discover and exercise stable candidate without production changes
+      - name: Verify and exercise exact stable candidate without production changes
+        env:
+          STREAM_VERSION: ${{ matrix.stream-version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -37,14 +43,9 @@ jobs:
           mkdir -p "$work/out" "$report"
           echo "8b1b3dd0d81da36591c15f5f103e904961802fbf15b3c58079d9c9ebfab37471  $src/package-lock.json" | sha256sum -c -
           npm view stream-json versions --json --registry=https://registry.npmjs.org/ > "$report/registry-versions.json"
-          version="$(node "$src/stream-candidate.mjs" select "$report/registry-versions.json")"
-          printf 'native_release_approved=false\nselected_candidate=%s\n' "$version" > "$report/status.txt"
-          if [[ "$version" == none ]]; then
-            printf 'status=no-stable-3x-candidate-beyond-recorded-range\n' >> "$report/status.txt"
-            cat "$report/status.txt"
-            exit 0
-          fi
-          printf 'status=candidate-unreviewed\n' >> "$report/status.txt"
+          version="$STREAM_VERSION"
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const versions=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); assert.ok(Array.isArray(versions) && versions.includes(process.argv[2]), "Exact matrix version unavailable");' "$report/registry-versions.json" "$version"
+          printf 'native_release_approved=false\nselected_candidate=%s\nstatus=candidate-unreviewed\n' "$version" > "$report/status.txt"
           cp "$src/package.json" "$src/package-lock.json" "$src/entry.mjs" "$work/"
           cd "$work"
           node "$src/stream-candidate.mjs" manifest package.json "$version"
@@ -56,18 +57,27 @@ jobs:
           cmp package-lock.json "$report/package-lock.json"
           ./node_modules/.bin/esbuild entry.mjs --bundle --platform=browser --format=esm --target=es2022 --legal-comments=external --outfile=out/native-sdk.mjs --metafile=metafile.json
           node "$src/transaction-roundtrip.mjs" "$work/out/native-sdk.mjs"
-          timeout 30s node "$src/jayson-loopback.mjs" "$work"
+          parent_status=0
+          timeout 30s node "$src/jayson-loopback.mjs" "$work" || parent_status=$?
+          if [[ "$parent_status" == 42 ]]; then
+            printf 'compatibility=rejected-legacy-streamvalues-entry\n' >> "$report/status.txt"
+          elif [[ "$parent_status" == 0 ]]; then
+            printf 'compatibility=http-smoke-passed-unreviewed\n' >> "$report/status.txt"
+          else
+            exit "$parent_status"
+          fi
           node "$src/bundled-license-evidence.mjs" "$work" "$report"
           cp metafile.json out/native-sdk.mjs* "$report/"
           audit_status=0
           npm audit --json --registry=https://registry.npmjs.org/ > "$report/npm-audit.json" || audit_status=$?
           printf 'npm_audit_exit=%s\n' "$audit_status" >> "$report/status.txt"
           node "$src/advisory-attribution.mjs" "$report/npm-audit.json" package-lock.json metafile.json "$report/advisory-attribution.json"
+          cat "$report/status.txt"
       - name: Upload candidate evidence only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sdk-stream-candidate
+          name: sdk-stream-candidate-${{ matrix.stream-version }}
           path: ${{ runner.temp }}/sdk-stream-report
           if-no-files-found: error
           retention-days: 14
