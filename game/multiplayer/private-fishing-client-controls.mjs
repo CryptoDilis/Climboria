@@ -104,15 +104,15 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   if(!read().actions.includes(intent)||last<0)return deny('fishing-action-unavailable');
   queued=intent;error=null;draw();return {ok:true,queued:true};
  }
- function step(x,z){
+ function queueStep(x,z,keepHeld){
   if(!canMove(transport.read())||last<0||!Number.isInteger(x)||!Number.isInteger(z)||Math.abs(x)+Math.abs(z)!==1)
    return deny('fishing-movement-unavailable');
-  direction={x,z};motion='queued';continuation=false;error=null;draw();return {ok:true,queued:true};
+  direction={x,z};motion='queued';continuation=false;error=null;
+  held=keepHeld?{x,z,until:last+HOLD_LIMIT_MS}:null;
+  draw();return {ok:true,queued:true};
  }
- function hold(x,z){
-  const result=step(x,z);if(!result.ok)return result;
-  held={x,z,until:last+HOLD_LIMIT_MS};draw();return result;
- }
+ const step=(x,z)=>queueStep(x,z,false);
+ const hold=(x,z)=>queueStep(x,z,true);
  function release(){
   if(!held)return;
   held=null;
