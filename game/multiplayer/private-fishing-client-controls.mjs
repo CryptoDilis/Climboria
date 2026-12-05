@@ -73,7 +73,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
      needsInventory=!s.inventory;
     }
    }
-   if(s.pending!==null||now-lastSend<100){draw();return !closed}
+   if(s.pending!==null||now-lastSend<(motion==='stop'?150:100)){draw();return !closed}
    if(!synchronized){send('status',now)}
    else if(motion==='stop'){sendInput('stop',now,0,0)}
    else if(motion==='refresh'){send('position',now)}
