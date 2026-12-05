@@ -208,7 +208,8 @@ contract V4GovernanceSpecializationBoundTest {
         V4MilestoneLocal.Request memory m=V4MilestoneLocal.Request(bytes32(uint256(1)),bytes32(uint256(2)),RECIPIENT,10,1,2,block.timestamp+10 days,bytes32(uint256(3)));
         V4DaoAuthorizationLocal.Request memory d=V4DaoAuthorizationLocal.Request(RECIPIENT,20,bytes32(uint256(4)),1,2,block.timestamp+10 days,bytes32(uint256(5)));
         bytes32 mid=a.milestone().digest(m);bytes32 did=b.dao().digest(d);
-        vm.prank(REVIEWER);a.milestone().approve(m);
+        V4MilestoneLocal policy=a.milestone();
+        vm.prank(REVIEWER);policy.approve(m);
         vm.prank(VOTER);source.propose(did);
         vm.prank(VOTER);source.vote(did,true);
         vm.warp(block.timestamp+4 days);
