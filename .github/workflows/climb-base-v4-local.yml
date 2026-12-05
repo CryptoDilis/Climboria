@@ -104,6 +104,8 @@ jobs:
           V4_REVIEW_BUNDLE="$RUNNER_TEMP/v4-artifacts" \
           V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
           node --test scripts/review_bundle_verify.test.mjs
+      - name: Regression test local receipt polling
+        run: python3 -m unittest discover -s scripts -p 'test_successor_local_receipts.py' -v
       - name: Measure isolated consent-controller compiler size
         run: python3 scripts/consent_controller_size_experiment.py
       - name: Authenticate signed successor evidence with synthetic review keys
@@ -124,6 +126,12 @@ jobs:
           name: v4-local-reproducible-artifacts
           path: ${{ runner.temp }}/v4-artifacts/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: v4-local-isolated-receipt-failure-evidence
+          path: ${{ runner.temp }}/v4-successor-experiment/atomic-bootstrap-receipts.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
