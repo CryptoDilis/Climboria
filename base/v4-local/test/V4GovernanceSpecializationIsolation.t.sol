@@ -162,3 +162,70 @@ contract V4GovernanceSpecializationIsolationTest {
         vm.chainId(31337);
     }
 }
+
+/** Synthetic token/controller fixture; no production authority or assets. */
+contract V4SpecializationHarness is IV4DistributionControl {
+    V4SharedEvidenceLocal public override registry;
+    uint256 public constant override epoch=1;
+    mapping(address=>uint256) public balanceOf;
+    bool public failTransfer;
+    function validateConfig() external pure override {}
+    function recipientAllowed(address a) external pure override returns(bool){return a==address(0x123456);}
+    function expenseContext(address) external pure override returns(uint256){return 2;}
+    function transfer(address to,uint256 amount) external returns(bool){
+        if(failTransfer)return false;
+        balanceOf[msg.sender]-=amount;balanceOf[to]+=amount;return true;
+    }
+    function setFailure(bool f) external {failTransfer=f;}
+    function setup(V4VoteSourceLocal source,address reviewer) external returns(V4GovernancePool5SizeExperiment a,V4GovernancePool6SizeExperiment b){
+        a=new V4GovernancePool5SizeExperiment(this,5);
+        b=new V4GovernancePool6SizeExperiment(this,6);
+        address[] memory members=new address[](5);
+        members[0]=address(a);members[1]=address(b);
+        for(uint256 i=2;i<5;i++)members[i]=address(new V4SpecializationMember());
+        registry=new V4SharedEvidenceLocal(address(this),members);
+        balanceOf[address(a)]=1000;balanceOf[address(b)]=1000;
+        a.bind(reviewer,source,100);b.bind(reviewer,source,100);
+    }
+    function milestonePay(V4GovernancePool5SizeExperiment a,V4MilestoneLocal.Request calldata m) external {a.payMilestone(m);}
+    function daoPay(V4GovernancePool6SizeExperiment b,V4DaoAuthorizationLocal.Request calldata d) external {b.payDao(d);}
+}
+contract V4SpecializationMember {}
+interface IV4SpecializationTimeVm {function warp(uint256) external;function prank(address) external;function chainId(uint256) external;}
+contract V4GovernanceSpecializationBoundTest {
+    IV4SpecializationTimeVm private constant vm=IV4SpecializationTimeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    address private constant REVIEWER=address(0x234567);
+    address private constant VOTER=address(0x345678);
+    address private constant RECIPIENT=address(0x123456);
+    function testBoundSpecializationPaymentReplayAndRollback() external {
+        vm.chainId(31337);vm.warp(100 days);
+        address[] memory voters=new address[](1);voters[0]=VOTER;
+        uint256[] memory weights=new uint256[](1);weights[0]=1;
+        V4VoteSourceLocal source=new V4VoteSourceLocal(voters,weights,1,1 days);
+        V4SpecializationHarness h=new V4SpecializationHarness();
+        (V4GovernancePool5SizeExperiment a,V4GovernancePool6SizeExperiment b)=h.setup(source,REVIEWER);
+        require(address(a.dao())==address(0)&&address(b.milestone())==address(0),"opposite policy exists");
+        V4MilestoneLocal.Request memory m=V4MilestoneLocal.Request(bytes32(uint256(1)),bytes32(uint256(2)),RECIPIENT,10,1,2,block.timestamp+10 days,bytes32(uint256(3)));
+        V4DaoAuthorizationLocal.Request memory d=V4DaoAuthorizationLocal.Request(RECIPIENT,20,bytes32(uint256(4)),1,2,block.timestamp+10 days,bytes32(uint256(5)));
+        bytes32 mid=a.milestone().digest(m);bytes32 did=b.dao().digest(d);
+        vm.prank(REVIEWER);a.milestone().approve(m);
+        vm.prank(VOTER);source.propose(did);
+        vm.prank(VOTER);source.vote(did,true);
+        vm.warp(block.timestamp+4 days);
+        h.setFailure(true);
+        try h.milestonePay(a,m){revert("failed transfer accepted");}catch{}
+        try h.daoPay(b,d){revert("failed transfer accepted");}catch{}
+        (,uint8 state)=a.milestone().approvals(mid);
+        require(state==1&&a.milestone().spent()==0&&b.dao().spent()==0&&!b.dao().consumed(did),"policy rollback");
+        (address mv,)=h.registry().consumed(m.evidence);(address dv,)=h.registry().consumed(d.evidence);
+        require(mv==address(0)&&dv==address(0)&&h.balanceOf(RECIPIENT)==0,"registry or balance rollback");
+        h.setFailure(false);h.milestonePay(a,m);h.daoPay(b,d);
+        require(h.balanceOf(RECIPIENT)==30&&h.balanceOf(address(a))==990&&h.balanceOf(address(b))==980,"payment delta");
+        require(a.milestone().spent()==10&&b.dao().spent()==20&&b.dao().consumed(did),"policy state");
+        (mv,)=h.registry().consumed(m.evidence);(dv,)=h.registry().consumed(d.evidence);
+        require(mv==address(a)&&dv==address(b),"registry state");
+        try h.milestonePay(a,m){revert("replay accepted");}catch{}
+        try h.daoPay(b,d){revert("replay accepted");}catch{}
+        require(h.balanceOf(RECIPIENT)==30,"replay balance");
+    }
+}
