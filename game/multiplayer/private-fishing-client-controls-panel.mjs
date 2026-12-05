@@ -2,7 +2,7 @@ import {bindPrivateFishingControls} from './private-fishing-client-controls.mjs'
 
 const LABELS=Object.freeze({begin:'Cast line',reel:'Reel in',recover:'Recover pending catch'});
 // Only for a dedicated protected bank preview; no public UI or local rewards.
-export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderView=()=>{}}={}){
+export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderView=()=>{},movement=false}={}){
  const doc=root?.ownerDocument,win=doc?.defaultView;
  if(typeof renderView!=='function'||typeof onClose!=='function'||!win||!root.isConnected||typeof root.replaceChildren!=='function')throw Error('Connected fishing panel required');
  const create=(tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;return el};
@@ -21,16 +21,24 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   buttons.set(id,button);actions.append(button);
  }
  const leave=create('button','Leave fishing session');leave.type='button';leave.dataset.fishingControl='leave';
- root.replaceChildren(heading,fields,actions,leave);
+ const steps=create('div');steps.setAttribute('role','group');steps.setAttribute('aria-label','Bank movement');
+ const directions=[['north','↑ North',0,-1,'ArrowUp'],['south','↓ South',0,1,'ArrowDown'],['west','← West',-1,0,'ArrowLeft'],['east','→ East',1,0,'ArrowRight']];
+ const stepButtons=new Map();
+ if(movement){
+  for(const [id,label,x,z,key] of directions){const button=create('button',label);button.type='button';button.disabled=true;button.dataset.fishingMove=id;steps.append(button);stepButtons.set(key,{button,x,z})}
+  root.replaceChildren(heading,fields,actions,steps,leave);
+ }else root.replaceChildren(heading,fields,actions,leave);
  let disposed=false,raf=null,controller;const listeners=[];
  const text=(el,s)=>{if(el.textContent!==s)el.textContent=s};
  function render(v){
   text(status,v.closed?'Session closed':v.queued?'Queued: '+v.queued:v.recoveryRequired?'Catch recovery required':
-   v.phase==='bite'?'Fish biting — reel in':v.phase==='waiting'?'Waiting for bite':v.inventory?'Ready to fish':'Synchronizing');
+   v.phase==='bite'?'Fish biting — reel in':v.phase==='waiting'?'Waiting for bite':v.motion?'Moving — confirming position':
+   v.movement&&!v.position?'Synchronizing position':v.inventory?'Ready to fish':'Synchronizing');
   text(inventory,!v.inventory?'—':v.inventory.fish.length?v.inventory.fish.map(f=>f.item+' × '+f.quantity).join(' · '):'No fish');
   const c=v.catchResult;
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   for(const [id,button] of buttons)button.disabled=!v.actions.includes(id);
+  for(const {button} of stepButtons.values())button.disabled=!v.canMove;
   leave.disabled=v.closed;
   renderView(v);
  }
@@ -41,8 +49,13 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   for(const remove of listeners.splice(0))remove();
   try{controller?.close(reason)}finally{onClose()}
  }
- controller=bindPrivateFishingControls({transport,render});
+ controller=bindPrivateFishingControls({transport,render,movement});
  for(const [id,button] of buttons)listen(button,'click',()=>{if(!button.disabled)controller.act(id)});
+ for(const {button,x,z} of stepButtons.values())listen(button,'click',()=>{if(!button.disabled)controller.step(x,z)});
+ if(movement)listen(root,'keydown',event=>{
+  const d=stepButtons.get(event.key);if(!d||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  event.preventDefault();if(!event.repeat&&!d.button.disabled)controller.step(d.x,d.z);
+ });
  listen(win,'blur',()=>controller.blur());
  listen(doc,'visibilitychange',()=>{if(doc.hidden)controller.blur()});
  listen(win,'pagehide',()=>close());

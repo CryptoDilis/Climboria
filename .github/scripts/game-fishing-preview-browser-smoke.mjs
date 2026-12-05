@@ -9,12 +9,21 @@ import {createJarrellFreshwaterFishingContact} from '../../game/multiplayer/jarr
 const HOST='https://game-fishing-preview.climboria.fun',LOCAL='https://127.0.0.1:4179';
 const A='f3ead054-abb4-47ba-b311-5aa7fe483f10',B='2790d4fe-1a26-4f5c-96d2-9a0fbcfb3021';
 const limits=Object.fromEntries(['reed-carp','golden-trout','moonpool-koi','woodland-perch','silverfin','bluefin-tuna','mahi-mahi'].map(id=>[id,{weightGrams:500,stackLimit:3}]));
-let config;
+let config,stepDirection;
 for(const {id} of authoredJarrellFreshwaterFishingSites()){
  const contact=createJarrellFreshwaterFishingContact({siteId:id}),[site]=contact.sites;
  for(let dx=-4;dx<=4&&!config;dx++)for(let dz=-4;dz<=4&&!config;dz++){
   const x=site.x+dx,z=site.z+dz,y=contact.sampleWalkableGround(x,z,'jarrell-peak');
-  if(Number.isFinite(y)&&contact.verifyContact({x,y,z},site,'jarrell-peak'))config={siteId:id,spawn:{x,z},limits};
+  if(!Number.isFinite(y)||!contact.verifyContact({x,y,z},site,'jarrell-peak'))continue;
+  for(const [key,axis,ux,uz] of [['ArrowUp','north',0,-1],['ArrowDown','south',0,1],['ArrowLeft','west',-1,0],['ArrowRight','east',1,0]]){
+   let prior={x,y,z},clear=true;
+   for(let i=1;i<=6;i++){
+    const nx=x+ux*i*.2,nz=z+uz*i*.2,ny=contact.sampleWalkableGround(nx,nz,'jarrell-peak'),next={x:nx,y:ny,z:nz};
+    if(!Number.isFinite(ny)||Math.abs(ny-prior.y)>.2||!contact.verifyContact(next,site,'jarrell-peak')||!contact.collision.clearMovement(prior,next,'jarrell-peak')){clear=false;break}
+    prior=next;
+   }
+   if(clear){config={siteId:id,spawn:{x,z},limits};stepDirection={key,axis,ux,uz};break}
+  }
  }
  if(config)break;
 }
@@ -60,7 +69,7 @@ function draw({view,character:visual}){
  renderer.render(scene,camera);
 }
 window.startFixture=async token=>{
- const options={root,getAccessToken:()=>token,signal:abort.signal,visual:{T,scene,character,rig:gltf.scene,footOffset,draw}};
+ const options={root,getAccessToken:()=>token,signal:abort.signal,movement:true,visual:{T,scene,character,rig:gltf.scene,footOffset,draw}};
  const panel=await openPrivateFishingPanel(options);
  window.qa={read:panel.read,abort:()=>abort.abort(),visual:panel.audit,observed:()=>observed,geometry(){
   character.updateMatrixWorld(true);return {visible:character.visible,attached:character.parent===scene,meshes,triangles:renderer.info.render.triangles,bank:!!scene.getObjectByName('PrivateFishingBank'),water:!!scene.getObjectByName('PrivateFishingWater'),x:character.position.x,z:character.position.z,ground:new T.Box3().setFromObject(character).min.y};
@@ -109,6 +118,16 @@ async function run(id,mobile){
   assert.equal(geometry.g.x,geometry.v.spawn.x);assert.equal(geometry.g.z,geometry.v.spawn.z);
   assert.ok(Math.abs(geometry.g.ground-geometry.v.spawn.y)<.001);assert.equal(geometry.v.clipName,null);
   assert.equal(await button('reel').isDisabled(),true);
+  const move=page.locator('[data-fishing-move="'+stepDirection.axis+'"]');
+  await page.waitForFunction(()=>qa.read().canMove===true);
+  if(mobile)await move.tap({timeout:8000});else{await move.focus();await page.keyboard.press(stepDirection.key)}
+  await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
+  const moved=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry()}));
+  assert.deepEqual(moved.v.position,moved.p);
+  assert.equal(moved.g.x,moved.p.x);assert.equal(moved.g.z,moved.p.z);
+  const dx=moved.p.x-moved.v.spawn.x,dz=moved.p.z-moved.v.spawn.z;
+  assert.ok(dx*stepDirection.ux+dz*stepDirection.uz>0);
+  assert.ok(Math.hypot(dx,dz)<=1.125001,'step must respect server input expiry and speed');
   await action('begin');await field('status','Waiting for bite');
   assert.equal(await button('begin').isDisabled(),true);
   await field('status','Fish biting — reel in');

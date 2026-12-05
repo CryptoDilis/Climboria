@@ -62,3 +62,16 @@ test('fishing bank detaches and disposes once using legacy scene graph methods',
  assert.equal(bank.group.parent,null);assert.equal(bank.group.children.length,0);
  assert.equal(scene.children.length,0);assert.equal(disposed.length,4);
 });
+
+test('moving character follows only a confirmed coordinate and hides unavailable or out-of-region projection',()=>{
+ const f=fixture(),a=f.make();
+ a.frame({phase:'idle',movement:true,position:null},0);
+ assert.equal(a.audit().visible,false);
+ a.frame({phase:'idle',movement:true,position:{x:2.5,y:5.1,z:3}},50);
+ assert.deepEqual(a.audit().position,{x:2.5,y:5.1,z:3});
+ assert.equal(a.audit().visible,true);
+ assert.deepEqual(f.calls.at(-1),['position',2.5,5.1+.2,3]);
+ a.frame({phase:'idle',movement:true,position:{x:9,y:5,z:3}},100);
+ assert.equal(a.audit().visible,false);
+ assert.deepEqual(a.audit().position,{x:2.5,y:5.1,z:3});
+});

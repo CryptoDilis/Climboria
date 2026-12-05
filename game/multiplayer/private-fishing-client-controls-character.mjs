@@ -1,6 +1,6 @@
 import {buildNpcActivityClips} from '../npc/npc-activity-clips.mjs';
 
-// Fixed-bank rendering only. No movement command, client bite timer, catch
+// Server-confirmed bank rendering only. No movement command, client bite timer, catch
 // proof or local inventory mutation. Reuse the admitted spawn and existing rig.
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
 export function bindPrivateFishingCharacter({character,position,site,mixer,clip,loopRepeat,footOffset=0,dispose=()=>{}}={}){
@@ -12,7 +12,7 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
     loopRepeat===undefined||typeof dispose!=='function')
   throw Error('Dedicated admitted fishing rig and bank required');
  const spawn=Object.freeze({x:position.x,y:position.y,z:position.z});
- let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0;
+ let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0,current=spawn;
  character.visible=false;
  function stop(){
   if(!active)return;
@@ -32,7 +32,12 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
    character.visible=false;stop();return false;
   }
   try{
-   character.position.set(spawn.x,spawn.y+footOffset,spawn.z);character.visible=true;
+   const p=view.movement?view.position:spawn;
+   if(!point(p)||Math.abs(p.x-site.x)>8.000001||Math.abs(p.z-site.z)>8.000001){
+    character.visible=false;stop();return false;
+   }
+   if(['x','y','z'].some(k=>p[k]!==current[k])){current=Object.freeze({x:p.x,y:p.y,z:p.z});revision++}
+   character.position.set(current.x,current.y+footOffset,current.z);character.visible=true;
    // No animation on queued cast or local click. Only acknowledged phases.
    if(view.phase==='idle'){stop();return true}
    if(!active){
@@ -46,7 +51,7 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
   }catch(error){close();throw error}
  }
  return Object.freeze({frame,close,audit:()=>Object.freeze({closed,visible:character.visible,
-  clipName:active?'NPC_Fish':null,seconds,revision,spawn})});
+  clipName:active?'NPC_Fish':null,seconds,revision,spawn,position:current})});
 }
 export function createPrivateFishingCharacter({T,character,rig,position,site,footOffset=0}={}){
  if(typeof T?.AnimationMixer!=='function'||typeof character?.traverse!=='function'||typeof rig?.traverse!=='function')
