@@ -4493,3 +4493,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1406](https://github.com/CryptoDilis/Climboria/pull/1406), exact head `2d7126e4b2ccfca6136ee6a6b9496f191fb5d8d8`: 1/1 observed workflow successful ([Validate Climboria](https://github.com/CryptoDilis/Climboria/actions/runs/47264284933)). Refreshed mergeability true; squash merge `7551bab01e37e55f704e86ab979bfa2092c716a0`. No manual production dispatch or gate changes.
 - NEXT R4c: native SDK dependency provenance, distinguish audited local artifacts from unresolved transitive runtime integrity; add offline evidence checks without enabling trading. DEX/Swap only.
+
+
+### 2026-12-04 UTC — R4c native SDK source evidence candidate
+
+- Both native Solana wallet preparation paths reference `https://esm.sh/@solana/web3.js@1.98.4`. A version-qualified URL is not immutable byte evidence: no independently captured digest, dependency graph, reproducible bundle or verified license evidence is established here. Hosted Jupiter bootstrap SRI is separate and does not cover this import.
+- [Source inventory and negative fixtures](https://github.com/CryptoDilis/Climboria/commit/4d77957b8ae87bc46184fe38be18405aae31921c), [CI wiring](https://github.com/CryptoDilis/Climboria/commit/a71ca2d5a3652b0e292ae57687386b918cbb223b), [actual OFF flow fixture](https://github.com/CryptoDilis/Climboria/commit/4e28cd7b37e83db7c2861c738e64f77fb28242b0). Fixed-format source regression rejects SDK URL drift and native activation, checks post-import context and proves OFF preparation/signing stop before network or wallet calls in a synthetic VM. No production fetch, wallet, dependency installation, fee, runtime source or release gate change. Exact-head CI required; tests not yet executed at this checkpoint.
+- NEXT: verify candidate CI, then merge only if green. R4d: evaluate pinned package lock and reproducible same-origin SDK bundle with complete transitive digest and license evidence; no native release until independent evidence and other gates pass. DEX/Swap only.

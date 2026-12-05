@@ -63,6 +63,8 @@ jobs:
           # SHA-384 verifier without contacting any third-party CDN.
           node --check .github/scripts/jupiter-plugin-asset-drift.mjs
           node .github/scripts/jupiter-plugin-asset-drift.mjs --self-test
+          # Native SDK URL inventory and unresolved-provenance OFF gate (offline).
+          node --test .github/scripts/dex-swap-native-sdk-evidence.test.mjs
       - name: Test manual GeckoTerminal selected-pool capture (offline fixtures only)
         run: node --test .github/scripts/geckoterminal-selected-pool-capture.test.mjs
       - name: Test live DEX trending cards refresh races and metric integrity (offline fixtures only)
