@@ -1,0 +1,11 @@
+import test from "node:test";import assert from "node:assert/strict";import {CONFIG,invoice,link,parse,calldata,verify} from "./core.mjs";
+const to="0x"+"12".repeat(20),i=invoice(to,"12.345678"),h="0x"+"ab".repeat(32),b="0x"+"cd".repeat(32);
+test("exact decimal and validation",()=>{assert.equal(i.units,12345678n);for(const x of ["0","-1","1e3","01","0.0000001"])assert.throws(()=>invoice(to,x));assert.throws(()=>invoice("0x"+"00".repeat(20),"1"));});
+test("link round trip and duplicate fields",()=>{assert.deepEqual(parse(link("https://example.org/",i)),i);assert.throws(()=>parse("https://example.org/?to="+to+"&to="+to+"&amount=1"));});
+test("calldata",()=>assert.equal(calldata(i),"0xa9059cbb"+to.slice(2).padStart(64,"0")+i.units.toString(16).padStart(64,"0")));
+const l={removed:false,address:CONFIG.token,transactionHash:h,blockHash:b,topics:[CONFIG.topic,"0x"+"00".repeat(12)+"34".repeat(20),"0x"+to.slice(2).padStart(64,"0")],data:"0x"+i.units.toString(16).padStart(64,"0")};
+const r={transactionHash:h,status:"0x1",blockHash:b,blockNumber:"0x10",logs:[l]};
+const mock=(receipt=r,final="0x20",canonical=b,chain=CONFIG.chain)=>async(m,p)=>({eth_chainId:chain,eth_getTransactionReceipt:receipt,eth_getBlockByNumber:p[0]==="finalized"?{number:final}:{hash:canonical}}[m]);
+test("finalized receipt",async()=>assert.equal(await verify(mock(),i,h),"finalized-match"));
+test("duplicate, removed, wrong token and amount",async()=>{for(const logs of [[l,l],[{...l,removed:true}],[{...l,address:to}],[{...l,data:"0x"+"00".repeat(32)}]])assert.equal(await verify(mock({...r,logs}),i,h),"no-unique-match");});
+test("pending, failed, finality, reorg, wrong chain",async()=>{assert.equal(await verify(mock(null),i,h),"pending");assert.equal(await verify(mock({...r,status:"0x0"}),i,h),"failed");assert.equal(await verify(mock(r,"0xf"),i,h),"awaiting-finality");assert.equal(await verify(mock(r,"0x20",h),i,h),"awaiting-finality");await assert.rejects(verify(mock(r,"0x20",b,"0x1"),i,h));});
