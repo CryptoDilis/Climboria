@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.14.0"
+      - name: Test bundled license evidence
+        run: node --test .github/native-sdk-evidence/bundled-license-evidence.test.mjs
       - name: Fetch exact historical candidate artifact (read only)
         env:
           GH_TOKEN: ${{ github.token }}
