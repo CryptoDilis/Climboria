@@ -5,7 +5,7 @@ const deny=reason=>({ok:false,reason});
 export function bindPrivateFishingControls({transport,render,movement=false}={}){
  if(!METHODS.every(k=>typeof transport?.[k]==='function')||typeof render!=='function')
   throw Error('Admitted fishing transport and renderer required');
- if(typeof movement!=='boolean'||movement&&!['input','position','readPosition'].every(k=>typeof transport[k]==='function'))
+ if(typeof movement!=='boolean'||movement&&(!['input','position','readPosition'].every(k=>typeof transport[k]==='function')||!Number.isFinite(transport.site?.x)||!Number.isFinite(transport.site?.z)))
   throw Error('Admitted fishing movement transport required');
  let closed=false,last=-1,lastSend=-Infinity,lastStatus=-Infinity,active=null,queued=null,error=null;
  let synchronized=false,needsInventory=true,recoveryRequired=false;
@@ -17,7 +17,9 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
      active&&active!=='status'||movement&&(motion||!confirmed()))return [];
   if(s.phase==='bite'&&!recoveryRequired)return ['reel'];
   if(s.phase!=='idle')return [];
-  return recoveryRequired?['recover']:['begin','recover'];
+  if(recoveryRequired)return ['recover'];
+  const p=confirmed()?.position,site=transport.site;
+  return movement&&Math.hypot(p.x-site.x,p.z-site.z)>5?['recover']:['begin','recover'];
  }
  function read(){
   const s=transport.read();
@@ -63,7 +65,8 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
      error=s.lastError;
      if(s.lastError==='fishing-completion-pending'||s.catchResult?.pending)recoveryRequired=true;
      if(kind==='inspect')needsInventory=true;
-    }else if(kind==='status')synchronized=true;
+    }else if(kind==='position'&&error==='fishing-position-unavailable')error=null;
+    else if(kind==='status')synchronized=true;
     else if(kind==='inspect')needsInventory=false;
     else if(kind==='reel'||kind==='recover'){
      recoveryRequired=!!s.catchResult?.pending;
