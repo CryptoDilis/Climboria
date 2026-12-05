@@ -5,13 +5,13 @@ import {attachPrivateFishingClientTransport} from './private-fishing-client-tran
 const id='s_'+'a'.repeat(32),completionId='fixture_completion_0001';
 const joined={type:'fishing-joined',id,site:{id:'moonpool',x:434.5,y:5,z:-260},
  snapshot:{serverId:id,roomId:'jarrell-peak',position:{x:434.5,y:5,z:-260}},expiresInMs:60000};
-function fixture(){
+function fixture(movement=false){
  let now=0,serial=0;const listeners=new Map(),sent=[],timers=new Map(),views=[];
  const socket={readyState:1,send:raw=>sent.push(JSON.parse(raw)),close(){this.readyState=3},
   addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:(k,v)=>{if(listeners.get(k)===v)listeners.delete(k)}};
  const transport=attachPrivateFishingClientTransport(socket,joined,{clock:()=>now,
   setTimer:(fn,ms)=>{const k=++serial;timers.set(k,{fn,at:now+ms});return k},clearTimer:k=>timers.delete(k)});
- const ui=bindPrivateFishingControls({transport,render:v=>views.push(v)});
+ const ui=bindPrivateFishingControls({transport,movement,render:v=>views.push(v)});
  return {ui,sent,views,frame(t){now=t;return ui.frame(t)},reply(p){listeners.get('message')?.({data:JSON.stringify({type:'result',...p})})},socket};
 }
 const bag=(quantity=0)=>({ok:true,revision:quantity,backpack:{slots:20,occupied:quantity?1:0,grams:500*quantity,capacityGrams:30000,
@@ -63,4 +63,36 @@ test('invalid frame clock closes admitted transport and prevents further actions
  const f=fixture();ready(f);assert.equal(f.frame(199),false);
  assert.equal(f.socket.readyState,3);assert.deepEqual(f.ui.read().actions,[]);
  assert.equal(f.ui.act('begin').ok,false);
+});
+
+function movementReady(f){
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());
+ f.frame(200);assert.deepEqual(f.sent.at(-1),{type:'position'});
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000});
+ f.frame(300);assert.equal(f.ui.read().canMove,true);
+}
+test('bounded movement serializes explicit direction, stop and confirmed position before cast',()=>{
+ const f=fixture(true);movementReady(f);
+ assert.equal(f.ui.step(1,1).ok,false);
+ assert.equal(f.ui.step(1,0).ok,true);assert.equal(f.ui.step(1,0).ok,false);
+ assert.equal(f.ui.act('begin').ok,false);
+ f.frame(400);assert.deepEqual(f.sent.at(-1),{type:'input',x:.5,z:0,sprint:false,sequence:0});
+ f.reply({ok:true});f.frame(500);
+ assert.equal(f.sent.at(-1).x,.5);assert.equal(f.ui.read().canMove,false);
+ f.frame(550);assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+ f.reply({ok:true});f.frame(650);assert.deepEqual(f.sent.at(-1),{type:'position'});
+ const p={...joined.snapshot.position,x:435};
+ assert.deepEqual(f.ui.read().position,joined.snapshot.position);
+ f.reply({ok:true,position:p,observedAtMs:1400});f.frame(750);
+ assert.deepEqual(f.ui.read().position,p);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.ui.act('begin').ok,true);
+});
+test('blur cancels queued movement and rejected stop closes the session',()=>{
+ const f=fixture(true);movementReady(f);
+ f.ui.step(0,1);f.ui.blur();f.frame(400);
+ assert.equal(f.sent.some(p=>p.type==='input'),false);
+ f.ui.step(0,1);f.frame(500);f.reply({ok:true});f.frame(650);
+ assert.equal(f.sent.at(-1).z,0);f.reply({ok:false,reason:'invalid-or-replayed-input'});
+ assert.equal(f.frame(750),false);assert.equal(f.socket.readyState,3);
 });
