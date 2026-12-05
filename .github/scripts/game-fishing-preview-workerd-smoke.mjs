@@ -121,6 +121,11 @@ try{
  assert.equal(observedUnreconciled,true,'catch does not locally mint inventory');
  const fish=owned.catchResult.itemId;
  assert.equal(owned.inventory.fish[0].item,fish);assert.equal(owned.inventory.fish[0].quantity,1);
+ // Owner-scoped server position is a separate serialized read; no client coordinate claim.
+ await command(a.client,'position');
+ assert.deepEqual(a.client.readPosition().position,a.joined.snapshot.position);
+ await command(b.client,'position');
+ assert.deepEqual(b.client.readPosition().position,b.joined.snapshot.position);
  ui.close();
  assert.equal((await command(b.client,'inspect')).inventory.occupied,0,'other account cannot inherit catch');
  const removed=await ticket(stub,B);
