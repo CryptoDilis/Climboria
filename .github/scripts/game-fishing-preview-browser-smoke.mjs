@@ -96,7 +96,9 @@ async function run(id,mobile){
    await context.route(HOST+url,route=>route.fulfill({path:resolve(path),contentType:type}));
   const page=await context.newPage(),errors=[],sockets=[];
   page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,200)));
-  page.on('websocket',socket=>{const record={url:socket.url(),closed:false};sockets.push(record);socket.on('close',()=>{record.closed=true})});
+  page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
+   const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type,...(p.type==='input'?{x:p.x,z:p.z,sequence:p.sequence}:{})});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason,...(p.position?{position:p.position,observedAtMs:p.observedAtMs}:{})});if(record.events.length>40)record.events.shift()}catch{}};
+   socket.on('framesent',({payload})=>note('send',payload));socket.on('framereceived',({payload})=>note('receive',payload))});
   const nav=await page.goto(HOST+'/__fishing_browser_ci__');assert.equal(nav.status(),200);
   const peer=await nav.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4179);
   await page.waitForFunction(()=>typeof window.startFixture==='function');
@@ -112,30 +114,51 @@ async function run(id,mobile){
   assert.equal(await page.evaluate(()=>qa.rejectDuplicate()),true);
   const button=id=>page.locator('[data-fishing-control="'+id+'"]');
   const action=async id=>mobile?button(id).tap({timeout:8000}):button(id).click({timeout:8000});
-  const field=(name,value)=>page.waitForFunction(({name,value})=>document.querySelector('[data-fishing-state="'+name+'"]').textContent===value,{name,value},{timeout:8000,polling:50});
+  const field=async(name,value)=>{
+   try{await page.waitForFunction(({name,value})=>document.querySelector('[data-fishing-state="'+name+'"]').textContent===value,{name,value},{timeout:8000,polling:50})}
+   catch(error){
+    const evidence=await page.evaluate(()=>({phase:qa.read().phase,error:qa.read().error,queued:qa.read().queued,pending:qa.read().pending,closed:qa.read().closed,recoveryRequired:qa.read().recoveryRequired,focus:document.activeElement?.dataset?.fishingControl??document.activeElement?.dataset?.fishingMove??null,status:document.querySelector('[data-fishing-state="status"]').textContent}));
+    console.error('Fishing native field diagnostic',JSON.stringify({mobile,name,value,...evidence,events:sockets[0].events}));throw error;
+   }
+  };
   await field('inventory','No fish');await field('status','Ready to fish');
   const geometry=await page.evaluate(()=>({g:qa.geometry(),v:qa.visual()}));
   assert.ok(geometry.g.visible&&geometry.g.attached&&geometry.g.meshes>0&&geometry.g.triangles>0);
   assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);
   assert.equal(geometry.g.x,geometry.v.spawn.x);assert.equal(geometry.g.z,geometry.v.spawn.z);
   assert.ok(Math.abs(geometry.g.ground-geometry.v.spawn.y)<.001);assert.equal(geometry.v.clipName,null);
-  assert.equal(await button('reel').isDisabled(),true);
+  assert.equal(await button('reel').getAttribute('aria-disabled'),'true');
   const move=page.locator('[data-fishing-move="'+stepDirection.axis+'"]');
   await page.waitForFunction(()=>qa.read().canMove===true);
   if(mobile)await move.tap({timeout:8000});else{await move.focus();await page.keyboard.press(stepDirection.key)}
-  await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
+  try{
+   await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
+  }catch(error){
+   const evidence=await page.evaluate(()=>({motion:qa.read().motion,held:qa.read().held,canMove:qa.read().canMove,error:qa.read().error,phase:qa.read().phase,closed:qa.read().closed,position:qa.read().position,spawn:qa.visual().spawn,focus:document.activeElement?.dataset?.fishingMove??null}));
+   console.error('Fishing native movement diagnostic',JSON.stringify({mobile,...evidence,events:sockets[0].events}));throw error;
+  }
   const moved=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry()}));
   assert.deepEqual(moved.v.position,moved.p);
   assert.equal(moved.g.x,moved.p.x);assert.equal(moved.g.z,moved.p.z);
   const dx=moved.p.x-moved.v.spawn.x,dz=moved.p.z-moved.v.spawn.z;
   assert.ok(dx*stepDirection.ux+dz*stepDirection.uz>0);
   assert.ok(Math.hypot(dx,dz)<=1.125001,'step must respect server input expiry and speed');
+  // Exercise the focused action path on both desktop and touch contexts.
+  // The action must remain focusable while its request is being acknowledged.
+  await button('begin').focus();
   await action('begin');await field('status','Waiting for bite');
-  assert.equal(await button('begin').isDisabled(),true);
+  assert.equal(await button('begin').evaluate(b=>b.disabled),false);
+  assert.equal(await button('begin').getAttribute('aria-disabled'),'true');
   const rod=await page.evaluate(()=>qa.geometry());assert.equal(rod.rod,true);assert.ok(rod.rodGripError<.001);
   await field('status','Fish biting — reel in');
+  await button('reel').focus();
   await action('reel');
-  await page.waitForFunction(()=>qa.read().catchResult?.pending===false&&qa.read().inventory?.fish.length===1,{},{timeout:8000,polling:50});
+  try{
+   await page.waitForFunction(()=>qa.read().catchResult?.pending===false&&qa.read().inventory?.fish.length===1,{},{timeout:8000,polling:50});
+  }catch(error){
+   const evidence=await page.evaluate(()=>({phase:qa.read().phase,error:qa.read().error,queued:qa.read().queued,pending:qa.read().pending,closed:qa.read().closed,recoveryRequired:qa.read().recoveryRequired,catchPending:qa.read().catchResult?.pending??null,occupied:qa.read().inventory?.occupied??null}));
+   console.error('Fishing native settlement diagnostic',JSON.stringify({mobile,...evidence,events:sockets[0].events}));throw error;
+  }
   const settled=await page.evaluate(()=>qa.read());
   const animated=await page.evaluate(()=>({observed:qa.observed(),visual:qa.visual()}));
   assert.ok(animated.observed.seconds>0);assert.equal(animated.observed.changed,true);assert.equal(animated.visual.clipName,null);

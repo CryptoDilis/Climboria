@@ -85,6 +85,21 @@ async function command(client,name){
  assert.equal(state.lastError,null,'server denied: '+name+' '+state.lastError);
  return state;
 }
+// Read-only position may be denied while a scheduler observation is stale.
+// Retry only that explicit transient denial, never a movement or catch action.
+async function position(client){
+ const deadline=Date.now()+1500;
+ for(;;){
+  assert.equal(client.position(),true);
+  await waitFor(()=>client.read().pending===null||client.read().closed);
+  const state=client.read();assert.equal(state.closed,false);
+  if(state.lastError===null){assert.ok(client.readPosition());return client.readPosition()}
+  assert.equal(state.lastError,'fishing-position-unavailable');
+  assert.equal(client.readPosition(),null,'denied position must not retain a visible projection');
+  assert.ok(Date.now()<deadline,'no fresh position observation within bounded read window');
+  await sleep(100);
+ }
+}
 try{
  let stub=await start();
  assert.equal((await mf.dispatchFetch(HOST+'/ticket',{method:'POST'})).status,403);
@@ -122,10 +137,8 @@ try{
  const fish=owned.catchResult.itemId;
  assert.equal(owned.inventory.fish[0].item,fish);assert.equal(owned.inventory.fish[0].quantity,1);
  // Owner-scoped server position is a separate serialized read; no client coordinate claim.
- await command(a.client,'position');
- assert.deepEqual(a.client.readPosition().position,a.joined.snapshot.position);
- await command(b.client,'position');
- assert.deepEqual(b.client.readPosition().position,b.joined.snapshot.position);
+ assert.deepEqual((await position(a.client)).position,a.joined.snapshot.position);
+ assert.deepEqual((await position(b.client)).position,b.joined.snapshot.position);
  ui.close();
  assert.equal((await command(b.client,'inspect')).inventory.occupied,0,'other account cannot inherit catch');
  const removed=await ticket(stub,B);
