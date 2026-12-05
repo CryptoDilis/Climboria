@@ -123,7 +123,12 @@ async function run(id,mobile){
   const move=page.locator('[data-fishing-move="'+stepDirection.axis+'"]');
   await page.waitForFunction(()=>qa.read().canMove===true);
   if(mobile)await move.tap({timeout:8000});else{await move.focus();await page.keyboard.press(stepDirection.key)}
-  await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
+  try{
+   await page.waitForFunction(()=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-qa.visual().spawn.x,qa.read().position.z-qa.visual().spawn.z)>.01,{},{timeout:8000,polling:50});
+  }catch(error){
+   const evidence=await page.evaluate(()=>({motion:qa.read().motion,held:qa.read().held,canMove:qa.read().canMove,error:qa.read().error,phase:qa.read().phase,closed:qa.read().closed,position:qa.read().position,spawn:qa.visual().spawn,focus:document.activeElement?.dataset?.fishingMove??null}));
+   console.error('Fishing native movement diagnostic',JSON.stringify({mobile,...evidence}));throw error;
+  }
   const moved=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry()}));
   assert.deepEqual(moved.v.position,moved.p);
   assert.equal(moved.g.x,moved.p.x);assert.equal(moved.g.z,moved.p.z);
