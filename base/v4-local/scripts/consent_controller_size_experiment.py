@@ -13,6 +13,7 @@ from successor_bound_manifest import capture as capture_bound_manifest, solidity
 from successor_ancillary_manifest import capture as capture_ancillary_manifest
 from successor_local_receipts import run as run_local_receipts
 from successor_construction_compiler_screen import run as run_construction_screen
+from successor_governance_specialization_screen import run as run_governance_screen
 from successor_split_provenance_experiment import run as run_split_provenance
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -161,6 +162,7 @@ def successor_provenance(modular, base):
         receipt_dir = pathlib.Path(os.environ["RUNNER_TEMP"])/"v4-successor-experiment" if os.environ.get("RUNNER_TEMP") else tmp/"receipts"
         receipt_report = run_local_receipts(tmp/"out",runtime_map,checkout,receipt_dir)
         construction_screen = run_construction_screen(ROOT,receipt_report,receipt_dir)
+        governance_screen = run_governance_screen(ROOT,construction_screen)
         split_provenance = run_split_provenance(ROOT,tmp/"out",runtime_map,receipt_report,receipt_dir)
     checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
@@ -188,6 +190,7 @@ def successor_provenance(modular, base):
               "localCallGas":call_gas,
               "isolatedBootstrapReceipts":receipt_report,
               "constructionCompilerScreen":construction_screen,
+              "governanceSpecializationScreen":governance_screen,
               "splitProvenanceExperiment":split_provenance,
               "boundManifest":bound_report,
               "ancillaryManifest":ancillary_report,
