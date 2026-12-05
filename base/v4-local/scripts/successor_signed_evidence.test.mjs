@@ -19,7 +19,7 @@ const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
 
 test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
  const result=check();
- assert.equal(result.authorization,false);assert.equal(result.fileCount,8);
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,9);
  assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
  assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
  assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
@@ -105,4 +105,32 @@ test('missing block-pinned ancillary snapshot is denied even under re-signed loc
  changed[6]=Buffer.from(JSON.stringify(provenance));
  const d=makeEvidence(checkout,changed);
  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ANCILLARY_RECEIPT_MISMATCH/);
+});
+
+test('second fresh-node receipt artifact must match pinned provenance and first execution',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const repeat=JSON.parse(changed[8]);repeat[4].receipt.gasUsed='0x1';
+ changed[8]=Buffer.from(JSON.stringify(repeat));
+ let d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/REPRODUCTION_REPORT_MISMATCH/);
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.reproduction.receiptsSha256=createHash('sha256').update(changed[8]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/REPRODUCTION_EXECUTION_MISMATCH/);
+});
+test('re-signed second run cannot conceal failed receipts or absent transactions',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const repeat=JSON.parse(changed[8]);repeat[11].receipt.status='0x0';
+ const provenance=JSON.parse(changed[6]);
+ const seal=()=>{
+  changed[8]=Buffer.from(JSON.stringify(repeat));
+  provenance.isolatedBootstrapReceipts.reproduction.receiptsSha256=createHash('sha256').update(changed[8]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ assert.throws(seal(),/INVALID_REPRODUCED_RECEIPT/);
+ repeat.pop();
+ assert.throws(seal(),/REPRODUCTION_REPORT_MISMATCH/);
 });
