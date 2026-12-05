@@ -94,3 +94,22 @@ test('walk clip requires newly confirmed displacement during a held movement tra
  assert.equal(a.audit().visible,false);
  a.close();assert.equal(f.calls.filter(c=>c[0]==='dispose').length,1);
 });
+
+import {selectPrivateFishingFloat} from './private-fishing-line-visual.mjs';
+import {sampleJarrellWaterBody,sampleJarrellGround} from './jarrell-terrain-reference.mjs';
+test('float targets are deterministic, authored submerged freshwater and inside the rendered patch',()=>{
+ let count=0;
+ for(const site of authoredJarrellFreshwaterFishingSites()){
+  const target=selectPrivateFishingFloat(site);
+  assert.deepEqual(target,selectPrivateFishingFloat(site));
+  assert.throws(()=>selectPrivateFishingFloat({...site,x:site.x+1}));
+  if(!target)continue;
+  count++;assert.equal(Object.isFrozen(target),true);
+  assert.equal(sampleJarrellWaterBody(target.x,target.z).id,site.id);
+  assert.ok(sampleJarrellGround(target.x,target.z)<=-.25);
+  assert.equal(target.y,.08);
+  const patch=buildPrivateFishingBank(site);
+  assert.ok(target.x>patch.x0&&target.x<patch.x0+patch.size&&target.z>patch.z0&&target.z<patch.z0+patch.size);
+ }
+ assert.ok(count>0,'at least one authored bank must contain a visible freshwater target');
+});
