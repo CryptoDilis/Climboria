@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: "22.14.0"
       - name: Test bounded candidate selection
-        run: node --test .github/native-sdk-evidence/stream-candidate.test.mjs
+        run: node --test .github/native-sdk-evidence/stream-candidate.test.mjs .github/native-sdk-evidence/jayson-loopback.test.mjs
       - name: Verify and exercise exact stable candidate without production changes
         env:
           STREAM_VERSION: ${{ matrix.stream-version }}
