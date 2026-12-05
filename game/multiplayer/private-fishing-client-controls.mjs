@@ -8,7 +8,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
  if(typeof movement!=='boolean'||movement&&(!['input','position','readPosition'].every(k=>typeof transport[k]==='function')||!Number.isFinite(transport.site?.x)||!Number.isFinite(transport.site?.z)))
   throw Error('Admitted fishing movement transport required');
  let closed=false,last=-1,lastSend=-Infinity,lastStatus=-Infinity,active=null,queued=null,error=null;
- let synchronized=false,needsInventory=true,recoveryRequired=false;
+ let synchronized=false,needsInventory=true,recoveryRequired=false,reelPresentation=0;
  let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity;
  const HOLD_LIMIT_MS=5000;
  const confirmed=()=>movement?transport.readPosition():null;
@@ -25,7 +25,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
  function read(){
   const s=transport.read();
   return Object.freeze({closed:closed||s.closed,phase:s.phase,inventory:s.inventory,catchResult:s.catchResult,
-   error,queued,pending:active??s.pending,recoveryRequired,actions:Object.freeze(eligible(s)),
+   error,queued,pending:active??s.pending,recoveryRequired,reelPresentation,actions:Object.freeze(eligible(s)),
    ...(movement?{movement:true,motion,held:held?Object.freeze({x:held.x,z:held.z}):null,position:confirmed()?.position??null,canMove:canMove(s)}:{})});
  }
  function draw(){render(read())}
@@ -85,6 +85,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
     else if(kind==='status')synchronized=true;
     else if(kind==='inspect')needsInventory=false;
     else if(kind==='reel'||kind==='recover'){
+     if(kind==='reel'&&s.catchResult?.pending===false)reelPresentation++;
      recoveryRequired=!!s.catchResult?.pending;
      needsInventory=!s.inventory;
     }

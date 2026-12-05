@@ -50,7 +50,7 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const footOffset=-new T.Box3().setFromObject(character).min.y;
 const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
-let observed={seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
+let observed={seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false},reel:{seconds:0,armChanged:false,starts:0,rodVisible:false,lineHidden:false}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
   if(scene.getObjectByName('PrivateFishingLine')||character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
@@ -63,6 +63,13 @@ function draw({view,character:visual}){
  if(visual.clipName==='NPC_BankWalk'){
   observed.walk.seconds=Math.max(observed.walk.seconds,visual.seconds);
   observed.walk.legChanged=observed.walk.legChanged||bones.some((b,i)=>/upleg|leg|foot/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+ }
+ if(visual.clipName==='NPC_BankReel'){
+  if(lastClip!=='NPC_BankReel')observed.reel.starts++;
+  observed.reel.seconds=Math.max(observed.reel.seconds,visual.seconds);
+  observed.reel.armChanged=observed.reel.armChanged||bones.some((b,i)=>/arm|hand/i.test(b.name)&&1-Math.abs(b.quaternion.dot(bindPose[i]))>1e-5);
+  observed.reel.rodVisible=observed.reel.rodVisible||!!character.getObjectByName('PrivateFishingRod');
+  observed.reel.lineHidden=observed.reel.lineHidden||!scene.getObjectByName('PrivateFishingLine');
  }
  if(visual.clipName==='NPC_Fish'){
   observed.seconds=Math.max(observed.seconds,visual.seconds);
@@ -225,7 +232,13 @@ async function run(id,mobile){
    console.error('Fishing native settlement diagnostic',JSON.stringify({mobile,...evidence,events:sockets[0].events}));throw error;
   }
   const settled=await page.evaluate(()=>qa.read());
+  await page.waitForFunction(()=>qa.observed().reel.seconds>0&&qa.visual().clipName===null,{},{timeout:3000,polling:25});
   const animated=await page.evaluate(()=>({observed:qa.observed(),visual:qa.visual()}));
+  assert.equal(animated.observed.reel.starts,1);
+  assert.equal(animated.observed.reel.armChanged,true);
+  assert.equal(animated.observed.reel.rodVisible,true);
+  assert.equal(animated.observed.reel.lineHidden,true);
+  assert.equal(settled.reelPresentation,1);
   assert.ok(animated.observed.seconds>0);assert.equal(animated.observed.changed,true);assert.equal(animated.visual.clipName,null);
   assert.equal(settled.catchResult.quantity,1);
   assert.equal(settled.inventory.occupied,1);assert.equal(settled.inventory.fish[0].quantity,1);
