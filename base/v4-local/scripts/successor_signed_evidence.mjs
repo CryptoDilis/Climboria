@@ -67,6 +67,26 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
      (i>0&&r.block.parentHash!==receipts[i-1].block.hash))fail('INVALID_RECEIPT_EVIDENCE');
  }
 
+ // The local binding receipt must include all five exact ancillary snapshots.
+ // This verifies package consistency, not independent on-chain finality.
+ const ancillary=report.composition?.ancillary, last=receipts[11];
+ const roles=['registry','principal','milestone','dao','attestation'];
+ const exactRoles=o=>o&&typeof o==='object'&&!Array.isArray(o)&&
+  Object.keys(o).length===roles.length&&roles.every(role=>Object.hasOwn(o,role));
+ if(!ancillary||ancillary.initialStateVerified!==true||
+  ancillary.observationBlock!==last.receipt.blockNumber||
+  !exactRoles(ancillary.addresses)||!exactRoles(ancillary.runtimeKeccak))
+  fail('ANCILLARY_RECEIPT_MISMATCH');
+ const addresses=roles.map(role=>ancillary.addresses[role]);
+ if(new Set(addresses).size!==roles.length)fail('ANCILLARY_RECEIPT_MISMATCH');
+ for(const role of roles){
+  const address=ancillary.addresses[role],hash=ancillary.runtimeKeccak[role];
+  if(typeof address!=='string'||!/^0x[0-9a-f]{40}$/.test(address)||
+   BigInt(address)<=65535n||typeof hash!=='string'||!/^0x[0-9a-f]{64}$/.test(hash)||
+   !last.runtimeSnapshots||!Object.hasOwn(last.runtimeSnapshots,address)||
+   typeof last.runtimeSnapshots[address]!=='string'||!/^0x(?:[0-9a-f]{2})+$/.test(last.runtimeSnapshots[address]))
+   fail('ANCILLARY_RECEIPT_MISMATCH');
+ }
  const keys=snapshotArray(pinnedKeys,3,3,k=>{
   if(!nonzeroHex(k,32))fail('INVALID_REVIEW_KEY');
   strictEd25519Key(Buffer.from(k,'hex'));return k;
