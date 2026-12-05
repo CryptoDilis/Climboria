@@ -113,7 +113,7 @@ jobs:
           set -euo pipefail
           V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
             node --test --test-reporter=tap scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
-          grep -Fx '# pass 12' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# pass 14' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# fail 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
       - uses: actions/upload-artifact@v4
@@ -133,6 +133,7 @@ jobs:
           path: |
             ${{ runner.temp }}/v4-successor-experiment/atomic-bootstrap-receipts.json
             ${{ runner.temp }}/v4-successor-experiment/reproduced-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/negative-bootstrap-receipts.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
