@@ -17,7 +17,7 @@ for(const {id} of authoredJarrellFreshwaterFishingSites()){
   if(!Number.isFinite(y)||!contact.verifyContact({x,y,z},site,'jarrell-peak'))continue;
   for(const [key,axis,ux,uz] of [['ArrowUp','north',0,-1],['ArrowDown','south',0,1],['ArrowLeft','west',-1,0],['ArrowRight','east',1,0]]){
    let prior={x,y,z},clear=true;
-   for(let i=1;i<=6;i++){
+   for(let i=1;i<=23;i++){
     const nx=x+ux*i*.2,nz=z+uz*i*.2,ny=contact.sampleWalkableGround(nx,nz,'jarrell-peak'),next={x:nx,y:ny,z:nz};
     if(!Number.isFinite(ny)||Math.abs(ny-prior.y)>.2||!contact.verifyContact(next,site,'jarrell-peak')||!contact.collision.clearMovement(prior,next,'jarrell-peak')){clear=false;break}
     prior=next;
@@ -48,11 +48,15 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const footOffset=-new T.Box3().setFromObject(character).min.y;
 const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
-let observed={seconds:0,changed:false},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
+let observed={seconds:0,changed:false,positions:[]},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
   if(character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
   renderer.render(scene,camera);return;
+ }
+ if(view.position){
+  const p=view.position,last=observed.positions.at(-1);
+  if(!last||Math.hypot(p.x-last.x,p.z-last.z)>.01)observed.positions.push({x:p.x,y:p.y,z:p.z});
  }
  if(visual.clipName){
   observed.seconds=Math.max(observed.seconds,visual.seconds);
@@ -96,9 +100,9 @@ async function run(id,mobile){
    await context.route(HOST+url,route=>route.fulfill({path:resolve(path),contentType:type}));
   const page=await context.newPage(),errors=[],sockets=[];
   page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,200)));
-  page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
+  page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[],inputs:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
    const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type,...(p.type==='input'?{x:p.x,z:p.z,sequence:p.sequence}:{})});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason,...(p.position?{position:p.position,observedAtMs:p.observedAtMs}:{})});if(record.events.length>40)record.events.shift()}catch{}};
-   socket.on('framesent',({payload})=>note('send',payload));socket.on('framereceived',({payload})=>note('receive',payload))});
+   socket.on('framesent',({payload})=>{note('send',payload);try{const p=JSON.parse(payload);if(p.type==='input')record.inputs.push({x:p.x,z:p.z,sequence:p.sequence})}catch{}});socket.on('framereceived',({payload})=>note('receive',payload))});
   const nav=await page.goto(HOST+'/__fishing_browser_ci__');assert.equal(nav.status(),200);
   const peer=await nav.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4179);
   await page.waitForFunction(()=>typeof window.startFixture==='function');
@@ -143,6 +147,46 @@ async function run(id,mobile){
   const dx=moved.p.x-moved.v.spawn.x,dz=moved.p.z-moved.v.spawn.z;
   assert.ok(dx*stepDirection.ux+dz*stepDirection.uz>0);
   assert.ok(Math.hypot(dx,dz)<=1.125001,'step must respect server input expiry and speed');
+  // A sustained trusted input must cause at least two separately confirmed steps.
+  const countBefore=await page.evaluate(()=>qa.observed().positions.length);
+  const inputsBefore=sockets[0].inputs.length;
+  let cdp=null,pressed=false;
+  try{
+   if(mobile){
+    await move.scrollIntoViewIfNeeded();
+    const rect=await move.boundingBox();assert.ok(rect);
+    cdp=await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});
+   }else{
+    await move.focus();await page.keyboard.down(stepDirection.key);
+   }
+   pressed=true;
+   await page.waitForFunction(n=>qa.observed().positions.length>=n+2,countBefore,{timeout:4500,polling:25});
+  }finally{
+   if(pressed){
+    if(cdp)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    else await page.keyboard.up(stepDirection.key);
+   }
+   if(cdp)await cdp.detach();
+  }
+  await page.waitForFunction(()=>qa.read().canMove&&!qa.read().held&&!qa.read().motion,{},{timeout:8000,polling:50});
+  const held=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),g:qa.geometry(),positions:qa.observed().positions}));
+  assert.ok(held.positions.length>=countBefore+2);
+  assert.deepEqual(held.p,held.v.position);
+  assert.equal(held.g.x,held.p.x);assert.equal(held.g.z,held.p.z);
+  const sent=sockets[0].inputs.slice(inputsBefore);
+  assert.ok(sent.length>=4&&sent.length%2===0,'each held step has a paired neutral input');
+  for(let i=0;i<sent.length;i+=2){
+   assert.equal(sent[i].x,stepDirection.ux*.5);assert.equal(sent[i].z,stepDirection.uz*.5);
+   assert.equal(sent[i+1].x,0);assert.equal(sent[i+1].z,0);
+   assert.equal(sent[i+1].sequence,sent[i].sequence+1);
+  }
+  const stoppedCount=sockets[0].inputs.length;
+  await sleep(600);
+  assert.equal(sockets[0].inputs.length,stoppedCount,'released hold must not send further movement');
+  assert.deepEqual(await page.evaluate(()=>qa.read().position),held.p);
+  // The test keeps every candidate point inside the authored dry-bank fishing region.
+  assert.ok(Math.hypot(held.p.x-held.v.spawn.x,held.p.z-held.v.spawn.z)<=4.600001);
   // Exercise the focused action path on both desktop and touch contexts.
   // The action must remain focusable while its request is being acknowledged.
   await button('begin').focus();
