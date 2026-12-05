@@ -191,6 +191,7 @@ test('sprint requires confirmed stamina and sends exactly one directional pulse 
  assert.equal(f.ui.read().canSprint,true);
  assert.equal(f.ui.sprintStep(1,0).ok,true);
  assert.equal(f.ui.read().sprint,true);
+ assert.equal(f.ui.read().sprintPresentation,0);
  assert.equal(f.ui.read().held,null);
  assert.equal(f.ui.sprintStep(1,0).ok,false);
  assert.equal(f.ui.act('begin').ok,false);
@@ -220,4 +221,18 @@ test('blur before dispatch cancels sprint without issuing input',()=>{
  f.ui.sprintStep(1,0);f.ui.blur();f.frame(400);
  assert.equal(f.sent.some(p=>p.type==='input'),false);
  assert.equal(f.ui.read().sprint,false);
+});
+
+test('sprint presentation requires acknowledged displacement and is suppressed by blur',()=>{
+ for(const mode of ['blocked','denied','blur']){
+  const f=fixture(true);sprintReady(f);
+  f.ui.sprintStep(1,0);f.frame(400);
+  if(mode==='blur')f.ui.blur();
+  f.reply(mode==='denied'?{ok:false,reason:'invalid-or-replayed-input'}:{ok:true});
+  f.frame(500);f.frame(550);
+  assert.deepEqual(f.sent.at(-1),{type:'input',x:0,z:0,sprint:false,sequence:1});
+  f.reply({ok:true});f.frame(650);
+  f.reply({ok:true,position:mode==='blocked'?joined.snapshot.position:{...joined.snapshot.position,x:435},observedAtMs:1400,stamina:199,sprintExhausted:false});
+  f.frame(750);assert.equal(f.ui.read().sprintPresentation,0);
+ }
 });
