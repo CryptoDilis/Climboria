@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,sign} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {FILES,makeEvidence,evidenceBytes,evidenceId,verifyEvidence} from './successor_signed_evidence.mjs';
@@ -19,7 +19,7 @@ const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
 
 test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
  const result=check();
- assert.equal(result.authorization,false);assert.equal(result.fileCount,7);
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,8);
  assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
  assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
  assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
@@ -76,4 +76,20 @@ test('signed files with a mismatched checkout or scope are denied even under new
  const provenance=JSON.parse(changed[6]);provenance.checkout='b'.repeat(40);
  changed[6]=Buffer.from(JSON.stringify(provenance));const d=makeEvidence(checkout,changed);
  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/EVIDENCE_SCOPE_MISMATCH/);
+});
+
+test('raw receipt substitution fails even under a newly signed digest if provenance disagrees',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const receipts=JSON.parse(changed[7]);receipts[0].receipt.gasUsed='0x1';
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/RECEIPT_REPORT_MISMATCH/);
+ // Even a re-signed provenance digest cannot bless a failed receipt.
+ receipts[0].receipt.status='0x0';
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ const provenance=JSON.parse(changed[6]);
+ provenance.isolatedBootstrapReceipts.receiptsSha256=createHash('sha256').update(changed[7]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const failed=makeEvidence(checkout,changed);
+ assert.throws(()=>check(failed,signed(failed),evidenceId(failed),keys,changed),/INVALID_RECEIPT_EVIDENCE/);
 });
