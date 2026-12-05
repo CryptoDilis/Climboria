@@ -1,4 +1,5 @@
 import {connectPrivateFishingPreview} from './private-fishing-client-controls-admission.mjs';
+import {createPrivateFishingRod} from './private-fishing-rod-visual.mjs';
 import {createPrivateFishingBank} from './private-fishing-bank-scene.mjs';
 import {createPrivateFishingCharacter} from './private-fishing-client-controls-character.mjs';
 import {mountPrivateFishingPanel} from './private-fishing-client-controls-panel.mjs';
@@ -13,9 +14,9 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
   throw Error('Dedicated unattached fishing character and scene required');
  active.add(root);
  if(visual){activeScenes.add(visual.scene);activeCharacters.add(visual.character)}
- let transport,panel,projection,bank,attached=false,closed=false;
+ let transport,panel,projection,bank,rod,attached=false,closed=false;
  function detachVisual(){
-  try{if(attached){attached=false;visual.scene.remove(visual.character)}}finally{bank?.close()}
+  try{rod?.close()}finally{try{if(attached){attached=false;visual.scene.remove(visual.character)}}finally{bank?.close()}}
  }
  const close=()=>{
   if(closed)return;closed=true;
@@ -35,6 +36,7 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
   if(signal?.aborted||!root.isConnected)throw Error('Fishing panel cancelled');
   if(visual){
    projection=createPrivateFishingCharacter({...visual,position:transport.initialPosition,site:transport.site});
+   rod=createPrivateFishingRod(visual);
    bank=createPrivateFishingBank({T:visual.T,site:transport.site});
    visual.scene.add(bank.group);
    visual.scene.add(visual.character);attached=true;
@@ -43,6 +45,7 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
    if(!projection)return;
    projection.frame(view,performance.now());
    if(view.closed)detachVisual();
+   else rod.frame(projection.audit().visible&&['waiting','bite'].includes(view.phase));
    visual.draw(Object.freeze({view,character:projection.audit()}));
   }});
   signal?.addEventListener('abort',close,{once:true});
