@@ -129,7 +129,8 @@ class LocalNode:
         return self.rpc("eth_getCode",[a,block]).lower()
     def read(self,a,signature,*args,block="latest"):
         return self.rpc("eth_call",[{"to":a,"data":calldata(signature,*args)},block]).lower()
-    def send(self,label,sender,data,target=None):
+    def send(self,label,sender,data,target=None,expected_status="0x1"):
+        require(expected_status in ("0x0","0x1"),"invalid expected status")
         self.check()
         n=self.nonce(sender)
         tx={"from":sender,"data":data,"gas":hex(GAS),"gasPrice":hex(2_000_000_000),
@@ -148,7 +149,9 @@ class LocalNode:
         require(isinstance(h,str) and re.fullmatch(r"0x[0-9a-f]{64}",h),"invalid submitted transaction hash")
         receipt,actual,block=wait_mined(self.rpc,h,row)
         self.check()
-        require(receipt["status"]=="0x1" and receipt["transactionHash"]==h==actual["hash"],"transaction failed: "+label)
+        require(receipt["status"]==expected_status and receipt["transactionHash"]==h==actual["hash"],"unexpected transaction outcome: "+label)
+        if expected_status=="0x0":
+            require(receipt["contractAddress"] is None and not receipt["logs"],"reverted transaction emitted state")
         require(isinstance(actual,dict) and isinstance(block,dict),"invalid transaction/block response")
         require(actual["blockHash"]==receipt["blockHash"]==block["hash"] and
                 actual["blockNumber"]==receipt["blockNumber"]==block["number"] and h in block["transactions"],"receipt/block mismatch")
@@ -168,7 +171,7 @@ class LocalNode:
         self.rows[-1]["runtimeSnapshots"]={expected:self.code(expected,receipt["blockNumber"])}
         return expected
 
-def experiment(out,descriptions,node):
+def experiment(out,descriptions,node,negative=False):
     maps={d["label"]:d for d in descriptions}
     accounts=[a.lower() for a in node.rpc("eth_accounts",[])]
     require(len(accounts)>=2,"missing local actors")
@@ -214,6 +217,25 @@ def experiment(out,descriptions,node):
     sigs=[signature(n,digest) for n in keys]
     payload=calldata("deploy(address,bytes32,address[5],bytes,uint256,uint256,bytes[5])",
         singleton,SINGLETON,array(owners),init,start,end,array(sigs))
+    if negative:
+        def bootstrap_state(block):
+            return {"factoryNonce":node.rpc("eth_getTransactionCount",[factory,block]),
+                "wallet":node.read(factory,"wallet()",block=block),"guard":node.read(factory,"guard()",block=block),
+                "record":node.read(factory,"record()",block=block),
+                "predictedCode":{a:node.code(a,block) for a in (wallet,guard,policy,stage)},
+                "sourceRuntime":node.code(source,block)}
+        for label,bad in (("reject-missing-bootstrap-signature",sigs[:4]+["0x"]),
+                          ("reject-swapped-bootstrap-signatures",[sigs[1],sigs[0],*sigs[2:]])):
+            previous=node.rows[-1]["block"]["number"]
+            before=bootstrap_state(previous)
+            require(before["wallet"]==addrword(ZERO) and before["guard"]==addrword(ZERO) and
+                before["record"]==word(0) and all(code=="0x" for code in before["predictedCode"].values()),"bootstrap negative initial state")
+            bad_payload=calldata("deploy(address,bytes32,address[5],bytes,uint256,uint256,bytes[5])",
+                singleton,SINGLETON,array(owners),init,start,end,array(bad))
+            rejected=node.send(label,relayer,bad_payload,factory,expected_status="0x0")
+            after=bootstrap_state(rejected["blockNumber"])
+            require(before==after,"bootstrap rollback mismatch")
+            node.rows[-1]["rollback"]={"beforeBlock":previous,"afterBlock":rejected["blockNumber"],"before":before,"after":after}
     receipt=node.send("atomic-bootstrap",relayer,payload,factory)
     block=receipt["blockNumber"]
     policy_hash=keccak(encode("string,uint256,address,address[3],bytes32[4]",
@@ -398,7 +420,7 @@ def verify_ancillary(out,maps,node,guard,asset,h,asset_hash,reserves,reserve_has
         node.read(reserves[10],"paid()",block=block)==word(0),"legacy reserve remains inactive")
     return {"addresses":addresses,"runtimeKeccak":hashes,"initialStateVerified":True,"observationBlock":block}
 
-def compose(out,descriptions,node,bootstrap):
+def compose(out,descriptions,node,bootstrap,negative=False):
     maps={d["label"]:d for d in descriptions}
     deployer,relayer=[a.lower() for a in node.rpc("eth_accounts",[])[:2]]
     guard=bootstrap["guard"];wallet=bootstrap["wallet"];h=bootstrap["runtimeKeccak"]["controller"]
@@ -458,6 +480,39 @@ def compose(out,descriptions,node,bootstrap):
     q="0x"+"".join(signature(n,digest)[2:] for _,n in signers)
     payload=calldata("execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
         guard,0,data,0,0,0,0,ZERO,ZERO,q)
+    if negative:
+        def binding_state(at):
+            return {"safeNonce":node.read(wallet,"nonce()",block=at),
+                "owners":node.read(wallet,"getOwners()",block=at),"threshold":node.read(wallet,"getThreshold()",block=at),
+                "epoch":node.read(guard,"epoch()",block=at),"token":node.read(guard,"token()",block=at),
+                "stage":node.read(guard,"genesisStage()",block=at),"manifest":node.read(guard,"genesisManifest()",block=at),
+                "registry":node.read(guard,"registry()",block=at),"active":node.read(guard,"transactionActive()",block=at),
+                "burnEnabled":node.read(asset,"burnEnabled()",block=at),
+                "supply":node.read(asset,"totalSupply()",block=at),
+                "balances":[node.read(asset,"balanceOf(address)",r,block=at) for r in [MARKETING,*reserves]],
+                "ancillaryCode":{a:node.code(a,at) for a in (
+                    create_address(create_address(guard,1),1),create_address(create_address(guard,1),2),
+                    create_address(reserves[5],1),create_address(reserves[6],1),
+                    create_address(create_address(create_address(deployer,1),1),1))}}
+        def safe_payload(d,s):
+            return calldata("execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
+                guard,0,d,0,0,0,0,ZERO,ZERO,s)
+        wrong_data=calldata("bindGenesis((address,bytes32,bytes32,address,uint256,uint256))",
+            tup(stage,plan,word(int(record,16)^1),MARKETING,from_time,from_time+3600))
+        wrong_digest=safe_digest(wallet,guard,wrong_data)
+        wrong_q="0x"+"".join(signature(n,wrong_digest)[2:] for _,n in signers)
+        for label,bad_payload in (("reject-two-owner-binding",safe_payload(data,q[:2+130*2])),
+                                  ("reject-wrong-record-binding",safe_payload(wrong_data,wrong_q))):
+            previous=node.rows[-1]["block"]["number"]
+            before=binding_state(previous)
+            require(before["safeNonce"]==word(0) and before["token"]==addrword(ZERO) and
+                before["burnEnabled"]==word(0) and before["registry"]==addrword(ZERO) and
+                before["active"]==word(0) and all(code=="0x" for code in before["ancillaryCode"].values()),"binding negative initial state")
+            rejected=node.send(label,relayer,bad_payload,wallet,expected_status="0x0")
+            after=binding_state(rejected["blockNumber"])
+            require(before==after,"binding rollback mismatch")
+            verify_balances(node,asset,reserves,rejected["blockNumber"])
+            node.rows[-1]["rollback"]={"beforeBlock":previous,"afterBlock":rejected["blockNumber"],"before":before,"after":after}
     binding_receipt=node.send("safe-genesis-binding",relayer,payload,wallet)
     bound_block=binding_receipt["blockNumber"]
     require(node.read(guard,"validateConfig()",block=bound_block)=="0x" and
@@ -494,11 +549,11 @@ def receipt_projection(rows):
         "blockNumber":r["block"]["number"],"timestamp":r["block"]["timestamp"],
         "runtimeSnapshots":r.get("runtimeSnapshots",{})} for r in rows]
 
-def execute_fresh(out,maps,path):
+def execute_fresh(out,maps,path,negative=False):
     with LocalNode() as node:
         try:
-            expected=experiment(out,maps,node)
-            composition=compose(out,maps,node,expected)
+            expected=experiment(out,maps,node,negative)
+            composition=compose(out,maps,node,expected,negative)
         finally:
             path.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
     return expected,composition,node.rows
@@ -514,6 +569,11 @@ def run(out,maps,checkout,directory):
     projection=receipt_projection(first)
     require(projection==receipt_projection(second),"receipt execution reproducibility mismatch")
     projection_digest=hashlib.sha256(json.dumps(projection,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    negative_path=directory/"negative-bootstrap-receipts.json"
+    neg_bootstrap,neg_composition,negative=execute_fresh(out,maps,negative_path,True)
+    rejected=[r for r in negative if r["receipt"]["status"]=="0x0"]
+    require(len(negative)==16 and len(rejected)==4 and all(r["rollback"]["before"]==r["rollback"]["after"] for r in rejected),"negative receipt coverage")
+    require(neg_bootstrap["wallet"]==expected["wallet"] and neg_composition["token"]==composition["token"],"recovery deployment addresses")
     report={"schema":"climb-v4-local-isolated-bootstrap-receipts-v2","checkout":checkout,
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO","chainId":CHAIN,
             "scope":"two fresh local London Anvil processes; no public finality or fees",
@@ -522,7 +582,11 @@ def run(out,maps,checkout,directory):
             "reproduction":{"freshNodeRuns":2,"transactionCount":len(second),
                 "receiptsSha256":hashlib.sha256(second_path.read_bytes()).hexdigest(),
                 "executionProjectionSha256":projection_digest,"exactExecutionMatch":True,
-                "blockHashEqualityRequired":False}}
+                "blockHashEqualityRequired":False},
+            "negativeExecution":{"transactionCount":len(negative),"failedCount":len(rejected),"successfulCount":12,
+                "receiptsSha256":hashlib.sha256(negative_path.read_bytes()).hexdigest(),
+                "rollbackVerified":True,"recoveryVerified":True,
+                "failedLabels":[r["label"] for r in rejected],"recoveredComposition":neg_composition}}
     (directory/"atomic-bootstrap-verification.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     print("V4_SUCCESSOR_ISOLATED_BOOTSTRAP_RECEIPTS",json.dumps(report,sort_keys=True),flush=True)
     return report
