@@ -6,8 +6,8 @@ import {mountPrivateFishingPanel} from './private-fishing-client-controls-panel.
 // One dedicated fixed-bank panel owns its admitted transport until exit.
 // Abort may be bound to logout or navigation by the trusted host.
 const active=new WeakSet(),activeScenes=new WeakSet(),activeCharacters=new WeakSet();
-export async function openPrivateFishingPanel({root,getAccessToken,signal,timeoutMs,visual=null}={}){
- if((signal!==undefined&&!(signal instanceof AbortSignal))||!root||typeof root!=='object'||!root.isConnected||active.has(root))
+export async function openPrivateFishingPanel({root,getAccessToken,signal,timeoutMs,visual=null,movement=false}={}){
+ if(typeof movement!=='boolean'||(signal!==undefined&&!(signal instanceof AbortSignal))||!root||typeof root!=='object'||!root.isConnected||active.has(root))
   throw Error('Dedicated connected fishing panel required');
  if(visual!==null&&(typeof visual?.scene?.add!=='function'||typeof visual.scene.remove!=='function'||visual.character?.parent!==null||typeof visual.draw!=='function'||activeScenes.has(visual.scene)||activeCharacters.has(visual.character)))
   throw Error('Dedicated unattached fishing character and scene required');
@@ -39,7 +39,7 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
    visual.scene.add(bank.group);
    visual.scene.add(visual.character);attached=true;
   }
-  panel=mountPrivateFishingPanel({root,transport,onClose:close,renderView(view){
+  panel=mountPrivateFishingPanel({root,transport,movement,onClose:close,renderView(view){
    if(!projection)return;
    projection.frame(view,performance.now());
    if(view.closed)detachVisual();
