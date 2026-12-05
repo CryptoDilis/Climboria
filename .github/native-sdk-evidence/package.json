@@ -1,0 +1,12 @@
+{
+  "name": "climboria-native-sdk-evidence",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
