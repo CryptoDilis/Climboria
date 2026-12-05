@@ -93,3 +93,16 @@ test('raw receipt substitution fails even under a newly signed digest if provena
  const failed=makeEvidence(checkout,changed);
  assert.throws(()=>check(failed,signed(failed),evidenceId(failed),keys,changed),/INVALID_RECEIPT_EVIDENCE/);
 });
+
+test('missing block-pinned ancillary snapshot is denied even under re-signed local provenance',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const receipts=JSON.parse(changed[7]);
+ const address=provenance.isolatedBootstrapReceipts.composition.ancillary.addresses.principal;
+ delete receipts[11].runtimeSnapshots[address];
+ changed[7]=Buffer.from(JSON.stringify(receipts));
+ provenance.isolatedBootstrapReceipts.receiptsSha256=createHash('sha256').update(changed[7]).digest('hex');
+ changed[6]=Buffer.from(JSON.stringify(provenance));
+ const d=makeEvidence(checkout,changed);
+ assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/ANCILLARY_RECEIPT_MISMATCH/);
+});
