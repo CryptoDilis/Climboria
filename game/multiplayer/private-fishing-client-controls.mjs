@@ -9,7 +9,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
   throw Error('Admitted fishing movement transport required');
  let closed=false,last=-1,lastSend=-Infinity,lastStatus=-Infinity,active=null,queued=null,error=null;
  let synchronized=false,needsInventory=true,recoveryRequired=false;
- let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false;
+ let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity;
  const HOLD_LIMIT_MS=5000;
  const confirmed=()=>movement?transport.readPosition():null;
  function canMove(s){return movement&&!closed&&!s.closed&&synchronized&&!!s.inventory&&s.phase==='idle'&&!recoveryRequired&&!queued&&!motion&&!!confirmed()&&(!active||active==='status');}
@@ -57,7 +57,14 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
    if(s.closed){close('fishing-session-closed');return false}
    if(active&&s.pending===null){
     const kind=active;active=null;
-    if(kind==='step'){motion='stop';if(s.lastError)held=null;}
+    if(kind==='step'){
+     motion='stop';
+     // A slow acknowledgement can arrive after the client pulse deadline.
+     // Give the server scheduler one tick opportunity after acknowledgement;
+     // server input expiry remains authoritative. Never replay the input.
+     stopAfter=s.lastError?now:Math.max(lastSend+150,now+50);
+     if(s.lastError)held=null;
+    }
     if(kind==='stop'){
      if(s.lastError){close('fishing-stop-unavailable');return false}
      motion='refresh';
@@ -65,6 +72,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
     if(kind==='position'&&motion==='refresh'){
      const p=confirmed()?.position,advanced=p&&stepOrigin&&Math.hypot(p.x-stepOrigin.x,p.z-stepOrigin.z)>.01;
      motion=null;direction=null;stepOrigin=null;
+     if(!s.lastError&&!advanced)error='fishing-step-not-moved';
      if(held&&!s.lastError&&advanced&&s.phase==='idle'&&!recoveryRequired){
       direction={x:held.x,z:held.z};motion='queued';continuation=true;
      }else held=null;
@@ -81,7 +89,7 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
      needsInventory=!s.inventory;
     }
    }
-   if(s.pending!==null||now-lastSend<(motion==='stop'?150:100)){draw();return !closed}
+   if(s.pending!==null||now-lastSend<(motion==='stop'?150:100)||motion==='stop'&&now<stopAfter){draw();return !closed}
    if(!synchronized){send('status',now)}
    else if(motion==='stop'){sendInput('stop',now,0,0)}
    else if(motion==='refresh'){send('position',now)}
