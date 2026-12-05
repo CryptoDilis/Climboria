@@ -124,3 +124,16 @@ test('blur and hold expiry stop continuation without dropping neutral input',()=
  const g=fixture(true);movementReady(g);g.ui.hold(1,0);g.frame(400);g.reply({ok:true});
  g.frame(5300);assert.equal(g.sent.at(-1).x,0);assert.equal(g.ui.read().held,null);
 });
+
+test('quick release retains initial tap and publishes hold atomically',()=>{
+ const f=fixture(true);movementReady(f);
+ assert.equal(f.ui.hold(1,0).ok,true);
+ assert.deepEqual(f.ui.read().held,{x:1,z:0});
+ f.ui.release();assert.equal(f.ui.read().motion,'queued');
+ f.frame(400);assert.equal(f.sent.at(-1).x,.5);
+ f.reply({ok:true});f.frame(550);assert.equal(f.sent.at(-1).x,0);
+ f.reply({ok:true});f.frame(650);
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435},observedAtMs:1400});
+ f.frame(750);assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='input'&&p.x!==0).length,1);
+});
