@@ -31,7 +31,7 @@ test('invalid spawn, clip and frame clock fail closed',()=>{
  assert.equal(f.character.visible,false);
 });
 
-import {buildPrivateFishingBank} from './private-fishing-bank-scene.mjs';
+import {buildPrivateFishingBank,createPrivateFishingBank} from './private-fishing-bank-scene.mjs';
 import {authoredJarrellFreshwaterFishingSites,sampleJarrellTerrain} from './jarrell-terrain-reference.mjs';
 test('bounded bank mesh uses the exact authored terrain vertices and diagonal',()=>{
  for(const site of authoredJarrellFreshwaterFishingSites()){
@@ -42,4 +42,23 @@ test('bounded bank mesh uses the exact authored terrain vertices and diagonal',(
   assert.ok(patch.vertices.some((y,i)=>i%3===1&&y<0));
   assert.throws(()=>buildPrivateFishingBank({...site,x:site.x+1}));
  }
+});
+
+test('fishing bank detaches and disposes once using legacy scene graph methods',()=>{
+ const disposed=[];
+ class Group{
+  constructor(){this.children=[];this.parent=null;}
+  add(child){this.children.push(child);child.parent=this;}
+  remove(child){this.children=this.children.filter(x=>x!==child);child.parent=null;}
+ }
+ class Resource{dispose(){disposed.push(this)}}
+ class Geometry extends Resource{setAttribute(){}setIndex(){}computeVertexNormals(){}}
+ class Mesh{constructor(){this.parent=null;this.rotation={};this.position={set(){}}}}
+ const T={Group,BufferGeometry:Geometry,PlaneGeometry:Geometry,Float32BufferAttribute:class{},
+  MeshStandardMaterial:Resource,Mesh};
+ const scene=new Group(),bank=createPrivateFishingBank({T,site:authoredJarrellFreshwaterFishingSites()[0]});
+ scene.add(bank.group);assert.equal(bank.group.children.length,2);
+ bank.close();bank.close();
+ assert.equal(bank.group.parent,null);assert.equal(bank.group.children.length,0);
+ assert.equal(scene.children.length,0);assert.equal(disposed.length,4);
 });
