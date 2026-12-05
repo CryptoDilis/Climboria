@@ -3,7 +3,7 @@ import {buildNpcActivityClips} from '../npc/npc-activity-clips.mjs';
 // Server-confirmed bank rendering only. No movement command, client bite timer, catch
 // proof or local inventory mutation. Reuse the admitted spawn and existing rig.
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
-export function bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip=null,reelClip=null,loopRepeat,footOffset=0,dispose=()=>{}}={}){
+export function bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip=null,reelClip=null,sprintClip=null,loopRepeat,footOffset=0,dispose=()=>{}}={}){
  if(typeof character?.position?.set!=='function'||!point(position)||!point(site)||
     Math.hypot(position.x-site.x,position.z-site.z)>5||
     !Number.isFinite(footOffset)||Math.abs(footOffset)>10||
@@ -11,10 +11,11 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
     clip?.name!=='NPC_Fish'||!Number.isFinite(clip.duration)||clip.duration<=0||!clip.tracks?.length||
     (walkClip!==null&&(walkClip.name!=='NPC_BankWalk'||!Number.isFinite(walkClip.duration)||walkClip.duration<=0||!walkClip.tracks?.length))||
     (reelClip!==null&&(reelClip.name!=='NPC_BankReel'||!Number.isFinite(reelClip.duration)||reelClip.duration<=0||reelClip.duration>1||!reelClip.tracks?.length))||
+    (sprintClip!==null&&(sprintClip.name!=='NPC_BankSprint'||!Number.isFinite(sprintClip.duration)||sprintClip.duration<=0||sprintClip.duration>.5||!sprintClip.tracks?.length))||
     loopRepeat===undefined||typeof dispose!=='function')
   throw Error('Dedicated admitted fishing rig and bank required');
  const spawn=Object.freeze({x:position.x,y:position.y,z:position.z});
- let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0,current=spawn,activeName=null,lastDisplacement=-Infinity,lastReel=0,reelUntil=-Infinity;
+ let closed=false,active=null,last=null,lastUpdate=null,seconds=0,revision=0,current=spawn,activeName=null,lastDisplacement=-Infinity,lastReel=0,reelUntil=-Infinity,lastSprint=0,sprintUntil=-Infinity;
  character.visible=false;
  function stop(){
   if(!active)return;
@@ -32,13 +33,15 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
   last=now;
   const reelEvent=Number.isSafeInteger(view?.reelPresentation)&&view.reelPresentation>lastReel;
   if(reelEvent)lastReel=view.reelPresentation;
+  const sprintEvent=Number.isSafeInteger(view?.sprintPresentation)&&view.sprintPresentation>lastSprint;
+  if(sprintEvent)lastSprint=view.sprintPresentation;
   if(!view||!['idle','waiting','bite'].includes(view.phase)){
-   character.visible=false;lastDisplacement=-Infinity;reelUntil=-Infinity;stop();return false;
+   character.visible=false;lastDisplacement=-Infinity;reelUntil=-Infinity;sprintUntil=-Infinity;stop();return false;
   }
   try{
    const p=view.movement?view.position:spawn;
    if(!point(p)||Math.abs(p.x-site.x)>8.000001||Math.abs(p.z-site.z)>8.000001){
-    character.visible=false;lastDisplacement=-Infinity;reelUntil=-Infinity;stop();return false;
+    character.visible=false;lastDisplacement=-Infinity;reelUntil=-Infinity;sprintUntil=-Infinity;stop();return false;
    }
    const heldMotion=view.phase==='idle'&&view.movement&&view.held&&view.motion;
    if(!heldMotion)lastDisplacement=-Infinity;
@@ -55,7 +58,10 @@ export function bindPrivateFishingCharacter({character,position,site,mixer,clip,
     view.catchResult?.pending===false;
    if(!reelAllowed)reelUntil=-Infinity;
    else if(reelEvent)reelUntil=now+reelClip.duration*1000;
-   const next=view.phase==='idle'?(walking?walkClip:reelAllowed&&now<reelUntil?reelClip:null):clip;
+   const sprintAllowed=!!sprintClip&&view.phase==='idle'&&view.movement&&!view.motion&&!view.held&&!view.queued&&!view.error;
+   if(!sprintAllowed||reelEvent)sprintUntil=-Infinity;
+   else if(sprintEvent)sprintUntil=now+sprintClip.duration*1000;
+   const next=view.phase==='idle'?(walking?walkClip:sprintAllowed&&now<sprintUntil?sprintClip:reelAllowed&&now<reelUntil?reelClip:null):clip;
    if(!next){stop();return true}
    if(activeName!==next.name){
     stop();active=mixer.clipAction(next);activeName=next.name;active.reset().setLoop(loopRepeat,Infinity).play();
@@ -75,9 +81,9 @@ export function createPrivateFishingCharacter({T,character,rig,position,site,foo
   throw Error('Dedicated fishing character required');
  let descendant=false;character.traverse(node=>{if(node===rig)descendant=true});
  if(!descendant)throw Error('Fishing rig must belong to character');
- const [clip,walkClip,reelClip]=buildNpcActivityClips(T,rig,undefined,['NPC_Fish','NPC_BankWalk','NPC_BankReel']);
+ const [clip,walkClip,reelClip,sprintClip]=buildNpcActivityClips(T,rig,undefined,['NPC_Fish','NPC_BankWalk','NPC_BankReel','NPC_BankSprint']);
  const mixer=new T.AnimationMixer(rig);
- try{return bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip,reelClip,loopRepeat:T.LoopRepeat,footOffset,
+ try{return bindPrivateFishingCharacter({character,position,site,mixer,clip,walkClip,reelClip,sprintClip,loopRepeat:T.LoopRepeat,footOffset,
   dispose:()=>mixer.uncacheRoot(rig)})}
  catch(error){mixer.stopAllAction();mixer.uncacheRoot(rig);throw error}
 }
