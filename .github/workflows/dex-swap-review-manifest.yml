@@ -1,0 +1,30 @@
+name: DEX Swap Review Manifest
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/native-sdk-evidence/**"
+      - ".github/workflows/dex-swap-native-sdk-evidence.yml"
+      - ".github/workflows/dex-swap-review-manifest.yml"
+      - "docs/DEX_SWAP_NATIVE_BYTE_CANDIDATE_REVIEW_PACKET.md"
+      - "docs/DEX_SWAP_EXECUTION_SETTLEMENT_STATE_MACHINE.md"
+      - "dex/swap-proxy/src/transaction-validation.mjs"
+      - "dex/swap-proxy/test/solana-v0-fixture.mjs"
+      - "swap-config.js"
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Test manifest verification
+        run: node --test .github/native-sdk-evidence/verify-review-manifest.test.mjs
+      - name: Compare current source bytes to frozen review manifest
+        run: node .github/native-sdk-evidence/verify-review-manifest.mjs
