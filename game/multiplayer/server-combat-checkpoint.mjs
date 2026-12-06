@@ -54,7 +54,8 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   })}catch{return invalid('room-fence-unavailable')}
  }
  async function verifyFence(tx,epoch){
-  return epoch===null||(validEpoch(epoch)&&await tx.get(fenceKey)===epoch);
+  const current=await tx.get(fenceKey);
+  return epoch===null?current===undefined:validEpoch(epoch)&&current===epoch;
  }
  async function checkFence(epoch){
   try{return await storage.transaction(tx=>verifyFence(tx,epoch))}catch{return false}
