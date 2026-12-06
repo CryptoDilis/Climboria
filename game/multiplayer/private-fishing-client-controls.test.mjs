@@ -166,3 +166,16 @@ test('denied reel never emits a successful presentation event',()=>{
  assert.equal(f.ui.read().reelPresentation,0);
  assert.equal(f.ui.read().catchResult,null);
 });
+
+test('depleted stamina is refreshed by bounded idle server reads without local regeneration',()=>{
+ const f=fixture(true);
+ f.frame(0);f.reply({ok:true,phase:'idle'});
+ f.frame(100);f.reply(bag());f.frame(200);
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1000,stamina:38,sprintExhausted:true});
+ f.frame(300);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(500);assert.equal(f.sent.at(-1).type,'status');f.reply({ok:true,phase:'idle'});
+ f.frame(600);assert.equal(f.ui.read().stamina.stamina,38);
+ f.frame(700);assert.equal(f.sent.at(-1).type,'position');
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1500,stamina:42,sprintExhausted:false});
+ f.frame(800);assert.equal(f.ui.read().stamina.stamina,42);assert.equal(f.ui.read().stamina.sprintExhausted,false);
+});

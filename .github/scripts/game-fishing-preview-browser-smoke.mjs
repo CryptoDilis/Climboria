@@ -147,6 +147,9 @@ async function run(id,mobile){
    }
   };
   await field('inventory','No fish');await field('status','Ready to fish');
+  await field('stamina','200.0 / 200');
+  assert.equal(await page.evaluate(()=>qa.read().stamina.sprintExhausted),false);
+  assert.equal(await page.locator('meter[aria-label="Server stamina"]').evaluate(m=>m.value),200);
   const geometry=await page.evaluate(()=>({g:qa.geometry(),v:qa.visual()}));
   assert.ok(geometry.g.visible&&geometry.g.attached&&geometry.g.meshes>0&&geometry.g.triangles>0);
   assert.equal(geometry.g.bank,true);assert.equal(geometry.g.water,true);assert.equal(geometry.g.rod,false);assert.equal(geometry.g.line,false);assert.equal(geometry.g.float,false);
@@ -197,6 +200,7 @@ async function run(id,mobile){
   assert.equal(held.walk.legChanged,true,'actual Jarrell leg bone must change');
   assert.equal(held.v.clipName,null,'walking clip must stop after release');
   assert.deepEqual(held.p,held.v.position);
+  await field('stamina','200.0 / 200');
   assert.equal(held.g.x,held.p.x);assert.equal(held.g.z,held.p.z);
   const sent=sockets[0].inputs.slice(inputsBefore);
   assert.ok(sent.length>=4&&sent.length%2===0,'each held step has a paired neutral input');
