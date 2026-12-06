@@ -16,7 +16,7 @@ function fixture(reverse=false){
  const receipt={...base,from,to,status:"0x1",contractAddress:null,gasUsed:"0x5208",effectiveGasPrice:"0x2",l1Fee:"0x10",logs:[log(sellToken,from,to,1000000,"0x2"),log(buyToken,to,from,100,"0x3")]};
  const evidence={chainId:"0x2105",receipt,transaction:{chainId:"0x2105",hash:transactionHash,from,to,input:expected.input,value:"0x0",blockHash,blockNumber,transactionIndex,gas:"0x10000"},
  canonicalBlock:{number:blockNumber,hash:blockHash,transactions:[transactionHash]},finalizedBlock:{number:"0x11",hash:h("5")}};
- const balances={scope:"transaction-local",transactionHash,blockHash,taker:from,sellToken,buyToken,sellBefore:"2000000",sellAfter:"1000000",buyBefore:"20",buyAfter:"120"};
+ const balances={scope:"transaction-local",chainId:8453,transactionHash,blockHash,blockNumber,transactionIndex,taker:from,sellToken,buyToken,sellBefore:"2000000",sellAfter:"1000000",buyBefore:"20",buyAfter:"120"};
  return {input,expected,evidence,balances,fees:{maxKnownFeeWei:"50000"}};
 }
 const run=f=>inspectBaseSettlementCandidate(f.input,f.expected,f.evidence,f.balances,f.fees);
@@ -25,6 +25,7 @@ for(const reverse of [false,true])test("consistent synthetic amounts "+reverse,(
  assert.equal(result.reportedKnownFeeSubtotalWei,"42016");
  assert.equal(result.reportedSoldRaw,"1000000");assert.equal(result.reportedBoughtRaw,"100");
  assert.equal(result.reportedBalanceDeltasMatch,true);
+ assert.equal(result.reportedBalancePositionMatches,true);
  for(const k of ["tokenSettlementVerified","executionReady","executable","receiptFinalityVerified","allInFeeVerified","operatorFeeVerified","transactionLocalBalanceAuthenticated"])assert.equal(result[k],false);
 });
 for(const [name,mutate] of [
@@ -42,6 +43,14 @@ for(const [name,mutate] of [
  ["no transfer logs",f=>f.evidence.receipt.logs=[]],
  ["block-wide balance",f=>f.balances.scope="block"],
  ["wrong balance block",f=>f.balances.blockHash=h("9")],
+ ["wrong balance chain",f=>f.balances.chainId=1],
+ ["missing balance chain",f=>delete f.balances.chainId],
+ ["wrong balance height",f=>f.balances.blockNumber="0x11"],
+ ["missing balance height",f=>delete f.balances.blockNumber],
+ ["wrong transaction position",f=>f.balances.transactionIndex="0x1"],
+ ["missing transaction position",f=>delete f.balances.transactionIndex],
+ ["noncanonical balance position",f=>f.balances.transactionIndex="0x00"],
+ ["array masquerading as balance witness",f=>f.balances=Object.assign([],f.balances)],
  ["balance mismatch",f=>f.balances.buyAfter="121"],
  ["missing L1 fee",f=>delete f.evidence.receipt.l1Fee],
  ["fee cap too low",f=>f.fees.maxKnownFeeWei="42015"],
