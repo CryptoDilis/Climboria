@@ -286,6 +286,8 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  if(!c||c.schema!=='climb-v4-local-combined-governance-experiment-v1'||
     c.scope!=='LOCAL_EXPERIMENT_CANONICAL_ADMISSION_DENIED'||c.authorization!==false||c.checkout!==x.checkout||
     c.receiptsSha256!==x.combinedGovernanceReceipts||c.transactionCount!==16||c.expectedReverts!==4||combined.length!==16||
+    c.readOnlyFrozenAdmissionProbe?.positive!==1||c.readOnlyFrozenAdmissionProbe?.negative!==4||
+    c.readOnlyFrozenAdmissionProbe?.authorization!==false||c.readOnlyFrozenAdmissionProbe?.stateUnchanged!==true||
     !nonzeroHex(c.tokenSourceSha256,32)||!nonzeroHex(c.stageSourceSha256,32)||
     c.sameAllocation!==true||c.onlyGovernanceReserveRuntimeChanges!==true||c.canonicalAdmissionRejected!==true||
     c.allTransfersRemainGated!==true||!isHash(c.stageRuntimeKeccak)||!isHash(c.tokenRuntime)||!isHash(c.tokenManifest)||
