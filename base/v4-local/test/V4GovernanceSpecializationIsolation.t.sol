@@ -341,8 +341,6 @@ contract V4GovernanceSpecializationDifferentialTest {
         }
         require(t.h.balanceOf(RECIPIENT)==0&&t.h.balanceOf(address(t.p))==1000&&t.h.balanceOf(address(t.q))==1000,"mutation balance");
         require(t.milestone.spent()==0&&t.dao.spent()==0,"mutation spent");
-        (address vault,)=t.h.registry().consumed(t.m.evidence);
-        require(vault==address(0),"mutation evidence");
     }
     function _mutationScenario(bool specialized) private {
         Scenario memory t=_prepare(specialized);
@@ -351,6 +349,8 @@ contract V4GovernanceSpecializationDifferentialTest {
         vm.etch(registry,hex"00");
         _assertBothDenied(t);
         vm.etch(registry,original);
+        (address restoredVault,)=t.h.registry().consumed(t.m.evidence);
+        require(restoredVault==address(0),"registry mutation evidence");
         bytes memory mcode=address(t.milestone).code;
         bytes memory dcode=address(t.dao).code;
         vm.etch(address(t.milestone),hex"00");
