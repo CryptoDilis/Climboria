@@ -76,7 +76,12 @@ async function observe(expected,endpoint,fetchImpl,signal){
  const evidenceKey=(candidate,tx,rc)=>JSON.stringify([candidate.blockHash,candidate.blockNumber,rc.transactionIndex,tx.gas,rc.gasUsed,rc.effectiveGasPrice,receiptDetails(rc)]);
  const key=evidenceKey(candidate,transaction,receipt);
  if(key!==evidenceKey(fenced,finalTransaction,finalReceipt))throw Error("Receipt changed during observation");
- return {candidate:fenced,key};
+ return {candidate:fenced,key,checkpoint:{number:finalizedBlock.number,hash:finalizedBlock.hash},async readCommonCheckpoint(number){
+  const block=await rpc("eth_getBlockByNumber",[number,false]);
+  if(!block||block.number!==number||typeof block.hash!=="string"||!hash.test(block.hash)||/^0x0{64}$/.test(block.hash))throw Error("Invalid common finalized checkpoint");
+  if(await rpc("eth_chainId",[])!==chainId)throw Error("RPC chain changed");
+  return block.hash;
+ }};
 }
 export async function corroborateBaseReceipt(expected,{authorized=false,fetchImpl=(url,opts)=>globalThis.fetch(url,opts),signal}={}){
  if(BASE_EXECUTION_ENABLED!==false||authorized!==true)throw Error("Explicit read-only receipt opt-in required");
@@ -91,9 +96,15 @@ export async function corroborateBaseReceipt(expected,{authorized=false,fetchImp
  try{
   const [first,second]=await Promise.all(HOSTS.map(host=>observe(snapshot,host,fetchImpl,requestSignal)));
   if(first.key!==second.key)throw Error("Public RPC receipt mismatch");
+  // Compare both providers at the lower original finalized height, even if
+  // their finalized tags differ. Agreement is not an ancestry proof.
+  const common=BigInt(first.checkpoint.number)<=BigInt(second.checkpoint.number)?first.checkpoint:second.checkpoint;
+  const [firstHash,secondHash]=await Promise.all([first.readCommonCheckpoint(common.number),second.readCommonCheckpoint(common.number)]);
+  if(firstHash!==common.hash||secondHash!==common.hash||
+    (first.checkpoint.number===second.checkpoint.number&&first.checkpoint.hash!==second.checkpoint.hash))throw Error("Public RPC finalized checkpoint mismatch");
   requestSignal.throwIfAborted();
   return Object.freeze({chainId:8453,transactionHash:snapshot.transactionHash,blockHash:first.candidate.blockHash,blockNumber:first.candidate.blockNumber,
-   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,reportedFinalizedCheckpointStable:true,
+   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,reportedFinalizedCheckpointStable:true,reportedCommonFinalizedCheckpointMatched:true,reportedCommonFinalizedBlockNumber:common.number,reportedCommonFinalizedBlockHash:common.hash,
    observationOnly:true,executable:false,executionReady:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
    walletAuthorizationVerified:false,providerIndependenceVerified:false,allInFeeVerified:false,operatorFeeVerified:false});
  }finally{controller.abort();}
