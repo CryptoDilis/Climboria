@@ -266,7 +266,9 @@ test('combined governance evidence cannot be re-signed as authorization or falsi
  };
  c.authorization=true;
  assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
- c.authorization=false;c.constructionGasReduction+=1;
+ c.authorization=false;c.readOnlyFrozenAdmissionProbe.authorization=true;
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
+ c.readOnlyFrozenAdmissionProbe.authorization=false;c.constructionGasReduction+=1;
  assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
 });
 test('re-signed combined evidence cannot hide canonical admission or mutate unrelated reserve runtime',()=>{
