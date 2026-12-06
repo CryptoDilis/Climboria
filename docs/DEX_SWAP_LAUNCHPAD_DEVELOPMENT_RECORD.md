@@ -4664,3 +4664,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) head `367aef52097a8a0a453e60fbcf2d7c5221e43a6a`: 5/5 workflows successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47652222683/job/146090645377) confirms browser signature step passed. Main advanced nine Game-only commits; reconcile preserving them.
 - Added `docs/DEX_SWAP_NATIVE_BYTE_CANDIDATE_REVIEW_PACKET.md` with pinned source links, independent reviewer assignments, evidence limits and non-broadcast interoperability plan. Review not yet performed; native release remains NO-GO. New exact-head CI pending.
 - NEXT: verify mergeability and CI, obtain independent reports and reproduce findings. DEX/Swap only.
+
+
+### 2026-12-06 UTC — R4m merged; R4n frozen source manifest
+
+- PR [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) merged as `93cefd6e8846b7167ae8e0b0e12ed6174e0bc532` after five successful workflows on head `c43d6b2de6c6859135bf943daff5c66be2443ef7` ([browser job](https://github.com/CryptoDilis/Climboria/actions/runs/47652569427/job/146091691903)). Latest main had 24 non-overlapping Game commits; preserved by GitHub squash merge. Combined main CI not yet independently verified.
+- Added 17 exact Git blob identities at frozen target `367aef52097a8a0a453e60fbcf2d7c5221e43a6a` and review intake instructions to `docs/DEX_SWAP_NATIVE_BYTE_CANDIDATE_REVIEW_PACKET.md`. No independent reviewer reports yet, no actual wallets, no production gate changes. Source identity is not release approval.
+- NEXT: verify docs PR and merged-main checks; collect independent reports, reproduce findings, retain quote-only constraints. DEX/Swap only.
