@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {execFileSync} from 'node:child_process';
+import {keccak256} from './local_evidence_keccak.mjs';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -285,5 +287,29 @@ test('re-signed combined evidence cannot hide canonical admission or mutate unre
  const a=c.reserveAddresses[0],code='0x00';
  receipts[10].runtimeSnapshots[a]=code;receipts[15].runtimeSnapshots[a]=code;
  c.runtimeSha256[a]=createHash('sha256').update(Buffer.from('00','hex')).digest('hex');
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
+});
+
+test('independent offline Ethereum Keccak matches known vectors and Foundry cast across sponge boundaries',()=>{
+ assert.equal(keccak256(Buffer.alloc(0)),'0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+ assert.equal(keccak256(Buffer.from('abc')),'0x4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45');
+ for(const n of [135,136,137,272,4096]){
+  const input=Buffer.alloc(n,0xab);
+  assert.equal(keccak256(input),execFileSync('cast',['keccak','0x'+input.toString('hex')],{encoding:'utf8'}).trim());
+ }
+});
+test('unanimous re-signing cannot replace combined Keccak runtime identities',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const p=JSON.parse(changed[6]),c=p.combinedGovernanceExperiment;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(p));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ for(const key of ['alternateFactoryRuntimeKeccak','stageRuntimeKeccak','tokenRuntime']){
+  const original=c[key];c[key]='0x'+'a'.repeat(64);
+  assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);c[key]=original;
+ }
+ c.reserveRuntimeKeccak[5]='0x'+'b'.repeat(64);
  assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
 });
