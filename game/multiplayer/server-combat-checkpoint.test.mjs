@@ -87,3 +87,35 @@ test('second write failure aborts the entire hit checkpoint transaction',async()
  assert.equal((await store.saveBatch(changed)).ok,true);
  for(const accountId of [A,B])assert.equal((await store.load(accountId)).checkpoint.hp,490);
 });
+
+test('concurrent room epoch allocation is monotonic and stale writes are rejected atomically',async()=>{
+ const storage=fakeStorage(),first=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs}),second=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const [a,b]=await Promise.all([first.acquireFence(),second.acquireFence()]);
+ assert.deepEqual([a,b],[{ok:true,epoch:1},{ok:true,epoch:2}]);
+ const rows=[A,B].map(accountId=>({accountId,expectedRevision:0,checkpoint:checkpoint(accountId)}));
+ assert.equal((await first.saveBatch(rows,{epoch:a.epoch})).reason,'room-fence-lost');
+ assert.equal((await second.saveBatch(rows,{epoch:b.epoch})).ok,true);
+ assert.equal((await first.load(A,a.epoch)).reason,'room-fence-lost');
+ assert.equal((await second.load(A,b.epoch)).revision,1);
+});
+test('failed epoch allocation leaves existing owner and checkpoint intact',async()=>{
+ let fail=false;
+ const storage=fakeStorage({failPut:key=>fail&&key.startsWith('game:combat:fence:')});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const {epoch}=await store.acquireFence();
+ assert.equal((await store.saveBatch([{accountId:A,expectedRevision:0,checkpoint:checkpoint()}],{epoch})).ok,true);
+ fail=true;
+ assert.equal((await store.acquireFence()).reason,'room-fence-unavailable');
+ assert.equal(await store.checkFence(epoch),true);
+ assert.equal((await store.load(A,epoch)).checkpoint.hp,495);
+});
+test('room epochs are isolated by room and reject malformed epoch values',async()=>{
+ const storage=fakeStorage(),one=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const other=createCombatCheckpointStore({storage,roomId:'other-arena',clock:()=>nowMs});
+ assert.equal((await one.acquireFence()).epoch,1);
+ assert.equal((await one.acquireFence()).epoch,2);
+ assert.equal((await other.acquireFence()).epoch,1);
+ assert.equal(await one.checkFence(2),true);
+ assert.equal(await other.checkFence(1),true);
+ for(const invalid of [0,-1,1.5,'2',NaN,Infinity,null])assert.equal(await one.checkFence(invalid),false);
+});
