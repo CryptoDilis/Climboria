@@ -9,12 +9,13 @@ const roomId='test-room',A='session_1111111111111111',B='session_222222222222222
 const X='account_1111111111111111',Y='account_2222222222222222';
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 function fakeStorage(){
- let data=new Map(),queue=Promise.resolve(),fail=false,failReads=false,hold=null,transactions=0;
+ let data=new Map(),queue=Promise.resolve(),fail=false,failReads=false,hold=null,transactions=0,writes=0;
  return {
   failWrites(v){fail=v},
   failReads(v){failReads=v},
   holdWrite(){const entered=deferred(),release=deferred();hold={entered,release};return {entered:entered.promise,release:release.resolve}},
   transactionCount(){return transactions},
+  writeCount(){return writes},
   transaction(fn){
    transactions++;
    const task=queue.then(async()=>{
@@ -22,6 +23,7 @@ function fakeStorage(){
     const result=await fn({get:async k=>{if(failReads)throw Error('read failure');return draft.get(k)},put:async(k,v)=>{
      if(hold){const gate=hold;hold=null;gate.entered.resolve();await gate.release.promise}
      if(fail&&k.endsWith(':'+Y))throw Error('write failure');
+     writes++;
      draft.set(k,structuredClone(v));
     }});
     data=draft;return result;
@@ -368,4 +370,22 @@ test('fenced unknown-session snapshot still detects lost room authority',async()
  const next=create(null,false,true,1);
  assert.ok((await next.join({sessionId:C,accountId:Y})).ok);
  assert.equal((await room.readSnapshot(C)).reason,'room-quarantined');
+});
+
+test('fenced idle ticks skip unchanged rows and persist moving player for restart',async()=>{
+ const {create,storage,at}=fixture(),room=create(null,false,true,0);
+ await joinTwo(room);
+ const before=storage.writeCount();
+ at(40100);assert.ok((await room.tick()).ok);
+ assert.equal(storage.writeCount(),before);
+ assert.ok((await room.input(B,{x:1,z:0,sequence:0,sprint:true})).ok);
+ at(40200);assert.ok((await room.tick()).ok);
+ assert.equal(storage.writeCount(),before+1);
+ const moved=(await room.readSnapshot(B)).snapshot;
+ assert.ok(moved.position.x>200);
+ const fresh=create(null,false,true,1);
+ await joinTwo(fresh);
+ assert.deepEqual((await fresh.readSnapshot(B)).snapshot.position,moved.position);
+ assert.equal((await fresh.readSnapshot(B)).snapshot.stamina,moved.stamina);
+ assert.equal((await room.tick()).reason,'room-quarantined');
 });
