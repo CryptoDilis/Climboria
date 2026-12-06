@@ -167,12 +167,19 @@ contract V4GovernanceSpecializationIsolationTest {
 /** Synthetic token/controller fixture; no production authority or assets. */
 contract V4SpecializationHarness is IV4DistributionControl {
     V4SharedEvidenceLocal public override registry;
-    uint256 public constant override epoch=1;
+    uint256 public override epoch=1;
+    uint256 private context=2;
+    bool private blockedRecipient;
+    bool private invalidConfig;
     mapping(address=>uint256) public balanceOf;
     bool public failTransfer;
-    function validateConfig() external pure override {}
-    function recipientAllowed(address a) external pure override returns(bool){return a==address(0x123456);}
-    function expenseContext(address) external pure override returns(uint256){return 2;}
+    error Denied();
+    function validateConfig() external view override {if(invalidConfig)revert Denied();}
+    function recipientAllowed(address a) external view override returns(bool){return !blockedRecipient&&a==address(0x123456);}
+    function expenseContext(address) external view override returns(uint256){return context;}
+    function setSecurityState(uint256 e,uint256 c,bool blocked,bool invalid) external {
+        epoch=e;context=c;blockedRecipient=blocked;invalidConfig=invalid;
+    }
     function transfer(address to,uint256 amount) external returns(bool){
         if(failTransfer)return false;
         balanceOf[msg.sender]-=amount;balanceOf[to]+=amount;return true;
@@ -375,6 +382,37 @@ contract V4GovernanceSpecializationDifferentialTest {
         vm.chainId(31337);
         _mutationScenario(false);
         _mutationScenario(true);
+    }
+
+    function _assertUnconsumed(Scenario memory t) private view {
+        (address vault,bytes32 proposal)=t.h.registry().consumed(t.m.evidence);
+        require(vault==address(0)&&proposal==0,"stale context evidence consumed");
+        (,uint8 state)=t.milestone.approvals(t.milestone.digest(t.m));
+        require(state==1&&!t.milestone.usedEvidence(t.m.evidence)&&!t.milestone.usedMilestone(t.m.milestone),"stale milestone state");
+        require(!t.dao.consumed(t.id)&&!t.dao.usedEvidence(t.d.evidence),"stale DAO state");
+    }
+    function _contextScenario(bool specialized) private {
+        Scenario memory t=_prepare(specialized);
+        t.h.setSecurityState(2,2,false,false);
+        _assertBothDenied(t);_assertUnconsumed(t);
+        t.h.setSecurityState(1,4,false,false);
+        _assertBothDenied(t);_assertUnconsumed(t);
+        t.h.setSecurityState(1,3,false,false);
+        _assertBothDenied(t);_assertUnconsumed(t);
+        t.h.setSecurityState(1,2,true,false);
+        _assertBothDenied(t);_assertUnconsumed(t);
+        t.h.setSecurityState(1,2,false,true);
+        _assertBothDenied(t);_assertUnconsumed(t);
+        t.h.setSecurityState(1,2,false,false);
+        t.h.canonicalDaoPay(t.q,t.d);
+        require(t.dao.spent()==20&&t.h.balanceOf(RECIPIENT)==20,"restored context recovery");
+        (address vault,bytes32 id)=t.h.registry().consumed(t.d.evidence);
+        require(vault==address(t.q)&&id==t.id,"restored evidence");
+    }
+    function testCanonicalAndSpecializedRejectStaleSecurityContext() external {
+        vm.chainId(31337);
+        _contextScenario(false);
+        _contextScenario(true);
     }
 
 }
