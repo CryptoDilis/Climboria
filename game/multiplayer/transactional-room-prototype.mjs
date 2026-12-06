@@ -17,9 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
-    typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
+    typeof roomFencing!=='boolean'||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
  const movement=new ServerGroundMovement({roomId,clock,spawn,sampleWalkableGround,collision});
  let weaponDamage=null;
@@ -27,6 +27,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
  const store=createCombatCheckpointStore({storage,roomId,clock});
  const sessions=new Map(),active=new Map(),revisions=new Map();
+ let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
  function fail(){quarantined=true;return deny('room-quarantined')}
  function enqueue(operation){
@@ -35,7 +36,10 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   pending++;
   const task=tail.then(async()=>{
    if(quarantined)return deny('room-quarantined');
-   try{return await operation()}catch{return fail()}
+   try{
+    if(roomFencing&&epoch!==null&&!await store.checkFence(epoch))return fail();
+    return await operation()
+   }catch{return fail()}
   }).finally(()=>{pending--});
   tail=task.then(()=>{},()=>{});return task;
  }
@@ -47,7 +51,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    batch.push({accountId,expectedRevision:revision,checkpoint});
   }
   if(!batch.length)return true;
-  const saved=await store.saveBatch(batch,checks);
+  const saved=await store.saveBatch(batch,{...checks,epoch});
   if(!saved.ok||batch.some(row=>saved.revisions?.[row.accountId]!==row.expectedRevision+1))return false;
   for(const row of batch)revisions.set(row.accountId,row.expectedRevision+1);
   return true;
@@ -62,7 +66,12 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!idOk(sessionId)||!idOk(accountId)||sessions.has(sessionId)||active.has(accountId))
     return deny('invalid-or-active-session');
    if(sessions.size>=32||(!revisions.has(accountId)&&revisions.size>=128))return deny('room-capacity');
-   const stored=await store.load(accountId);
+   if(roomFencing&&epoch===null){
+    const acquired=await store.acquireFence();
+    if(!acquired.ok)return fail();
+    epoch=acquired.epoch;
+   }
+   const stored=await store.load(accountId,epoch);
    if(!stored.ok)return fail();
    if(revisions.has(accountId)){
     if(stored.revision!==revisions.get(accountId))return fail();
@@ -137,7 +146,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    // A competing instance may have advanced this account since our last write.
    // Validate the durable revision before publishing a private snapshot. This
    // is a point-in-time check, not a distributed room lease or production fencing.
-   const stored=await store.load(accountId);
+   const stored=await store.load(accountId,epoch);
    if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
    const current=snapshot(sessionId);
    return current?{ok:true,snapshot:current}:fail();
