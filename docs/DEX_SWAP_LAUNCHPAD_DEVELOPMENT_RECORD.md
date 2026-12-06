@@ -4685,3 +4685,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1438](https://github.com/CryptoDilis/Climboria/pull/1438) exact head `90b62eef38a61b5d91f39735db265411c48e7fcb`: 6/6 successful, [manifest job](https://github.com/CryptoDilis/Climboria/actions/runs/47653331113/job/146094067695) confirms test and current byte comparison; squash merge `757f58f429196a543ee0a97faad14f99b85636be`.
 - R4p adds separate sparse checkout of immutable review commit, verifies checkout HEAD and every pinned Git object ID against Markdown in addition to current byte checks, with coordinated source/manifest alteration and wrong-checkout rejection tests. Read-only workflow, no production file changes, no release approval. This is not a defense against arbitrary trusted workflow modification and not independent review. New CI pending.
 - NEXT: verify exact-head CI and pursue independent review and remaining release prerequisites. DEX/Swap only.
+
+
+### 2026-12-06 UTC — R4p merged; Base receipt finality observation fence
+
+- [#1439](https://github.com/CryptoDilis/Climboria/pull/1439) exact head `5431ee3201d9ab05d7efd64091045bcdb3d21c5f`: 6/6 successful; [frozen manifest job](https://github.com/CryptoDilis/Climboria/actions/runs/47653819229/job/146095578637); squash merge `fb4830b194cbb5ca802a66d521c5be33fa58f61f`.
+- Base read-only receipt corroboration now re-reads the originally reported finalized checkpoint by height, checks latest finalized tag against regression or same-height hash change, and rechecks chain ID. Synthetic tests cover missing/changed checkpoint, regressed/malformed tag, chain change and allowed advancement. Matching observations do not authenticate ancestry, finality, settlement, or provider independence. No live RPC or wallet tests performed; new CI pending. Native and Base execution gates unchanged.
+- NEXT: verify exact-head CI, continue Base receipt/settlement readiness and collect independent native review. DEX/Swap only.
