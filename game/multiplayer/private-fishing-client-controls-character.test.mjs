@@ -132,3 +132,23 @@ test('acknowledged reel plays once, expires, cancels on new action and never rep
  assert.equal(f.calls.filter(c=>c[0]==='clip'&&c[1]==='NPC_BankReel').length,2);
  a.close();assert.equal(f.calls.filter(c=>c[0]==='dispose').length,1);
 });
+
+test('confirmed sprint presentation plays once, expires and yields immediately to new action',()=>{
+ const f=fixture(),a=bindPrivateFishingCharacter({...f.options,sprintClip:{name:'NPC_BankSprint',duration:.36,tracks:[{}]}});
+ const v={phase:'idle',movement:true,position:{x:2,y:5,z:3}};
+ a.frame({...v,motion:'walking',sprint:true,sprintPresentation:0},0);assert.equal(a.audit().clipName,null);
+ a.frame({...v,position:{x:3,y:5,z:3},sprintPresentation:1},100);
+ assert.equal(a.audit().clipName,'NPC_BankSprint');
+ assert.deepEqual(a.audit().position,{x:3,y:5,z:3});
+ const landed={...v,position:{x:3,y:5,z:3},sprintPresentation:1};
+ a.frame(landed,150);assert.equal(a.audit().seconds,.05);
+ a.frame(landed,460);assert.equal(a.audit().clipName,null);
+ a.frame(landed,500);assert.equal(a.audit().clipName,null);
+ a.frame({...landed,sprintPresentation:2},550);assert.equal(a.audit().clipName,'NPC_BankSprint');
+ a.frame({...landed,sprintPresentation:2,queued:'begin'},560);assert.equal(a.audit().clipName,null);
+ a.frame({...landed,sprintPresentation:2},580);assert.equal(a.audit().clipName,null);
+ a.frame({...landed,sprintPresentation:3,position:null},600);
+ a.frame({...landed,sprintPresentation:3},620);assert.equal(a.audit().clipName,null);
+ assert.equal(f.calls.filter(c=>c[0]==='clip'&&c[1]==='NPC_BankSprint').length,2);
+ a.close();
+});
