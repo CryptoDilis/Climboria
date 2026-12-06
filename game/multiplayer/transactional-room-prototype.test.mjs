@@ -32,8 +32,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -335,4 +335,14 @@ test('unfenced runtime cannot bypass an established room epoch',async()=>{
  assert.equal((await legacy.attack(A,B)).reason,'room-quarantined');
  assert.equal((await create().join({sessionId:B,accountId:Y})).reason,'room-quarantined');
  assert.equal((await fenced.readSnapshot(C)).snapshot.health,500);
+});
+
+test('trusted expected room epoch prevents a delayed runtime from evicting the winner',async()=>{
+ const {create}=fixture(),first=create(null,false,true,0);
+ assert.ok((await first.join({sessionId:A,accountId:X})).ok);
+ const winner=create(null,false,true,1),delayed=create(null,false,true,1);
+ assert.ok((await winner.join({sessionId:B,accountId:Y})).ok);
+ assert.equal((await delayed.join({sessionId:C,accountId:X})).reason,'room-quarantined');
+ assert.ok((await winner.readSnapshot(B)).ok);
+ assert.equal((await first.readSnapshot(A)).reason,'room-quarantined');
 });
