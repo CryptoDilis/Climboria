@@ -230,3 +230,40 @@ test("aborted independent funded reviewer cannot delay caller or start RPC after
   assert.deepEqual([providerCalls,reviewCalls,rpcCalls],[1,1,0]);
  }
 });
+
+import {inspectComposedBaseSettlement} from "../../dex/base-execution/settlement-evidence.mjs";
+function settlementFixture(){
+ const q={...quote(),blockNumber:BigInt(blockNumber).toString()};
+ const transactionHash="0x"+"d".repeat(64),receiptHash="0x"+"e".repeat(64),height="0x"+(BigInt(blockNumber)+1n).toString(16),transactionIndex="0x0";
+ const expected={chainId:8453,transactionHash,from:taker,to:holder,input:q.transaction.data};
+ const meta={transactionHash,blockHash:receiptHash,blockNumber:height,transactionIndex};
+ const transfer="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+ const log=(address,from,to,amount,index)=>({...meta,address,topics:[transfer,"0x"+word(from),"0x"+word(to)],data:"0x"+word(amount),logIndex:index,removed:false});
+ const receipt={...meta,from:taker,to:holder,status:"0x1",contractAddress:null,gasUsed:"0x5208",effectiveGasPrice:"0x2",l1Fee:"0x10",logs:[log(sell,taker,target,100000,"0x1"),log(buy,target,taker,115,"0x2")]};
+ const evidence={chainId:"0x2105",receipt,transaction:{...meta,hash:transactionHash,chainId:"0x2105",from:taker,to:holder,input:expected.input,value:"0x0",gas:"0x10000"},canonicalBlock:{number:height,hash:receiptHash,transactions:[transactionHash]},finalizedBlock:{number:height,hash:receiptHash}};
+ const balances={...meta,scope:"transaction-local",chainId:8453,taker,sellToken:sell,buyToken:buy,sellBefore:"200000",sellAfter:"100000",buyBefore:"5",buyAfter:"120"};
+ return {q,expected,evidence,balances,review:{...review},state:{...state},fees:{maxKnownFeeWei:"50000"}};
+}
+const settlementRun=f=>inspectComposedBaseSettlement(intent,f.q,contractPolicy,f.review,f.state,f.expected,f.evidence,f.balances,f.fees);
+test("composed settlement binds exact quoted transaction and remains diagnostic",()=>{
+ const f=settlementFixture(),r=settlementRun(f);
+ assert.equal(r.offlineRouteCompositionPassed,true);assert.equal(r.reportedBoughtRaw,"115");assert.equal(r.reportedCalldataMinimumBuyAmount,"110");
+ for(const k of ["executable","executionReady","tokenSettlementVerified","reviewedQuoteAttestationVerified","deployedRouteIdentityVerified","actualFeeTransfersVerified","stateAuthenticated"])assert.equal(r[k],false);
+ assert.ok(!JSON.stringify(r).includes(f.q.transaction.data));
+});
+test("composed settlement rejects substituted quote, calldata, target and block review",()=>{
+ for(const mutate of [
+ f=>{f.expected.input=f.evidence.transaction.input=quote([funding,swap,fee,surplus]).transaction.data;},
+ f=>{f.expected.to=f.evidence.transaction.to=f.evidence.receipt.to=target;},
+ f=>{f.q.transaction.data=quote([funding,swap,fee,surplus]).transaction.data;f.expected.input=f.evidence.transaction.input=f.q.transaction.data;},
+ f=>{f.q.blockNumber="1";},
+ f=>{f.review.reviewedBlockHash="0x"+"b".repeat(64);},
+ f=>{f.review.reviewedExpectedBuyAmount="121";}
+ ]){const f=settlementFixture();mutate(f);assert.throws(()=>settlementRun(f));}
+});
+test("composed settlement rejects receipt predating reviewed quote",()=>{
+ const f=settlementFixture(),height="0x"+(BigInt(blockNumber)-1n).toString(16);
+ for(const item of [f.evidence.receipt,f.evidence.transaction,f.balances,...f.evidence.receipt.logs])item.blockNumber=height;
+ f.evidence.canonicalBlock.number=height;f.evidence.finalizedBlock.number=height;
+ assert.throws(()=>settlementRun(f),/Receipt predates/);
+});
