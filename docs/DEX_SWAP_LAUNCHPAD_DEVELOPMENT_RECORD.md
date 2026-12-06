@@ -4651,3 +4651,9 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1430](https://github.com/CryptoDilis/Climboria/pull/1430) exact head `3ce0e2dc59d995f4b0b498c5ed7e052185c6df5f`: 5/5 successful, [browser and signing-session job](https://github.com/CryptoDilis/Climboria/actions/runs/47501784687/job/145617238825); squash merge `833d83d338b4da5dd0fc9a5f9dffe9de38d1d5e5`.
 - R4m isolated browser tests use ephemeral Node-generated synthetic transaction signatures, no private keys delivered to browser, no live wallets, no RPC or submission. Test one/two signer transactions, invalid signature, changed message, other signature slot, account-change and replay. Loopback server only exposes allowlisted modules and local report endpoint; explicit expected case list and timeout. Chrome runner version remains unpinned; no production imports or activation. New CI pending.
 - NEXT: verify exact-head browser signature results, then prepare independent review packet and real-wallet interoperability test plan. Native release gates unchanged.
+
+
+### 2026-12-06 UTC — R4m verification and branch reconciliation
+
+- [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) original exact head `7908bc85244e94e8adda884f599d239fa94b8d7b`: 5/5 workflows successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47502218587/job/145618555073) confirms explicit browser signature verification passed. Latest main `829d1dd1667d6c62cb90d25b63c13853a697bce5` is three commits ahead of the common ancestor, with net changes only to data/climb-supply.json. Reconcile without modifying supply data or other workstreams. New exact-head CI required; no actual wallet extension or production release approval.
+- NEXT: verify reconciled CI, merge isolated evidence only, and prepare independent security review and real-wallet interoperability protocol. Keep native execution gates closed.
