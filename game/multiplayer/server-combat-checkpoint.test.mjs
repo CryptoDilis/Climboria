@@ -119,3 +119,15 @@ test('room epochs are isolated by room and reject malformed epoch values',async(
  assert.equal(await other.checkFence(1),true);
  for(const invalid of [0,-1,1.5,'2',NaN,Infinity,null])assert.equal(await one.checkFence(invalid),false);
 });
+
+test('compare-and-swap takeover permits exactly one contender per expected epoch',async()=>{
+ const storage=fakeStorage(),one=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs}),two=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ assert.deepEqual(await one.acquireFence(0),{ok:true,epoch:1});
+ const contenders=await Promise.all([one.acquireFence(1),two.acquireFence(1)]);
+ assert.equal(contenders.filter(x=>x.ok&&x.epoch===2).length,1);
+ assert.equal(contenders.filter(x=>x.reason==='room-fence-conflict').length,1);
+ assert.equal(await one.checkFence(2),true);
+ assert.equal((await two.acquireFence(0)).reason,'room-fence-conflict');
+ for(const invalid of [null,-1,1.5,'2',NaN,Infinity])assert.equal((await one.acquireFence(invalid)).reason,'invalid-expected-epoch');
+ assert.equal(await one.checkFence(2),true);
+});
