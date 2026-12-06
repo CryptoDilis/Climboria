@@ -288,6 +288,9 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
     c.receiptsSha256!==x.combinedGovernanceReceipts||c.transactionCount!==16||c.expectedReverts!==4||combined.length!==16||
     c.readOnlyFrozenAdmissionProbe?.positive!==1||c.readOnlyFrozenAdmissionProbe?.negative!==4||
     c.readOnlyFrozenAdmissionProbe?.authorization!==false||c.readOnlyFrozenAdmissionProbe?.stateUnchanged!==true||
+    c.readOnlySuccessorConsentProbe?.positive!==1||c.readOnlySuccessorConsentProbe?.negative!==8||
+    c.readOnlySuccessorConsentProbe?.requiredOwners!==5||c.readOnlySuccessorConsentProbe?.authorization!==false||
+    c.readOnlySuccessorConsentProbe?.stateUnchanged!==true||
     !nonzeroHex(c.tokenSourceSha256,32)||!nonzeroHex(c.stageSourceSha256,32)||
     c.sameAllocation!==true||c.onlyGovernanceReserveRuntimeChanges!==true||c.canonicalAdmissionRejected!==true||
     c.allTransfersRemainGated!==true||!isHash(c.stageRuntimeKeccak)||!isHash(c.tokenRuntime)||!isHash(c.tokenManifest)||
