@@ -14,7 +14,7 @@ function mock(mutate=()=>{}){
    case "eth_chainId":result="0x2105";break;
    case "eth_getTransactionByHash":result=tx;break;
    case "eth_getTransactionReceipt":result=receipt;break;
-   case "eth_getBlockByNumber":result=req.params[0]==="finalized"?{number:url.includes("publicnode")?"0x12":"0x11",hash:h("5")}:{number:"0x10",hash:h("4"),transactions:[h("1")]};break;
+   case "eth_getBlockByNumber":result=req.params[0]==="finalized"?{number:url.includes("publicnode")?"0x12":"0x11",hash:h("5")}:req.params[0]==="0x10"?{number:"0x10",hash:h("4"),transactions:[h("1")]}:{number:req.params[0],hash:h("5")};break;
    default:assert.fail("Unexpected RPC method");
   }
   const envelope={jsonrpc:"2.0",id:req.id,result};mutate(envelope,req,url);
@@ -25,7 +25,8 @@ test("both hosts independently report matching receipt, no finality or settlemen
  const m=mock();const r=await corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl});
  assert.equal(r.reportedReceiptEvidenceMatched,true);assert.equal(r.reportedLogsAndL1FeeMatched,true);assert.equal(r.rpcHostsCompared,2);
  for(const k of ["executable","executionReady","receiptFinalityVerified","walletAuthorizationVerified","tokenSettlementVerified","providerIndependenceVerified","allInFeeVerified","operatorFeeVerified"])assert.equal(r[k],false);
- assert.equal(m.calls.length,18);
+ assert.equal(m.calls.length,24);
+ assert.equal(r.reportedFinalizedCheckpointStable,true);
  assert.equal(new Set(m.calls.map(c=>c.url)).size,2);
  for(const {req} of m.calls)assert.ok(["eth_chainId","eth_getTransactionByHash","eth_getTransactionReceipt","eth_getBlockByNumber"].includes(req.method));
 });
@@ -73,4 +74,21 @@ for(const [name,change] of [
 ])test("reject "+name,async()=>{
  const m=mock((e,req)=>{if(req.method==="eth_getTransactionReceipt")change(e.result);});
  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}));
+});
+
+for(const [name,mutate] of [
+ ["changed original finalized checkpoint",(e,r)=>{if(r.id===10)e.result.hash=h("9");}],
+ ["missing original finalized checkpoint",(e,r)=>{if(r.id===10)e.result=null;}],
+ ["regressed finalized tag",(e,r)=>{if(r.id===11)e.result.number="0x10";}],
+ ["same-height finalized hash change",(e,r)=>{if(r.id===11)e.result.hash=h("9");}],
+ ["malformed final tag",(e,r)=>{if(r.id===11)e.result.number="0x00";}],
+ ["chain change after finality fence",(e,r)=>{if(r.id===12)e.result="0x1";}]
+])test("reject "+name,async()=>{
+ const m=mock(mutate);await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}));
+});
+test("advancing finalized tag is permitted with original checkpoint unchanged",async()=>{
+ const m=mock((e,r)=>{if(r.id===11)e.result={number:"0x13",hash:h("8")};});
+ const result=await corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl});
+ assert.equal(result.reportedFinalizedCheckpointStable,true);
+ assert.equal(result.receiptFinalityVerified,false);
 });

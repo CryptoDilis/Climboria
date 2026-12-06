@@ -61,7 +61,18 @@ async function observe(expected,endpoint,fetchImpl,signal){
  const finalCanonical=await rpc("eth_getBlockByNumber",[receipt.blockNumber,false]);
  const finalReceipt=await rpc("eth_getTransactionReceipt",[expected.transactionHash]);
  const finalTransaction=await rpc("eth_getTransactionByHash",[expected.transactionHash]);
- const fenced=inspectBaseReceiptCandidate(expected,{chainId,transaction:finalTransaction,receipt:finalReceipt,canonicalBlock:finalCanonical,finalizedBlock});
+ // Re-read the initially reported finalized checkpoint by exact height, then
+ // verify the finalized tag has not regressed. These remain provider assertions.
+ if(!height.test(finalizedBlock.number))throw Error("Invalid finalized checkpoint height");
+ const checkpoint=await rpc("eth_getBlockByNumber",[finalizedBlock.number,false]);
+ const finalTag=await rpc("eth_getBlockByNumber",["finalized",false]);
+ if(!checkpoint||checkpoint.number!==finalizedBlock.number||checkpoint.hash!==finalizedBlock.hash||
+  !finalTag||typeof finalTag.number!=="string"||!height.test(finalTag.number)||
+  typeof finalTag.hash!=="string"||!hash.test(finalTag.hash)||/^0x0{64}$/.test(finalTag.hash)||
+  BigInt(finalTag.number)<BigInt(finalizedBlock.number)||
+  (finalTag.number===finalizedBlock.number&&finalTag.hash!==finalizedBlock.hash))throw Error("Reported finalized checkpoint changed");
+ if(await rpc("eth_chainId",[])!==chainId)throw Error("RPC chain changed");
+ const fenced=inspectBaseReceiptCandidate(expected,{chainId,transaction:finalTransaction,receipt:finalReceipt,canonicalBlock:finalCanonical,finalizedBlock:finalTag});
  const evidenceKey=(candidate,tx,rc)=>JSON.stringify([candidate.blockHash,candidate.blockNumber,rc.transactionIndex,tx.gas,rc.gasUsed,rc.effectiveGasPrice,receiptDetails(rc)]);
  const key=evidenceKey(candidate,transaction,receipt);
  if(key!==evidenceKey(fenced,finalTransaction,finalReceipt))throw Error("Receipt changed during observation");
@@ -82,7 +93,7 @@ export async function corroborateBaseReceipt(expected,{authorized=false,fetchImp
   if(first.key!==second.key)throw Error("Public RPC receipt mismatch");
   requestSignal.throwIfAborted();
   return Object.freeze({chainId:8453,transactionHash:snapshot.transactionHash,blockHash:first.candidate.blockHash,blockNumber:first.candidate.blockNumber,
-   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,
+   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,reportedFinalizedCheckpointStable:true,
    observationOnly:true,executable:false,executionReady:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
    walletAuthorizationVerified:false,providerIndependenceVerified:false,allInFeeVerified:false,operatorFeeVerified:false});
  }finally{controller.abort();}
