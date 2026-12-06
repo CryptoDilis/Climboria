@@ -25,7 +25,10 @@ test("both hosts independently report matching receipt, no finality or settlemen
  const m=mock();const r=await corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl});
  assert.equal(r.reportedReceiptEvidenceMatched,true);assert.equal(r.reportedLogsAndL1FeeMatched,true);assert.equal(r.rpcHostsCompared,2);
  for(const k of ["executable","executionReady","receiptFinalityVerified","walletAuthorizationVerified","tokenSettlementVerified","providerIndependenceVerified","allInFeeVerified","operatorFeeVerified"])assert.equal(r[k],false);
- assert.equal(m.calls.length,24);
+ assert.equal(m.calls.length,28);
+ assert.equal(r.reportedCommonFinalizedCheckpointMatched,true);
+ assert.equal(r.reportedCommonFinalizedBlockNumber,"0x11");
+ assert.equal(r.reportedCommonFinalizedBlockHash,h("5"));
  assert.equal(r.reportedFinalizedCheckpointStable,true);
  assert.equal(new Set(m.calls.map(c=>c.url)).size,2);
  for(const {req} of m.calls)assert.ok(["eth_chainId","eth_getTransactionByHash","eth_getTransactionReceipt","eth_getBlockByNumber"].includes(req.method));
@@ -91,4 +94,23 @@ test("advancing finalized tag is permitted with original checkpoint unchanged",a
  const result=await corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl});
  assert.equal(result.reportedFinalizedCheckpointStable,true);
  assert.equal(result.receiptFinalityVerified,false);
+});
+
+test("reject provider disagreement at common finalized height",async()=>{
+ const m=mock((e,r,u)=>{if(r.id===13&&u.includes("publicnode"))e.result.hash=h("9");});
+ await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Public RPC finalized checkpoint mismatch/);
+});
+test("reject common checkpoint changed on both hosts",async()=>{
+ const m=mock((e,r)=>{if(r.id===13)e.result.hash=h("9");});
+ await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Public RPC finalized checkpoint mismatch/);
+});
+test("reject chain switch after common checkpoint read",async()=>{
+ const m=mock((e,r)=>{if(r.id===14)e.result="0x1";});
+ await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/RPC chain changed/);
+});
+test("reject missing or wrong-height common checkpoint",async()=>{
+ for(const change of [e=>{e.result=null;},e=>{e.result.number="0x12";}]){
+  const m=mock((e,r)=>{if(r.id===13)change(e);});
+  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Invalid common finalized checkpoint/);
+ }
 });

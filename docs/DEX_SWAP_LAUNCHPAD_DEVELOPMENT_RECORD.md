@@ -4692,3 +4692,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1439](https://github.com/CryptoDilis/Climboria/pull/1439) exact head `5431ee3201d9ab05d7efd64091045bcdb3d21c5f`: 6/6 successful; [frozen manifest job](https://github.com/CryptoDilis/Climboria/actions/runs/47653819229/job/146095578637); squash merge `fb4830b194cbb5ca802a66d521c5be33fa58f61f`.
 - Base read-only receipt corroboration now re-reads the originally reported finalized checkpoint by height, checks latest finalized tag against regression or same-height hash change, and rechecks chain ID. Synthetic tests cover missing/changed checkpoint, regressed/malformed tag, chain change and allowed advancement. Matching observations do not authenticate ancestry, finality, settlement, or provider independence. No live RPC or wallet tests performed; new CI pending. Native and Base execution gates unchanged.
 - NEXT: verify exact-head CI, continue Base receipt/settlement readiness and collect independent native review. DEX/Swap only.
+
+
+### 2026-12-06 UTC — Base receipt fence merged; common finalized checkpoint corroboration
+
+- [#1440](https://github.com/CryptoDilis/Climboria/pull/1440) exact head `e1f8794d5a5f19ee4ca6e57e632987d94e002311`: 6/6 workflows successful; [offline quote/receipt workflow](https://github.com/CryptoDilis/Climboria/actions/runs/47654369216) passed; authorized live observation job skipped. Squash merge `e827e95734a5059bbab1588668ee6048e87445cb`.
+- Add cross-provider comparison at the lower original finalized height, reject disagreement or change relative to the original observation and recheck chain ID. Mock tests cover conflicting hashes, coordinated changed observations, missing/wrong-height checkpoints and chain changes. Read-only path now issues 28 calls total for the valid synthetic case (previously 24), under existing shared deadline. No authenticated ancestry or finality, live RPC, settlement, wallet signing or activation. New CI pending.
+- NEXT: verify exact-head CI and review bounded RPC observations and transaction-local settlement evidence. DEX/Swap only; preserve all execution gates.
