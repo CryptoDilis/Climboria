@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {blobId,parseManifest,verifyManifest,required,target} from "./verify-review-manifest.mjs";
+import {blobId,parseManifest,verifyManifest,verifyFrozenAnchor,required,target} from "./verify-review-manifest.mjs";
 const bytes=Buffer.from("hello\n");
 const prefix="https://github.com/CryptoDilis/Climboria/blob/"+target+"/";
 const row=p=>"| ["+p+"]("+prefix+p+") | `"+blobId(bytes)+"` |";
@@ -19,4 +19,12 @@ test("reject missing, duplicate, unknown, wrong ref and malformed rows",()=>{
 test("reject changed or missing source bytes",async()=>{
  await assert.rejects(verifyManifest(manifest(),async p=>p===required[0]?Buffer.from("changed"):bytes),/Source mismatch/);
  await assert.rejects(verifyManifest(manifest(),async()=>{throw Error("missing");}),/missing/);
+});
+
+test("anchor rejects incorrect checkout identity and coordinated manifest/source change",()=>{
+ assert.deepEqual(verifyFrozenAnchor(manifest(),target,()=>blobId(bytes)),{anchored:17,reviewTarget:target,productionApproved:false});
+ assert.throws(()=>verifyFrozenAnchor(manifest(),"0".repeat(40),()=>blobId(bytes)),/checkout commit mismatch/);
+ const forged=manifest().replace(blobId(bytes),blobId(Buffer.from("changed")));
+ assert.throws(()=>verifyFrozenAnchor(forged,target,()=>blobId(bytes)),/Frozen Git object mismatch/);
+ assert.throws(()=>verifyFrozenAnchor(manifest(),target,()=>{throw Error("missing object");}),/missing object/);
 });

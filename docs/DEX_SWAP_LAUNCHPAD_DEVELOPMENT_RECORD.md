@@ -4678,3 +4678,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1436](https://github.com/CryptoDilis/Climboria/pull/1436) documentation-only squash merge `a8f5d29cab3b12330e1509cd6c456ffb307b422b`; no PR workflow runs reported. Earlier R4m combined-main [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/47652692107) succeeded.
 - Add dependency-free verifier of all 17 exact source bytes against the frozen Markdown manifest, required path coverage, exact pinned links, duplicate and malformed row rejection, negative mismatch tests and separate read-only PR workflow. The original pinned workflow remains untouched. A changed source requires intentional new review target; this checks current bytes against recorded Git object IDs, not independent reviewer identity or approval. CI pending; no production gate changes.
 - NEXT: verify CI, assess current candidate gaps and collect independent reviews. DEX/Swap only.
+
+
+### 2026-12-06 UTC — R4o merged; R4p frozen Git object anchor
+
+- [#1438](https://github.com/CryptoDilis/Climboria/pull/1438) exact head `90b62eef38a61b5d91f39735db265411c48e7fcb`: 6/6 successful, [manifest job](https://github.com/CryptoDilis/Climboria/actions/runs/47653331113/job/146094067695) confirms test and current byte comparison; squash merge `757f58f429196a543ee0a97faad14f99b85636be`.
+- R4p adds separate sparse checkout of immutable review commit, verifies checkout HEAD and every pinned Git object ID against Markdown in addition to current byte checks, with coordinated source/manifest alteration and wrong-checkout rejection tests. Read-only workflow, no production file changes, no release approval. This is not a defense against arbitrary trusted workflow modification and not independent review. New CI pending.
+- NEXT: verify exact-head CI and pursue independent review and remaining release prerequisites. DEX/Swap only.
