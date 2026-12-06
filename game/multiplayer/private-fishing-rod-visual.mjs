@@ -11,7 +11,7 @@ export function createPrivateFishingRod({T,character,rig}={}){
  if(!hand||!forearm||hand.parent!==forearm)throw Error('Fishing rod grip chain unavailable');
  const group=new T.Group(),resources=[];
  group.name='PrivateFishingRod';
- const origin=new T.Vector3(),elbow=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3(),up=new T.Vector3(0,1,0);
+ const origin=new T.Vector3(),elbow=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3(),up=new T.Vector3(0,1,0),worldTipScratch=new T.Vector3();
  let closed=false;
  function hide(){if(group.parent)group.parent.remove(group)}
  function close(){
@@ -47,7 +47,7 @@ export function createPrivateFishingRod({T,character,rig}={}){
   function worldTip(){
    if(closed||!group.parent)return null;
    group.updateWorldMatrix(true,false);
-   return group.localToWorld(new T.Vector3(0,1,0));
+   return group.localToWorld(worldTipScratch.set(0,1,0));
   }
   return Object.freeze({frame,close,worldTip});
  }catch(error){close();throw error}
