@@ -36,8 +36,10 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
   if(sold>MAX||bought>MAX)throw Error("Transfer sum overflow");
  }
  if(sold!==uint(intent.sellAmount)||bought<uint(intent.minimumBuyAmount))throw Error("Token transfer amount mismatch");
- if(!balances||balances.scope!=="transaction-local"||balances.transactionHash!==receipt.transactionHash||
-  balances.blockHash!==receipt.blockHash||balances.taker!==intent.taker||balances.sellToken!==intent.sellToken||
+ if(!balances||typeof balances!=="object"||Array.isArray(balances)||
+  balances.scope!=="transaction-local"||balances.chainId!==8453||balances.transactionHash!==receipt.transactionHash||
+  balances.blockHash!==receipt.blockHash||balances.blockNumber!==receipt.blockNumber||
+  balances.transactionIndex!==receipt.transactionIndex||balances.taker!==intent.taker||balances.sellToken!==intent.sellToken||
   balances.buyToken!==intent.buyToken)throw Error("Transaction-local balance evidence required");
  const sellDelta=uint(balances.sellBefore)-uint(balances.sellAfter);
  const buyDelta=uint(balances.buyAfter)-uint(balances.buyBefore);
@@ -46,7 +48,7 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
  const subtotal=l2+l1,cap=uint(maxKnownFeeWei);
  if(cap===0n||subtotal>MAX||subtotal>cap)throw Error("Known fee subtotal exceeds cap");
  // L1/L2 subtotal excludes unverified operator and any other fees; never label it all-in.
- return Object.freeze({...receiptEvidence,reportedTransferAmountsMatch:true,reportedBalanceDeltasMatch:true,
+ return Object.freeze({...receiptEvidence,reportedTransferAmountsMatch:true,reportedBalanceDeltasMatch:true,reportedBalancePositionMatches:true,
   reportedSoldRaw:sold.toString(),reportedBoughtRaw:bought.toString(),reportedL2ExecutionFeeWei:l2.toString(),
   reportedL1FeeWei:l1.toString(),reportedKnownFeeSubtotalWei:subtotal.toString(),
   allInFeeVerified:false,operatorFeeVerified:false,transactionLocalBalanceAuthenticated:false,
