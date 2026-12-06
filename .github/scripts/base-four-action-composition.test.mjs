@@ -267,3 +267,23 @@ test("composed settlement rejects receipt predating reviewed quote",()=>{
  f.evidence.canonicalBlock.number=height;f.evidence.finalizedBlock.number=height;
  assert.throws(()=>settlementRun(f),/Receipt predates/);
 });
+
+function feeLog(f,token,from,to,amount,index="0x3"){
+ const r=f.evidence.receipt;
+ return {...r.logs[0],address:token,topics:[r.logs[0].topics[0],"0x"+word(from),"0x"+word(to)],data:"0x"+word(amount),logIndex:index};
+}
+test("reported fee logs are bounded observations, not authenticated fee settlement",()=>{
+ const f=settlementFixture();
+ f.evidence.receipt.logs.push(feeLog(f,sell,target,feeRecipient,150),feeLog(f,buy,target,surplusRecipient,1,"0x4"));
+ const r=settlementRun(f);
+ assert.equal(r.reportedSellFeeTransfersRaw,"150");assert.equal(r.reportedSurplusTransfersRaw,"1");
+ assert.equal(r.reportedFeeRecipientFlowsConsistent,true);
+ assert.equal(r.actualFeeTransfersVerified,false);assert.equal(r.feeTransferCompletenessVerified,false);
+ const zero=settlementRun(settlementFixture());assert.equal(zero.reportedSellFeeTransfersRaw,"0");assert.equal(zero.feeTransferCompletenessVerified,false);
+});
+test("reject reported fee flow outside the reviewed roles or nominal funded sell bound",()=>{
+ for(const args of [[sell,target,feeRecipient,151],[sell,holder,feeRecipient,100],[buy,target,feeRecipient,1],[sell,feeRecipient,target,1],[sell,target,surplusRecipient,1]]){
+  const f=settlementFixture();f.evidence.receipt.logs.push(feeLog(f,...args));assert.throws(()=>settlementRun(f),/fee recipient flow|fee transfer exceeds/);
+ }
+ const f=settlementFixture();f.evidence.receipt.logs.push(feeLog(f,sell,target,feeRecipient,100),feeLog(f,sell,target,feeRecipient,51,"0x4"));assert.throws(()=>settlementRun(f),/fee transfer exceeds/);
+});

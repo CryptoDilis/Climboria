@@ -4720,3 +4720,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1446](https://github.com/CryptoDilis/Climboria/pull/1446) exact head `0aac612f207b00e492fc5321ff0b1629dafc4416`: 6/6 successful; [offline receipt workflow](https://github.com/CryptoDilis/Climboria/actions/runs/47655466289) passed, live observation skipped. Concurrent supply data update preserved; squash merge `efec16222939ef22bdf53477388455ca585831f3`.
 - Add separate offline composed settlement diagnostic using existing four-action policy, matching reviewed quote block/state and exact destination/calldata, enforcing receipt chronology and encoded floor. Synthetic tests reuse existing four-action fixture and reject substitution, reordered actions, inconsistent review and predating receipt. Caller inputs remain unauthenticated; no actual fee transfer, deployed contract, wallet authorization or settlement claims. CI pending. No runtime or gate changes.
 - NEXT: verify exact-head CI and evaluate authentic receipt/transaction-local balance evidence acquisition. DEX/Swap only.
+
+
+### 2026-12-06 UTC — Base composed settlement CI and fee-flow diagnostic reconciliation
+
+- [#1447](https://github.com/CryptoDilis/Climboria/pull/1447) original exact head `bcc837e3493d1ff7b0274d9fcea72a59ce93d73d`: 6/6 successful, [Uniswap action safety workflow](https://github.com/CryptoDilis/Climboria/actions/runs/47655779703) passed. Main advanced one supply-data-only commit `0aefc95f028110e03a1093d6cd08875feb50a0a3`; reconcile preserving supply data.
+- Extend offline composed settlement diagnostic to sum reported reviewed fee-recipient transfers, reject wrong token/source/direction and cumulative sell fee above the nominal funded-amount bound. No completeness inference from absent logs, no surplus amount bound claimed, no authenticated fee transfers or actual state. Narrow diagnostic can reject legitimate out-of-scope flows; new synthetic positive/negative regressions and exact-head CI pending. No release activation.
+- NEXT: verify new CI and merge, investigate independently authenticated transaction-local state and actual fee semantics. DEX/Swap only.

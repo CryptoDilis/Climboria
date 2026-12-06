@@ -81,8 +81,25 @@ export function inspectComposedBaseSettlement(input,quote,contractPolicy,review,
  if(s.expected?.to!==tx.to.toLowerCase()||s.expected?.input!==tx.data.toLowerCase())throw Error("Receipt differs from reviewed quote transaction");
  const settlement=inspectBaseSettlementCandidate(s.input,s.expected,s.evidence,s.balances,s.fees);
  if(qty(settlement.blockNumber)<qty(anchor)||(settlement.blockNumber===anchor&&settlement.blockHash!==anchorHash))throw Error("Receipt predates or conflicts with reviewed quote block");
+ // Restrict reported transfers involving the reviewed fee recipients to
+ // the reviewed Settler and the expected token. The nominal sell cap assumes
+ // only the funded amount; reject larger observations rather than infer safety.
+ const intent=normalizeExecutionIntent(s.input);
+ const feeRecipient=s.review.sellFeeRecipient.toLowerCase(),surplusRecipient=s.review.surplusRecipient.toLowerCase();
+ const settler=s.review.reviewedSettler;
+ let sellFees=0n,surplusFees=0n;
+ for(const log of s.evidence.receipt.logs){
+  if(![intent.sellToken,intent.buyToken].includes(log.address)||log.topics[0]!==TRANSFER)continue;
+  const from=indexedAddress(log.topics[1]),to=indexedAddress(log.topics[2]),amount=BigInt(log.data);
+  const sellRole=log.address===intent.sellToken&&to===feeRecipient&&from===settler;
+  const surplusRole=log.address===intent.buyToken&&to===surplusRecipient&&from===settler;
+  if(![feeRecipient,surplusRecipient].some(a=>a===from||a===to))continue;
+  if(!sellRole&&!surplusRole)throw Error("Unexpected reviewed fee recipient flow");
+  if(sellRole)sellFees+=amount;else surplusFees+=amount;
+  if(sellFees>uint(composition.nominalSellFeeUpperBound)||surplusFees>MAX)throw Error("Reported fee transfer exceeds diagnostic bound");
+ }
  return Object.freeze({...settlement,offlineRouteCompositionPassed:true,reviewedQuoteBlockNumber:anchor,reviewedQuoteBlockHash:anchorHash,
-  nominalSellFeeUpperBound:composition.nominalSellFeeUpperBound,reviewedQuoteAttestationVerified:false,
+  nominalSellFeeUpperBound:composition.nominalSellFeeUpperBound,reportedSellFeeTransfersRaw:sellFees.toString(),reportedSurplusTransfersRaw:surplusFees.toString(),reportedFeeRecipientFlowsConsistent:true,feeTransferCompletenessVerified:false,reviewedQuoteAttestationVerified:false,
   deployedRouteIdentityVerified:false,actualFeeTransfersVerified:false,stateAuthenticated:false,
   calldataActionSemanticsVerified:false,executionReady:false,executable:false});
 }
