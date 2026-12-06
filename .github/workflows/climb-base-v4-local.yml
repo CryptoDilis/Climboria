@@ -122,6 +122,12 @@ jobs:
           path: ${{ runner.temp }}/v4-successor-experiment/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-local-combined-governance-experiment
+          path: ${{ runner.temp }}/v4-combined-governance-experiment/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
         with:
           name: v4-local-reproducible-artifacts
           path: ${{ runner.temp }}/v4-artifacts/
