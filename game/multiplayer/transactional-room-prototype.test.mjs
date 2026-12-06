@@ -9,14 +9,15 @@ const roomId='test-room',A='session_1111111111111111',B='session_222222222222222
 const X='account_1111111111111111',Y='account_2222222222222222';
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 function fakeStorage(){
- let data=new Map(),queue=Promise.resolve(),fail=false,hold=null;
+ let data=new Map(),queue=Promise.resolve(),fail=false,failReads=false,hold=null;
  return {
   failWrites(v){fail=v},
+  failReads(v){failReads=v},
   holdWrite(){const entered=deferred(),release=deferred();hold={entered,release};return {entered:entered.promise,release:release.resolve}},
   transaction(fn){
    const task=queue.then(async()=>{
     const draft=new Map(structuredClone([...data]));
-    const result=await fn({get:async k=>draft.get(k),put:async(k,v)=>{
+    const result=await fn({get:async k=>{if(failReads)throw Error('read failure');return draft.get(k)},put:async(k,v)=>{
      if(hold){const gate=hold;hold=null;gate.entered.resolve();await gate.release.promise}
      if(fail&&k.endsWith(':'+Y))throw Error('write failure');
      draft.set(k,structuredClone(v));
@@ -287,4 +288,24 @@ test('fixed authored camp fixture isolates checkpoints and constrains server mov
  assert.ok(rejoined.ok);assert.deepEqual(rejoined.snapshot.position,moved.position);
  assert.equal(rejoined.snapshot.health,500);
  assert.equal((await synthetic.readSnapshot(B)).snapshot.health,495);
+});
+
+test('stale room cannot publish HP or position after competing instance advances durable revision',async()=>{
+ const {create}=fixture(),first=create();await joinTwo(first);
+ const second=create();await joinTwo(second);
+ assert.equal((await second.attack(A,B)).health,495);
+ assert.deepEqual(await first.readSnapshot(B),{ok:false,reason:'room-quarantined'});
+ assert.deepEqual(await first.readSnapshot(A),{ok:false,reason:'room-quarantined'});
+ assert.deepEqual(await first.attack(A,B),{ok:false,reason:'room-quarantined'});
+ assert.equal((await second.readSnapshot(B)).snapshot.health,495);
+});
+test('durable read failure quarantines private room and restart preserves committed snapshot',async()=>{
+ const {create,storage}=fixture(),room=create();await joinTwo(room);
+ assert.equal((await room.attack(A,B)).health,495);
+ storage.failReads(true);
+ assert.deepEqual(await room.readSnapshot(B),{ok:false,reason:'room-quarantined'});
+ storage.failReads(false);
+ assert.deepEqual(await room.readSnapshot(B),{ok:false,reason:'room-quarantined'});
+ const fresh=create();await joinTwo(fresh);
+ assert.equal((await fresh.readSnapshot(B)).snapshot.health,495);
 });
