@@ -186,14 +186,14 @@ def run(root,out,maps,baseline,directory):
                 try:
                     report=execute(out,maps,candidate,artifact,pin,node,baseline)
                 finally:
-                    receipt_path.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\\n")
+                    receipt_path.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
             report.update({"schema":"climb-v4-local-combined-governance-experiment-v1",
                 "scope":"LOCAL_EXPERIMENT_CANONICAL_ADMISSION_DENIED","authorization":False,
                 "tokenSourceSha256":hashlib.sha256(token_source.encode()).hexdigest(),
                 "stageSourceSha256":hashlib.sha256(stage_source.encode()).hexdigest(),
                 "receiptsSha256":hashlib.sha256(receipt_path.read_bytes()).hexdigest()})
             require(report["transactionCount"]==16,"combined receipt count")
-            (directory/"combined-governance-report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\\n")
+            (directory/"combined-governance-report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
             print("V4_SUCCESSOR_COMBINED_GOVERNANCE_EXPERIMENT",json.dumps(report,sort_keys=True),flush=True)
             return report
     finally:
