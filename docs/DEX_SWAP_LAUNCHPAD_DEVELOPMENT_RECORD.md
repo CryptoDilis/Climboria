@@ -4657,3 +4657,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 
 - [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) original exact head `7908bc85244e94e8adda884f599d239fa94b8d7b`: 5/5 workflows successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47502218587/job/145618555073) confirms explicit browser signature verification passed. Latest main `829d1dd1667d6c62cb90d25b63c13853a697bce5` is three commits ahead of the common ancestor, with net changes only to data/climb-supply.json. Reconcile without modifying supply data or other workstreams. New exact-head CI required; no actual wallet extension or production release approval.
 - NEXT: verify reconciled CI, merge isolated evidence only, and prepare independent security review and real-wallet interoperability protocol. Keep native execution gates closed.
+
+
+### 2026-12-06 UTC — R4m reverified; R4n independent review preparation
+
+- [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) head `367aef52097a8a0a453e60fbcf2d7c5221e43a6a`: 5/5 workflows successful; [native evidence job](https://github.com/CryptoDilis/Climboria/actions/runs/47652222683/job/146090645377) confirms browser signature step passed. Main advanced nine Game-only commits; reconcile preserving them.
+- Added `docs/DEX_SWAP_NATIVE_BYTE_CANDIDATE_REVIEW_PACKET.md` with pinned source links, independent reviewer assignments, evidence limits and non-broadcast interoperability plan. Review not yet performed; native release remains NO-GO. New exact-head CI pending.
+- NEXT: verify mergeability and CI, obtain independent reports and reproduce findings. DEX/Swap only.
