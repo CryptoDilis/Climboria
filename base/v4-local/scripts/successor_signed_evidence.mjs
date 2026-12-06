@@ -1,6 +1,7 @@
 // Offline signed local review evidence. No production signer or release authority.
 // Trust inputs must be authenticated separately from the evidence bundle.
 import {createHash,createPublicKey,verify} from 'node:crypto';
+import {keccak256} from './local_evidence_keccak.mjs';
 import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
 
 const DOMAIN='CLIMB_V4_LOCAL_SUCCESSOR_EVIDENCE_V6';
@@ -292,7 +293,8 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
     c.stageRuntimeKeccak===splitReport.stageRuntimeKeccak||c.tokenRuntime===report.composition.tokenRuntime||
     c.tokenManifest===report.composition.manifest||
     c.alternateFactoryRuntimeKeccak==='0xab0ca4dc0a836c3add84c0da378e76278b894a4a500e529d81db649a39fe0459'||
-    c.tokenAddress!==report.composition.token||JSON.stringify(c.reserveAddresses)!==JSON.stringify(report.composition.reserveAddresses))invalidCombined();
+    c.tokenAddress!==report.composition.token||JSON.stringify(c.reserveAddresses)!==JSON.stringify(report.composition.reserveAddresses)||
+    !Array.isArray(c.reserveRuntimeKeccak)||c.reserveRuntimeKeccak.length!==11||!c.reserveRuntimeKeccak.every(isHash))invalidCombined();
  const combinedLabels=[...splitLabels];combinedLabels[7]='V4SpecializedGovernanceFactoryExperiment';
  for(let i=0;i<combined.length;i++){
   const r=combined[i],denied=splitDenied.has(i);
@@ -308,7 +310,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
     c.stageAddress!==combined[12].transaction.to?.toLowerCase())invalidCombined();
  const factoryCode=combined[7].runtimeSnapshots?.[c.alternateFactoryAddress];
  if(!nonzeroHex(c.alternateFactoryRuntimeSha256,32)||codeHash(factoryCode)!==c.alternateFactoryRuntimeSha256||
-    (factoryCode.length-2)/2>24576)invalidCombined();
+    (factoryCode.length-2)/2>24576||keccak256(Buffer.from(factoryCode.slice(2),'hex'))!==c.alternateFactoryRuntimeKeccak)invalidCombined();
  const candidateAddresses=[c.stageAddress,c.tokenAddress,...c.reserveAddresses];
  if(new Set(candidateAddresses).size!==13||!c.runtimeSha256||
     Object.keys(c.runtimeSha256).length!==13)invalidCombined();
@@ -316,6 +318,8 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
   const code=combined[10].runtimeSnapshots?.[address];
   if(!nonzeroHex(c.runtimeSha256[address],32)||codeHash(code)!==c.runtimeSha256[address]||
      combined[15].runtimeSnapshots?.[address]!==code)invalidCombined();
+  const expectedKeccak=address===c.stageAddress?c.stageRuntimeKeccak:address===c.tokenAddress?c.tokenRuntime:c.reserveRuntimeKeccak[c.reserveAddresses.indexOf(address)];
+  if(keccak256(Buffer.from(code.slice(2),'hex'))!==expectedKeccak)invalidCombined();
   if(address===c.stageAddress)continue;
   const original=receipts[10].runtimeSnapshots[address];
   const reserveId=c.reserveAddresses.indexOf(address);
