@@ -15,6 +15,8 @@ FACTORY_FILE="V4SpecializedGovernanceFactoryExperiment.t.sol"
 FACTORY="V4SpecializedGovernanceFactoryExperiment"
 POOL_FILE="V4GovernanceSpecializationIsolation.t.sol"
 PROBE="V4CombinedReadOnlyAdmissionProbe"
+CONSENT_PROBE="V4CombinedSuccessorConsentProbe"
+CONSENT="(address,bytes32,bytes32,uint256,uint256,uint256,uint256)"
 
 def exact_template(artifact,observed,expected_words):
     """Check each immutable group against known independent constructor values."""
@@ -58,6 +60,40 @@ def inspect_frozen_candidate(node,artifact,sender,stage,plan,cfg,block,should_pa
             e.error.get("code")==3 and e.error.get("data")==keccak("0x"+b"Denied()".hex())[:10],"unexpected read-only probe rejection")
         return
     require(should_pass and result==artifact["deployedBytecode"]["object"],"unexpected read-only probe success/runtime")
+
+def inspect_successor_consent(node,artifact,sender,stage,plan,record,guard,wallet,asset,block):
+    at=int(node.rpc("eth_getBlockByNumber",[block,False])["timestamp"],16)
+    epoch=int(node.read(guard,"epoch()",block=block),16)
+    nonce=int(node.read(wallet,"nonce()",block=block),16)
+    owners=sorted((keyaddr(n),n) for n in (0x12345,0x23456,0x34567,0x45679,0x78901))
+    base=[stage,plan,record,epoch,nonce,at,at+3600]
+    def signed(fields):
+        digest=keccak(encode("string,uint256,"+CONSENT+",address,bytes32,address,bytes32,address,bytes32",
+            "CLIMB_V4_LOCAL_COMBINED_SUCCESSOR_CONSENT_PROBE_V1",CHAIN,tup(*fields),
+            guard,keccak(node.code(guard,block)),wallet,keccak(node.code(wallet,block)),
+            asset,keccak(node.code(asset,block))))
+        return [signature(n,digest) for _,n in owners]
+    def check(fields,sigs,allowed):
+        data=artifact["bytecode"]["object"]+encode(CONSENT+",bytes[]",tup(*fields),array(sigs))[2:]
+        try:
+            result=node.rpc("eth_call",[{"from":sender,"data":data,"gas":hex(30000000)},block])
+        except RpcError as e:
+            require(not allowed and e.method=="eth_call" and isinstance(e.error,dict) and
+                e.error.get("code")==3 and e.error.get("data")==keccak("0x"+b"Denied()".hex())[:10],
+                "unexpected consent probe rejection")
+            return
+        require(allowed and result==artifact["deployedBytecode"]["object"],"unexpected consent probe success/runtime")
+    sigs=signed(base)
+    check(base,sigs,True)
+    check(base,sigs[:4],False)
+    check(base,[sigs[1],sigs[0],*sigs[2:]],False)
+    check(base,[sigs[0],sigs[0],*sigs[2:]],False)
+    for index,value in ((3,epoch+1),(4,nonce+1),(6,at),(5,at+1)):
+        changed=base.copy();changed[index]=value
+        check(changed,signed(changed),False)
+    changed=base.copy();changed[6]+=1
+    check(changed,sigs,False)
+    return {"positive":1,"negative":8,"authorization":False,"stateUnchanged":True,"requiredOwners":5}
 
 def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
     bootstrap=experiment(out,maps,node)
@@ -165,6 +201,8 @@ def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
     inspect_frozen_candidate(node,probe,relayer,stage,word(int(plan,16)^1),cfg,final_block,False)
     inspect_frozen_candidate(node,probe,relayer,asset,plan,cfg,final_block,False)
     inspect_frozen_candidate(node,probe,relayer,stage,plan,cfg,final_block,True)
+    consent=inspect_successor_consent(node,creation(candidate_out,CONSENT_PROBE+".sol",CONSENT_PROBE),relayer,
+        stage,plan,record,guard,wallet,asset,final_block)
     require(node.nonce(relayer)==before_nonce and node.rpc("eth_getBlockByNumber",["latest",False])["hash"]==before_head,
         "read-only probe changed chain")
     baseline_gas=normal["constructionReceiptGasUsed"]
@@ -177,6 +215,7 @@ def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
         "sameAllocation":True,"onlyGovernanceReserveRuntimeChanges":True,"canonicalAdmissionRejected":True,
         "alternateFactoryRuntimeKeccak":pin,
         "readOnlyFrozenAdmissionProbe":{"positive":1,"negative":4,"authorization":False,"stateUnchanged":True},
+        "readOnlySuccessorConsentProbe":consent,
         "allTransfersRemainGated":True,"baselineConstructionGas":baseline_gas,
         "splitConstructionGas":construction_gas,"splitFinalizeGas":finalize_gas,
         "constructionGasReduction":baseline_gas-construction_gas,
@@ -210,6 +249,7 @@ def run(root,out,maps,baseline,directory):
             second=build(root/"test"/FACTORY_FILE,"combined")
             require(creation(second,FACTORY_FILE,FACTORY)["deployedBytecode"]==part,"independent factory build mismatch")
             build(root/"test"/(PROBE+".sol"),"combined")
+            build(root/"test"/(CONSENT_PROBE+".sol"),"combined")
             artifact=creation(candidate,generated.name,NAME)
             receipt_path=directory/"combined-governance-receipts.json"
             with LocalNode() as node:
