@@ -327,3 +327,12 @@ test('opt-in room fence preserves committed health on trusted restart',async()=>
  assert.equal((await second.readSnapshot(B)).snapshot.health,495);
  assert.equal((await first.attack(A,B)).reason,'room-quarantined');
 });
+
+test('unfenced runtime cannot bypass an established room epoch',async()=>{
+ const {create}=fixture(),legacy=create(),fenced=create(null,false,true);
+ await joinTwo(legacy);
+ assert.ok((await fenced.join({sessionId:C,accountId:X})).ok);
+ assert.equal((await legacy.attack(A,B)).reason,'room-quarantined');
+ assert.equal((await create().join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ assert.equal((await fenced.readSnapshot(C)).snapshot.health,500);
+});
