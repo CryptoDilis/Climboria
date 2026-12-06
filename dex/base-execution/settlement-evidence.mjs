@@ -1,6 +1,7 @@
 // Offline consistency only: logs and caller-supplied transaction-local balances are not authenticated state.
 import {normalizeExecutionIntent,BASE_EXECUTION_ENABLED} from "./intent-policy.mjs";
 import {inspectBaseReceiptCandidate} from "./receipt-evidence.mjs";
+import {inspectAllowanceHolderExec} from "./allowanceholder-calldata.mjs";
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const MAX=(1n<<256n)-1n;
 const ZERO="0x"+"0".repeat(40);
@@ -12,6 +13,13 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
  const intent=normalizeExecutionIntent(input);
  const receiptEvidence=inspectBaseReceiptCandidate(expected,evidence);
  if(expected.from!==intent.taker)throw Error("Settlement taker mismatch");
+ // Receipt equality alone does not bind the calldata to the intended swap.
+ // Strict ABI framing and these fields are necessary, not action authorization.
+ const outer=inspectAllowanceHolderExec(expected.input);
+ const nested=outer.settler;
+ if(outer.token!==intent.sellToken||outer.amount!==intent.sellAmount||
+  nested.recipient!==intent.taker||nested.buyToken!==intent.buyToken||
+  uint(nested.minAmountOut)<uint(intent.minimumBuyAmount))throw Error("Settlement calldata intent mismatch");
  const receipt=evidence.receipt;
  if(!Array.isArray(receipt.logs)||receipt.logs.length===0||receipt.logs.length>512)throw Error("Missing or oversized receipt logs");
  let last=-1n,sold=0n,bought=0n;
@@ -35,7 +43,7 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
   else throw Error("Unexpected reverse token flow");
   if(sold>MAX||bought>MAX)throw Error("Transfer sum overflow");
  }
- if(sold!==uint(intent.sellAmount)||bought<uint(intent.minimumBuyAmount))throw Error("Token transfer amount mismatch");
+ if(sold!==uint(intent.sellAmount)||bought<uint(nested.minAmountOut))throw Error("Token transfer amount mismatch");
  if(!balances||typeof balances!=="object"||Array.isArray(balances)||
   balances.scope!=="transaction-local"||balances.chainId!==8453||balances.transactionHash!==receipt.transactionHash||
   balances.blockHash!==receipt.blockHash||balances.blockNumber!==receipt.blockNumber||
@@ -48,7 +56,7 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
  const subtotal=l2+l1,cap=uint(maxKnownFeeWei);
  if(cap===0n||subtotal>MAX||subtotal>cap)throw Error("Known fee subtotal exceeds cap");
  // L1/L2 subtotal excludes unverified operator and any other fees; never label it all-in.
- return Object.freeze({...receiptEvidence,reportedTransferAmountsMatch:true,reportedBalanceDeltasMatch:true,reportedBalancePositionMatches:true,
+ return Object.freeze({...receiptEvidence,reportedTransferAmountsMatch:true,reportedBalanceDeltasMatch:true,reportedBalancePositionMatches:true,reportedCalldataIntentMatches:true,reportedCalldataMinimumBuyAmount:nested.minAmountOut,calldataActionSemanticsVerified:false,
   reportedSoldRaw:sold.toString(),reportedBoughtRaw:bought.toString(),reportedL2ExecutionFeeWei:l2.toString(),
   reportedL1FeeWei:l1.toString(),reportedKnownFeeSubtotalWei:subtotal.toString(),
   allInFeeVerified:false,operatorFeeVerified:false,transactionLocalBalanceAuthenticated:false,
