@@ -50,11 +50,19 @@ character.scale.setScalar(1.9/height);character.updateMatrixWorld(true);
 const footOffset=-new T.Box3().setFromObject(character).min.y;
 const bones=[];gltf.scene.traverse(b=>{if(b.isBone)bones.push(b)});
 const bindPose=bones.map(b=>b.quaternion.clone());
+let perf={draws:0,maxCalls:0,maxTriangles:0,maxGeometries:0,maxTextures:0,renderCpuMs:[],idleDraws:0,closedDraws:0};
+function renderMeasured(closed=false,idle=false){
+ const begin=performance.now();renderer.render(scene,camera);const elapsed=performance.now()-begin;
+ perf.draws++;if(closed)perf.closedDraws++;if(idle)perf.idleDraws++;
+ perf.maxCalls=Math.max(perf.maxCalls,renderer.info.render.calls);perf.maxTriangles=Math.max(perf.maxTriangles,renderer.info.render.triangles);
+ perf.maxGeometries=Math.max(perf.maxGeometries,renderer.info.memory.geometries);perf.maxTextures=Math.max(perf.maxTextures,renderer.info.memory.textures);
+ if(perf.renderCpuMs.length<512)perf.renderCpuMs.push(elapsed);
+}
 let observed={minStamina:200,seconds:0,changed:false,positions:[],walk:{seconds:0,legChanged:false},reel:{seconds:0,armChanged:false,starts:0,rodVisible:false,lineHidden:false},sprint:{seconds:0,legChanged:false,starts:0}},lastKey='',lastDraw=-Infinity,lastVisible=null,lastClip=null;
 function draw({view,character:visual}){
  if(view.closed){
   if(scene.getObjectByName('PrivateFishingLine')||character.getObjectByName('PrivateFishingRod')||character.parent===scene||scene.getObjectByName('PrivateFishingBank')||scene.getObjectByName('PrivateFishingWater'))throw Error('Fishing visuals still attached at closed frame');
-  renderer.render(scene,camera);return;
+  renderMeasured(true);return;
  }
  if(view.stamina)observed.minStamina=Math.min(observed.minStamina,view.stamina.stamina);
  if(view.position){
@@ -89,12 +97,12 @@ function draw({view,character:visual}){
  if(character.visible){
   const p=character.position;camera.position.set(p.x+4,p.y+3,p.z+6);camera.lookAt(p.x,p.y-footOffset+.9,p.z);
  }
- renderer.render(scene,camera);
+ renderMeasured(false,visual.clipName===null);
 }
 window.startFixture=async token=>{
  const options={root,getAccessToken:()=>token,signal:abort.signal,movement:true,visual:{T,scene,character,rig:gltf.scene,footOffset,draw}};
  const panel=await openPrivateFishingPanel(options);
- window.qa={read:panel.read,abort:()=>abort.abort(),visual:panel.audit,observed:()=>observed,geometry(){
+ window.qa={read:panel.read,abort:()=>abort.abort(),visual:panel.audit,observed:()=>observed,performance:()=>({...perf,renderCpuMs:[...perf.renderCpuMs]}),geometry(){
   scene.updateMatrixWorld(true);const rod=character.getObjectByName('PrivateFishingRod');
   const line=scene.getObjectByName('PrivateFishingLine'),float=scene.getObjectByName('PrivateFishingFloat');
   const points=line?.children.find(o=>o.isLine)?.geometry.attributes.position;
@@ -162,6 +170,18 @@ async function run(id,mobile){
   assert.equal(geometry.g.x,geometry.v.spawn.x);assert.equal(geometry.g.z,geometry.v.spawn.z);
   assert.ok(Math.abs(geometry.g.ground-geometry.v.spawn.y)<.001);assert.equal(geometry.v.clipName,null);
   assert.equal(await button('reel').getAttribute('aria-disabled'),'true');
+  // Status polling and RAF continue, but an unchanged settled panel must not mutate DOM.
+  const idlePerf=await page.evaluate(async()=>{
+   const root=document.querySelector('#fishing');let mutations=0;
+   const watch=new MutationObserver(records=>{mutations+=records.length});
+   const before=qa.performance().draws;
+   watch.observe(root,{subtree:true,attributes:true,characterData:true,childList:true});
+   await new Promise(resolve=>setTimeout(resolve,600));
+   mutations+=watch.takeRecords().length;watch.disconnect();
+   return {mutations,draws:qa.performance().draws-before,ready:qa.read().canMove};
+  });
+  assert.equal(idlePerf.ready,true);assert.equal(idlePerf.mutations,0,'unchanged fishing panel must not mutate DOM');
+  assert.equal(idlePerf.draws,0,'unchanged preview pose must not submit new draw');
   const move=page.locator('[data-fishing-move="'+stepDirection.axis+'"]');
   await page.waitForFunction(()=>qa.read().canMove===true);
   if(mobile)await move.tap({timeout:8000});else{await move.focus();await page.keyboard.press(stepDirection.key)}
@@ -304,6 +324,16 @@ async function run(id,mobile){
   const deadline=Date.now()+5000;
   while(!sockets[0].closed&&Date.now()<deadline)await sleep(25);
   assert.equal(sockets[0].closed,true);
+  const perf=await page.evaluate(()=>qa.performance());
+  assert.ok(perf.draws>0&&perf.closedDraws>0);
+  // Explicit structural budgets for this isolated single-character low-resolution fixture.
+  assert.ok(perf.maxTriangles<=60000,'preview triangle budget exceeded');
+  assert.ok(perf.maxCalls<=48,'preview draw-call budget exceeded');
+  assert.ok(perf.maxGeometries<=32,'preview geometry budget exceeded');
+  assert.ok(perf.maxTextures<=24,'preview texture budget exceeded');
+  const times=perf.renderCpuMs.slice().sort((a,b)=>a-b);
+  const p95=times[Math.max(0,Math.ceil(times.length*.95)-1)]??null;
+  console.log('Fishing preview performance',JSON.stringify({mobile,idlePerf,draws:perf.draws,closedDraws:perf.closedDraws,maxCalls:perf.maxCalls,maxTriangles:perf.maxTriangles,maxGeometries:perf.maxGeometries,maxTextures:perf.maxTextures,renderCpuP95Ms:p95,samples:times.length,renderResolution:'160x90',environment:'headless loopback; CPU submission only, not physical-device FPS'}));
   for(const name of ['begin','reel','recover','leave'])assert.equal(await button(name).isDisabled(),true);
   assert.deepEqual(errors,[]);
  }finally{await context.close()}
