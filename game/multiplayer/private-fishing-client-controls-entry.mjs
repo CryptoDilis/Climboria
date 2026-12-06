@@ -46,14 +46,15 @@ export async function openPrivateFishingPanel({root,getAccessToken,signal,timeou
   panel=mountPrivateFishingPanel({root,transport,movement,onClose:close,renderView(view){
    if(!projection)return;
    projection.frame(view,performance.now());
+   const state=projection.audit();
    if(view.closed)detachVisual();
    else{
-    const fishing=projection.audit().visible&&['waiting','bite'].includes(view.phase);
-    const reeling=projection.audit().visible&&projection.audit().clipName==='NPC_BankReel';
+    const fishing=state.visible&&['waiting','bite'].includes(view.phase);
+    const reeling=state.visible&&state.clipName==='NPC_BankReel';
     rod.frame(fishing||reeling);
     line.frame(fishing?rod.worldTip():null);
    }
-   visual.draw(Object.freeze({view,character:projection.audit()}));
+   visual.draw(Object.freeze({view,character:state}));
   }});
   signal?.addEventListener('abort',close,{once:true});
   if(signal?.aborted){close();throw Error('Fishing panel cancelled')}

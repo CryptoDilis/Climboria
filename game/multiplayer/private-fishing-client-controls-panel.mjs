@@ -35,6 +35,9 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
  }else root.replaceChildren(heading,fields,actions,leave);
  let disposed=false,raf=null,controller,heldKey=null,heldPointer=null;const listeners=[];
  const text=(el,s)=>{if(el.textContent!==s)el.textContent=s};
+ // Keep the RAF/controller cadence, but avoid identical DOM mutations.
+ const prop=(el,key,value)=>{if(el[key]!==value)el[key]=value};
+ const attr=(el,key,value)=>{if(el.getAttribute(key)!==value)el.setAttribute(key,value)};
  function render(v){
   text(status,v.closed?'Session closed':v.queued?'Queued: '+v.queued:v.recoveryRequired?'Catch recovery required':
    v.phase==='bite'?'Fish biting — reel in':v.phase==='waiting'?'Waiting for bite':v.motion?(v.sprint?'Sprinting — confirming position':'Moving — confirming position'):
@@ -43,26 +46,26 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
   if(movement){
    const projection=v.stamina;
    text(stamina,projection?projection.stamina.toFixed(1)+' / 200'+(projection.sprintExhausted?' (exhausted)':''):'—');
-   meter.hidden=!projection;meter.value=projection?.stamina??0;
+   prop(meter,'hidden',!projection);prop(meter,'value',projection?.stamina??0);
   }
   const c=v.catchResult;
   text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   // Preserve focus during queued/pending actions; disabled focused elements can
   // emit focusout and cancel the very action that disabled them.
   for(const [id,button] of buttons){
-   button.disabled=v.closed;
-   button.setAttribute('aria-disabled',String(!v.actions.includes(id)));
+   prop(button,'disabled',v.closed);
+   attr(button,'aria-disabled',String(!v.actions.includes(id)));
   }
   // Keep focus on directional controls while a movement transaction settles.
   // Native disabling a focused button causes focusout and cancels a quick tap.
   for(const {button} of stepButtons.values()){
-   button.disabled=v.closed;
-   button.setAttribute('aria-disabled',String(!v.canMove));
+   prop(button,'disabled',v.closed);
+   attr(button,'aria-disabled',String(!v.canMove));
   }
   for(const {button} of sprintButtons.values()){
-   button.disabled=v.closed;button.setAttribute('aria-disabled',String(!v.canSprint));
+   prop(button,'disabled',v.closed);attr(button,'aria-disabled',String(!v.canSprint));
   }
-  leave.disabled=v.closed;
+  prop(leave,'disabled',v.closed);
   renderView(v);
  }
  function listen(target,name,fn){target.addEventListener(name,fn);listeners.push(()=>target.removeEventListener(name,fn))}
