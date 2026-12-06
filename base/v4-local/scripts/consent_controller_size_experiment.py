@@ -15,6 +15,7 @@ from successor_local_receipts import run as run_local_receipts
 from successor_construction_compiler_screen import run as run_construction_screen
 from successor_governance_specialization_screen import run as run_governance_screen
 from successor_split_provenance_experiment import run as run_split_provenance
+from successor_combined_governance_experiment import run as run_combined_governance
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "src/V4TransferGatedSafeLocal.sol"
@@ -164,6 +165,8 @@ def successor_provenance(modular, base):
         construction_screen = run_construction_screen(ROOT,receipt_report,receipt_dir)
         governance_screen = run_governance_screen(ROOT,construction_screen)
         split_provenance = run_split_provenance(ROOT,tmp/"out",runtime_map,receipt_report,receipt_dir)
+        combined_dir = receipt_dir.parent/"v4-combined-governance-experiment"
+        run_combined_governance(ROOT,tmp/"out",runtime_map,receipt_report,combined_dir)
     checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
     print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
