@@ -4671,3 +4671,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - PR [#1434](https://github.com/CryptoDilis/Climboria/pull/1434) merged as `93cefd6e8846b7167ae8e0b0e12ed6174e0bc532` after five successful workflows on head `c43d6b2de6c6859135bf943daff5c66be2443ef7` ([browser job](https://github.com/CryptoDilis/Climboria/actions/runs/47652569427/job/146091691903)). Latest main had 24 non-overlapping Game commits; preserved by GitHub squash merge. Combined main CI not yet independently verified.
 - Added 17 exact Git blob identities at frozen target `367aef52097a8a0a453e60fbcf2d7c5221e43a6a` and review intake instructions to `docs/DEX_SWAP_NATIVE_BYTE_CANDIDATE_REVIEW_PACKET.md`. No independent reviewer reports yet, no actual wallets, no production gate changes. Source identity is not release approval.
 - NEXT: verify docs PR and merged-main checks; collect independent reports, reproduce findings, retain quote-only constraints. DEX/Swap only.
+
+
+### 2026-12-06 UTC — R4n merged; R4o source identity verification
+
+- [#1436](https://github.com/CryptoDilis/Climboria/pull/1436) documentation-only squash merge `a8f5d29cab3b12330e1509cd6c456ffb307b422b`; no PR workflow runs reported. Earlier R4m combined-main [Validate](https://github.com/CryptoDilis/Climboria/actions/runs/47652692107) succeeded.
+- Add dependency-free verifier of all 17 exact source bytes against the frozen Markdown manifest, required path coverage, exact pinned links, duplicate and malformed row rejection, negative mismatch tests and separate read-only PR workflow. The original pinned workflow remains untouched. A changed source requires intentional new review target; this checks current bytes against recorded Git object IDs, not independent reviewer identity or approval. CI pending; no production gate changes.
+- NEXT: verify CI, assess current candidate gaps and collect independent reviews. DEX/Swap only.
