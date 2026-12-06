@@ -19,7 +19,7 @@ const check=(d=doc,s=rows,a=id,k=keys,b=files)=>verifyEvidence(d,s,a,k,b);
 
 test('exact CI local artifacts and unanimous synthetic signatures authenticate evidence only',()=>{
  const result=check();
- assert.equal(result.authorization,false);assert.equal(result.fileCount,11);
+ assert.equal(result.authorization,false);assert.equal(result.fileCount,12);
  assert.equal(result.status,'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO');
  assert.equal(result.evidenceId,id);assert.deepEqual(result.reviewers,[...keys].sort());
  assert.equal(check(Object.fromEntries(Object.entries(doc).reverse()),[...rows].reverse()).evidenceId,id);
@@ -251,4 +251,39 @@ test('governance specialization cannot authorize alternative reserves or falsify
  g.variants[0].deploymentAuthorized=false;
  g.staticCodeDepositGasDelta+=200;
  assert.throws(seal(),/GOVERNANCE_SPECIALIZATION_SCREEN_MISMATCH/);
+});
+
+test('combined governance evidence cannot be re-signed as authorization or falsify measured gas',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const c=provenance.combinedGovernanceExperiment;
+ const seal=()=>{
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ c.authorization=true;
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
+ c.authorization=false;c.constructionGasReduction+=1;
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
+});
+test('re-signed combined evidence cannot hide canonical admission or mutate unrelated reserve runtime',()=>{
+ const changed=files.map(x=>Buffer.from(x));
+ const provenance=JSON.parse(changed[6]);
+ const c=provenance.combinedGovernanceExperiment;
+ const receipts=JSON.parse(changed[11]);
+ const seal=()=>{
+  changed[11]=Buffer.from(JSON.stringify(receipts));
+  c.receiptsSha256=createHash('sha256').update(changed[11]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(provenance));
+  const d=makeEvidence(checkout,changed);
+  return ()=>check(d,signed(d),evidenceId(d),keys,changed);
+ };
+ receipts[15].receipt.status='0x1';
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
+ receipts[15].receipt.status='0x0';
+ const a=c.reserveAddresses[0],code='0x00';
+ receipts[10].runtimeSnapshots[a]=code;receipts[15].runtimeSnapshots[a]=code;
+ c.runtimeSha256[a]=createHash('sha256').update(Buffer.from('00','hex')).digest('hex');
+ assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
 });
