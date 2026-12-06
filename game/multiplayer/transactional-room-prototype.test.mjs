@@ -32,8 +32,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -308,4 +308,22 @@ test('durable read failure quarantines private room and restart preserves commit
  assert.deepEqual(await room.readSnapshot(B),{ok:false,reason:'room-quarantined'});
  const fresh=create();await joinTwo(fresh);
  assert.equal((await fresh.readSnapshot(B)).snapshot.health,495);
+});
+
+test('opt-in room fence invalidates old runtime even for disjoint accounts',async()=>{
+ const {create}=fixture(),first=create(null,false,true),second=create(null,false,true);
+ assert.ok((await first.join({sessionId:A,accountId:X})).ok);
+ assert.ok((await second.join({sessionId:B,accountId:Y})).ok);
+ assert.deepEqual(await first.readSnapshot(A),{ok:false,reason:'room-quarantined'});
+ assert.deepEqual(await first.tick(),{ok:false,reason:'room-quarantined'});
+ assert.ok((await second.readSnapshot(B)).ok);
+});
+test('opt-in room fence preserves committed health on trusted restart',async()=>{
+ const {create}=fixture(),first=create(null,false,true);
+ await joinTwo(first);
+ assert.equal((await first.attack(A,B)).health,495);
+ const second=create(null,false,true);
+ await joinTwo(second);
+ assert.equal((await second.readSnapshot(B)).snapshot.health,495);
+ assert.equal((await first.attack(A,B)).reason,'room-quarantined');
 });
