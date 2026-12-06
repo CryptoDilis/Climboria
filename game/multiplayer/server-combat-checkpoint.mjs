@@ -75,9 +75,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   try{return await storage.transaction(async tx=>await verifyFence(tx,epoch)?read(await tx.get(key(accountId)),accountId,now):invalid('room-fence-lost'))}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes,{verify=null,effect=null,epoch=null}={}){
+ async function saveBatch(changes,{verify=null,effect=null,epoch=null,skipUnchanged=false}={}){
   const now=clock();
-  if([verify,effect].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
+  if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
    const id=change?.accountId,revision=change?.expectedRevision;
@@ -97,11 +97,17 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
      if(prior.revision!==change.revision)return invalid('checkpoint-revision-conflict');
      if(prior.checkpoint&&change.checkpoint.savedAtMs<prior.checkpoint.savedAtMs)
       return invalid('checkpoint-time-rollback');
+     // Both checkpoints are canonical decoded values. Only save time may differ.
+     if(skipUnchanged&&prior.checkpoint){
+      const {savedAtMs:oldTime,...oldState}=prior.checkpoint;
+      const {savedAtMs:newTime,...newState}=change.checkpoint;
+      change.unchanged=JSON.stringify(oldState)===JSON.stringify(newState);
+     }
     }
     const revisions={};
     for(const change of prepared){
-     const revision=change.revision+1;
-     await tx.put(key(change.id),{revision,checkpoint:change.checkpoint});
+     const revision=change.revision+(change.unchanged?0:1);
+     if(!change.unchanged)await tx.put(key(change.id),{revision,checkpoint:change.checkpoint});
      // Account IDs are regex-validated; define own keys without prototype mutation.
      Object.defineProperty(revisions,change.id,{value:revision,enumerable:true});
     }
