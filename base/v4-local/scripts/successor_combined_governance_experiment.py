@@ -151,6 +151,7 @@ def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
     runtime_sha256={a:hashlib.sha256(bytes.fromhex(node.code(a,denied["blockNumber"])[2:])).hexdigest() for a in snapshot_addresses}
     return {"checkout":baseline["checkout"],"stageRuntimeKeccak":stage_hash,"tokenRuntime":asset_hash,"tokenManifest":manifest,"splitRecord":record,
         "stageAddress":stage,"tokenAddress":asset,"reserveAddresses":reserves,"runtimeSha256":runtime_sha256,
+        "reserveRuntimeKeccak":reserve_hashes,
         "alternateFactoryAddress":modules[2],"alternateFactoryRuntimeSha256":hashlib.sha256(bytes.fromhex(node.code(modules[2])[2:])).hexdigest(),
         "sameAllocation":True,"onlyGovernanceReserveRuntimeChanges":True,"canonicalAdmissionRejected":True,
         "alternateFactoryRuntimeKeccak":pin,
