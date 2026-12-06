@@ -166,7 +166,8 @@ def successor_provenance(modular, base):
         governance_screen = run_governance_screen(ROOT,construction_screen)
         split_provenance = run_split_provenance(ROOT,tmp/"out",runtime_map,receipt_report,receipt_dir)
         combined_dir = receipt_dir.parent/"v4-combined-governance-experiment"
-        run_combined_governance(ROOT,tmp/"out",runtime_map,receipt_report,combined_dir)
+        combined_governance = run_combined_governance(ROOT,tmp/"out",runtime_map,receipt_report,combined_dir)
+        (receipt_dir/"combined-governance-receipts.json").write_bytes((combined_dir/"combined-governance-receipts.json").read_bytes())
     checkout = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     expected_manifest, observed_manifest, manifest_report = capture_manifest(result.stdout,checkout)
     print("V4_SUCCESSOR_PREBINDING_MANIFEST_EVIDENCE",json.dumps(manifest_report,sort_keys=True),flush=True)
@@ -195,6 +196,7 @@ def successor_provenance(modular, base):
               "constructionCompilerScreen":construction_screen,
               "governanceSpecializationScreen":governance_screen,
               "splitProvenanceExperiment":split_provenance,
+              "combinedGovernanceExperiment":combined_governance,
               "boundManifest":bound_report,
               "ancillaryManifest":ancillary_report,
               "prebindingManifest":manifest_report,
