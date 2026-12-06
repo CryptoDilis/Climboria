@@ -203,7 +203,7 @@ contract V4SpecializationHarness is IV4DistributionControl {
     function daoPay(V4GovernancePool6SizeExperiment b,V4DaoAuthorizationLocal.Request calldata d) external {b.payDao(d);}
 }
 contract V4SpecializationMember {}
-interface IV4SpecializationTimeVm {function warp(uint256) external;function prank(address) external;function chainId(uint256) external;}
+interface IV4SpecializationTimeVm {function warp(uint256) external;function prank(address) external;function chainId(uint256) external;function etch(address,bytes calldata) external;}
 contract V4GovernanceSpecializationBoundTest {
     IV4SpecializationTimeVm private constant vm=IV4SpecializationTimeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     address private constant REVIEWER=address(0x234567);
@@ -309,4 +309,72 @@ contract V4GovernanceSpecializationDifferentialTest {
         bytes32 canonical=_scenario(false);
         require(canonical==_scenario(true),"differential state mismatch");
     }
+    function _reverseScenario(bool specialized) private returns(bytes32) {
+        Scenario memory t=_prepare(specialized);
+        t.h.canonicalDaoPay(t.q,t.d);
+        try t.h.canonicalMilestonePay(t.p,t.m){revert("reverse cross pool reuse accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected error");
+        }
+        (address vault,bytes32 proposal)=t.h.registry().consumed(t.m.evidence);
+        require(vault==address(t.q)&&proposal==t.id,"reverse evidence owner");
+        (,uint8 state)=t.milestone.approvals(t.milestone.digest(t.m));
+        require(state==1&&!t.milestone.usedMilestone(t.m.milestone)&&!t.milestone.usedEvidence(t.m.evidence)&&t.milestone.spent()==0,"milestone rollback");
+        require(t.h.balanceOf(RECIPIENT)==20&&t.h.balanceOf(address(t.p))==1000&&t.h.balanceOf(address(t.q))==980,"reverse balances");
+        t.m.evidence=bytes32(uint256(44));
+        vm.prank(REVIEWER);t.milestone.approve(t.m);
+        vm.warp(block.timestamp+3 days);
+        t.h.canonicalMilestonePay(t.p,t.m);
+        require(t.milestone.spent()==10&&t.dao.spent()==20&&t.h.balanceOf(RECIPIENT)==30,"reverse recovery");
+        return keccak256(abi.encode(t.h.balanceOf(address(t.p)),t.h.balanceOf(address(t.q)),t.h.balanceOf(RECIPIENT),t.milestone.spent(),t.dao.spent()));
+    }
+    function testCanonicalAndSpecializedReverseEvidenceEquivalence() external {
+        vm.chainId(31337);
+        bytes32 canonical=_reverseScenario(false);
+        require(canonical==_reverseScenario(true),"reverse state mismatch");
+    }
+    function _assertBothDenied(Scenario memory t) private {
+        try t.h.canonicalMilestonePay(t.p,t.m){revert("mutated dependency accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected milestone error");
+        }
+        try t.h.canonicalDaoPay(t.q,t.d){revert("mutated dependency accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected DAO error");
+        }
+        require(t.h.balanceOf(RECIPIENT)==0&&t.h.balanceOf(address(t.p))==1000&&t.h.balanceOf(address(t.q))==1000,"mutation balance");
+        require(t.milestone.spent()==0&&t.dao.spent()==0,"mutation spent");
+        (address vault,)=t.h.registry().consumed(t.m.evidence);
+        require(vault==address(0),"mutation evidence");
+    }
+    function _mutationScenario(bool specialized) private {
+        Scenario memory t=_prepare(specialized);
+        address registry=address(t.h.registry());
+        bytes memory original=registry.code;
+        vm.etch(registry,hex"00");
+        _assertBothDenied(t);
+        vm.etch(registry,original);
+        bytes memory mcode=address(t.milestone).code;
+        bytes memory dcode=address(t.dao).code;
+        vm.etch(address(t.milestone),hex"00");
+        vm.etch(address(t.dao),hex"00");
+        vm.prank(address(t.h));
+        try t.p.payMilestone(t.m){revert("mutated milestone accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected milestone error");
+        }
+        vm.prank(address(t.h));
+        try t.q.payDao(t.d){revert("mutated DAO accepted");}catch(bytes memory reason){
+            require(keccak256(reason)==keccak256(abi.encodeWithSignature("Denied()")),"unexpected DAO error");
+        }
+        vm.etch(address(t.milestone),mcode);
+        vm.etch(address(t.dao),dcode);
+        require(t.milestone.spent()==0&&t.dao.spent()==0&&t.h.balanceOf(RECIPIENT)==0,"policy mutation state");
+        (address vault,)=t.h.registry().consumed(t.m.evidence);
+        require(vault==address(0),"policy mutation evidence");
+        t.h.canonicalMilestonePay(t.p,t.m);
+        require(t.h.balanceOf(RECIPIENT)==10&&t.milestone.spent()==10,"restored dependency recovery");
+    }
+    function testCanonicalAndSpecializedRuntimeMutationRejected() external {
+        vm.chainId(31337);
+        _mutationScenario(false);
+        _mutationScenario(true);
+    }
+
 }
