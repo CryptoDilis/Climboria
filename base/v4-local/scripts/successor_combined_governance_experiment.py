@@ -5,7 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 
-from successor_local_receipts import (LocalNode,experiment,creation,create_address,keccak,encode,
+from successor_local_receipts import (LocalNode,RpcError,experiment,creation,create_address,keccak,encode,
     calldata,word,addrword,array,tup,patch,require,legacy_commitment,reserve_code,verify_balances,
     safe_digest,keyaddr,signature,CHAIN,CONFIG,MODULES,ALLOCATIONS,MARKETING,TEAM,ADVISOR,ZERO)
 
@@ -14,6 +14,7 @@ TOKEN="V4CombinedGovernanceTokenExperiment"
 FACTORY_FILE="V4SpecializedGovernanceFactoryExperiment.t.sol"
 FACTORY="V4SpecializedGovernanceFactoryExperiment"
 POOL_FILE="V4GovernanceSpecializationIsolation.t.sol"
+PROBE="V4CombinedReadOnlyAdmissionProbe"
 
 def exact_template(artifact,observed,expected_words):
     """Check each immutable group against known independent constructor values."""
@@ -48,6 +49,16 @@ def generate(root,pin):
     stage=stage.replace("CLIMB_V4_LOCAL_SPLIT_PROVENANCE_EXPERIMENT_","CLIMB_V4_LOCAL_COMBINED_GOVERNANCE_EXPERIMENT_")
     stage=stage.replace("CLIMB_V4_TRANSFER_GATED_MODULAR_GENESIS_LOCAL_V1","CLIMB_V4_COMBINED_GOVERNANCE_GENESIS_EXPERIMENT_V1")
     return source,stage
+def inspect_frozen_candidate(node,artifact,sender,stage,plan,cfg,block,should_pass):
+    data=artifact["bytecode"]["object"]+encode("address,bytes32,"+CONFIG,stage,plan,cfg)[2:]
+    try:
+        result=node.rpc("eth_call",[{"from":sender,"data":data,"gas":hex(30000000)},block])
+    except RpcError as e:
+        require(not should_pass and e.method=="eth_call" and isinstance(e.error,dict) and
+            e.error.get("code")==3 and e.error.get("data")==keccak("0x"+b"Denied()".hex())[:10],"unexpected read-only probe rejection")
+        return
+    require(should_pass and result==artifact["deployedBytecode"]["object"],"unexpected read-only probe success/runtime")
+
 def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
     bootstrap=experiment(out,maps,node)
     maps={d["label"]:d for d in maps}
@@ -146,6 +157,16 @@ def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
     denied=node.send("reject-split-canonical-admission",relayer,payload,wallet,expected_status="0x0")
     state(denied["blockNumber"],True)
     node.rows[-1]["runtimeSnapshots"]={a:node.code(a,denied["blockNumber"]) for a in [wallet,guard,stage,asset,*reserves]}
+    probe=creation(candidate_out,PROBE+".sol",PROBE)
+    before_nonce=node.nonce(relayer)
+    before_head=node.rpc("eth_getBlockByNumber",["latest",False])["hash"]
+    inspect_frozen_candidate(node,probe,relayer,stage,plan,cfg,block,False)
+    inspect_frozen_candidate(node,probe,relayer,stage,plan,wrong,final_block,False)
+    inspect_frozen_candidate(node,probe,relayer,stage,word(int(plan,16)^1),cfg,final_block,False)
+    inspect_frozen_candidate(node,probe,relayer,asset,plan,cfg,final_block,False)
+    inspect_frozen_candidate(node,probe,relayer,stage,plan,cfg,final_block,True)
+    require(node.nonce(relayer)==before_nonce and node.rpc("eth_getBlockByNumber",["latest",False])["hash"]==before_head,
+        "read-only probe changed chain")
     baseline_gas=normal["constructionReceiptGasUsed"]
     snapshot_addresses=[stage,asset,*reserves]
     runtime_sha256={a:hashlib.sha256(bytes.fromhex(node.code(a,denied["blockNumber"])[2:])).hexdigest() for a in snapshot_addresses}
@@ -155,6 +176,7 @@ def execute(out,maps,candidate_out,stage_artifact,pin,node,baseline):
         "alternateFactoryAddress":modules[2],"alternateFactoryRuntimeSha256":hashlib.sha256(bytes.fromhex(node.code(modules[2])[2:])).hexdigest(),
         "sameAllocation":True,"onlyGovernanceReserveRuntimeChanges":True,"canonicalAdmissionRejected":True,
         "alternateFactoryRuntimeKeccak":pin,
+        "readOnlyFrozenAdmissionProbe":{"positive":1,"negative":4,"authorization":False,"stateUnchanged":True},
         "allTransfersRemainGated":True,"baselineConstructionGas":baseline_gas,
         "splitConstructionGas":construction_gas,"splitFinalizeGas":finalize_gas,
         "constructionGasReduction":baseline_gas-construction_gas,
@@ -187,6 +209,7 @@ def run(root,out,maps,baseline,directory):
             # Build the alternate factory again in the candidate artifact tree (separate compiler cache).
             second=build(root/"test"/FACTORY_FILE,"combined")
             require(creation(second,FACTORY_FILE,FACTORY)["deployedBytecode"]==part,"independent factory build mismatch")
+            build(root/"test"/(PROBE+".sol"),"combined")
             artifact=creation(candidate,generated.name,NAME)
             receipt_path=directory/"combined-governance-receipts.json"
             with LocalNode() as node:
