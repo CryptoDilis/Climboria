@@ -131,7 +131,17 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   });
  }
  function readSnapshot(sessionId){
-  return enqueue(async()=>sessions.has(sessionId)?{ok:true,snapshot:snapshot(sessionId)}:deny('unknown-session'));
+  return enqueue(async()=>{
+   const accountId=sessions.get(sessionId);
+   if(!accountId)return deny('unknown-session');
+   // A competing instance may have advanced this account since our last write.
+   // Validate the durable revision before publishing a private snapshot. This
+   // is a point-in-time check, not a distributed room lease or production fencing.
+   const stored=await store.load(accountId);
+   if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
+   const current=snapshot(sessionId);
+   return current?{ok:true,snapshot:current}:fail();
+  });
  }
  return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,reviewedForProduction:false});
 }
