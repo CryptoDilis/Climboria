@@ -298,7 +298,7 @@ export function createPrivatePersonalStorage({
   async function applyCombatWearInTransaction(tx, session, expected) {
     if (!resolveCombatWear || !expected?.weaponId) return false;
     const snapshot = await combatWeaponSnapshotInTransaction(tx,session);
-    if (!snapshot || snapshot.revision !== expected.revision) return false;
+    if (!snapshot || snapshot.revision !== expected.revision || snapshot.stackId !== expected.stackId) return false;
     const {accountId,stackId,record}=snapshot;
     const weapon = record.backpack.find(stack => stack.id === stackId);
     if (weapon?.item !== expected.weaponId) return false;
