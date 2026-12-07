@@ -43,12 +43,16 @@ function loadProfile(occupied, slots, grams, capacityGrams) {
 export function createPrivatePersonalStorage({
   roomId, storage, resolveOwner, resolveTransfer, resolveSeed, resolveItem, resolveUpgrade = null, resolveRepair = null, resolveCombatWear = null, resolveFishingCatch = null, durableFishing = null, resolveResourceMaterial = null,
   clock = Date.now, resolveDeath = null, resolveDeathClaim = null, resolveRespawn = null, clearDeathLootPath = null,
+  combatLifeRoomId = null, selectCombatDeathStacks = null,
   capacityGrams = BASE_CARRY_GRAMS, bagUpgradeCosts = BAG_UPGRADE_CP, vaultUpgradeCosts = VAULT_UPGRADE_CP,
 } = {}) {
   if (roomId !== ROOM || typeof storage?.transaction !== 'function' ||
       [resolveOwner, resolveTransfer, resolveSeed, resolveItem].some(fn => typeof fn !== 'function') ||
       [resolveUpgrade, resolveRepair, resolveCombatWear, resolveFishingCatch, resolveResourceMaterial].some(fn => fn !== null && typeof fn !== 'function') ||
       (durableFishing !== null && (resolveFishingCatch !== null || typeof durableFishing.readProof !== 'function' || typeof durableFishing.markSettled !== 'function')) ||
+      (combatLifeRoomId === null ? selectCombatDeathStacks !== null :
+        typeof combatLifeRoomId !== 'string' || !combatLifeRoomId || combatLifeRoomId.length > 128 ||
+        typeof selectCombatDeathStacks !== 'function' || resolveDeath !== null || resolveRespawn !== null) ||
       typeof clock !== 'function' ||
       [resolveDeath, resolveDeathClaim, resolveRespawn, clearDeathLootPath].some(fn => fn !== null && typeof fn !== 'function') ||
       !int(capacityGrams, 1, 10_000_000) ||
@@ -401,7 +405,10 @@ export function createPrivatePersonalStorage({
   }
 
   function deathProof(deathId) {
-    const proof = resolveDeath?.(deathId, ROOM);
+    return normalizeDeathProof(deathId,resolveDeath?.(deathId, ROOM));
+  }
+
+  function normalizeDeathProof(deathId,proof) {
     if (proof?.roomId !== ROOM || proof.deathId !== deathId || proof.verified !== true ||
         proof.actorType !== 'player' || proof.registered !== true || !idOk(proof.accountId) || !DEATH_CAUSES.has(proof.cause) ||
         !pointOk(proof.position) || !timeOk(proof.atMs) || !Array.isArray(proof.selectedStackIds) ||
@@ -422,8 +429,12 @@ export function createPrivatePersonalStorage({
   // Trusted same-storage transaction composition only. Caller must abort
   // the entire outer transaction on denial or error; never expose to clients.
   async function dropOnDeathInTransaction(tx, deathId, expected = null) {
+    return applyDeath(tx,deathId,expected,()=>deathProof(deathId));
+  }
+
+  async function applyDeath(tx, deathId, expected, readProof, combatRoom = null) {
       if (unavailable || !idOk(deathId)) return deny('invalid-death-loot-intent');
-      const proof = deathProof(deathId);
+      const proof = readProof();
       const timestamp = clock();
       if (!proof || !timeOk(timestamp) || proof.atMs > timestamp ||
           !timeOk(proof.atMs + DEATH_RECOVERY_MS)) return deny('death-loot-proof-denied');
@@ -451,7 +462,8 @@ export function createPrivatePersonalStorage({
       const expiresAtMs = proof.atMs + DEATH_RECOVERY_MS;
       const status = !dropped.length ? 'empty' : timestamp >= expiresAtMs ? 'expired' : 'open';
       const drop = { version: 1, id: deathId, owner: proof.accountId, position: proof.position,
-        openedAtMs: proof.atMs, expiresAtMs, status, stacks: dropped };
+        openedAtMs: proof.atMs, expiresAtMs, status, stacks: dropped,
+        ...(combatRoom === null ? {} : {combatRoomId:combatRoom}) };
       const equipment = Object.fromEntries(Object.entries(record.equipment ?? {}).filter(([, id]) => !selected.has(id)));
       const history = record.deathHistory ?? { count: 0, entries: [] };
       const deathHistory = { count: Math.min(Number.MAX_SAFE_INTEGER, history.count + 1), entries:
@@ -460,7 +472,7 @@ export function createPrivatePersonalStorage({
         backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
       await tx.put(dropKey(deathId), drop);
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
-      if (JSON.stringify(deathProof(deathId)) !== JSON.stringify(proof)) throw Error('Death proof changed');
+      if (JSON.stringify(readProof()) !== JSON.stringify(proof)) throw Error('Death proof changed');
       return { ok: true, deathId, status, expiresAtMs, droppedStacks: dropped.length };
   }
 
@@ -470,11 +482,16 @@ export function createPrivatePersonalStorage({
   }
 
   async function respawnAfterDeathInTransaction(tx, deathId, expected = null) {
-      if (unavailable || !idOk(deathId) || !resolveRespawn) return deny('invalid-death-loot-intent');
+    if (!resolveRespawn) return deny('invalid-death-loot-intent');
+    return applyRespawn(tx,deathId,expected,()=>resolveRespawn(deathId,ROOM));
+  }
+
+  async function applyRespawn(tx,deathId,expected,readProof,combatRoom=null) {
+      if (unavailable || !idOk(deathId)) return deny('invalid-death-loot-intent');
       const drop = await tx.get(dropKey(deathId));
       const verified = () => {
-        const proof = resolveRespawn(deathId, ROOM);
-        return drop && proof?.roomId === ROOM && proof.accountId === drop.owner &&
+        const proof = readProof();
+        return drop && (drop.combatRoomId??null)===combatRoom && proof?.roomId === ROOM && proof.accountId === drop.owner &&
           proof.deathId === deathId && proof.verified === true;
       };
       if (!verified()) return deny('death-respawn-denied');
@@ -487,6 +504,34 @@ export function createPrivatePersonalStorage({
       await tx.put(key, { ...next, revision: record.revision + 1 });
       if (!verified()) throw Error('Respawn proof changed');
       return { ok: true, revision: record.revision + 1 };
+  }
+
+  // Only the private checkpoint transaction supplies this edge. No client
+  // packet, independent death resolver or external side effect is accepted.
+  async function settleCombatLifeTransitionInTransaction(tx,session,edge) {
+    if(unavailable||combatLifeRoomId===null||!idOk(session)||edge?.roomId!==combatLifeRoomId||
+       !idOk(edge.accountId)||!/^death_[a-f0-9]{64}$/.test(edge.deathId??'')||
+       !['death','respawn'].includes(edge.kind)||!timeOk(edge.atMs)||!timeOk(edge.downedAt)||
+       !pointOk(edge.position)||owner(session)!==edge.accountId)return false;
+    const account=edge.accountId,key=PREFIX+'account:'+account,record=await tx.get(key);
+    if(!validateRecord(record,account)||owner(session)!==account)return false;
+    const expected={accountId:account,revision:record.revision};
+    if(edge.kind==='death'){
+      if(edge.atMs!==edge.downedAt||record.deadBy!==undefined)return false;
+      const selectedStackIds=selectCombatDeathStacks(Object.freeze(record.backpack.map(s=>Object.freeze({id:s.id,item:s.item,quantity:s.quantity}))));
+      const proof=normalizeDeathProof(edge.deathId,{roomId:ROOM,deathId:edge.deathId,accountId:account,
+       verified:true,registered:true,actorType:'player',cause:'pvp',position:edge.position,atMs:edge.atMs,selectedStackIds});
+      if(!proof)return false;
+      const result=await applyDeath(tx,edge.deathId,{...expected,transition:{atMs:edge.atMs,cause:'pvp',position:edge.position}},
+       ()=>owner(session)===account?proof:null,combatLifeRoomId);
+      return result.ok===true;
+    }
+    if(record.deadBy!==edge.deathId||edge.atMs<edge.downedAt)return false;
+    const drop=await tx.get(dropKey(edge.deathId));
+    if(drop?.openedAtMs!==edge.downedAt)return false;
+    const result=await applyRespawn(tx,edge.deathId,expected,
+     ()=>owner(session)===account?{roomId:ROOM,deathId:edge.deathId,accountId:account,verified:true}:null,combatLifeRoomId);
+    return result.ok===true;
   }
 
   async function claimDeathDrop(session, deathId, intentId, revision) {
@@ -604,6 +649,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, settleCombatLifeTransitionInTransaction, claimDeathDrop,
     reviewedForProduction: false });
 }

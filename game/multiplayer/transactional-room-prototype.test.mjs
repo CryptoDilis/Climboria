@@ -36,9 +36,9 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,trackDeathIdentity=false,settleLifeTransition=null)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,trackDeathIdentity,settleLifeTransition});
- return {storage,create,at:n=>{now=n}};
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,trackDeathIdentity=false,settleLifeTransition=null,settleInventoryLife=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,trackDeathIdentity,settleLifeTransition,settleInventoryLife});
+ return {storage,create,clock,at:n=>{now=n}};
 }
 async function joinTwo(room){
  assert.ok((await room.join({sessionId:A,accountId:X})).ok);
@@ -527,4 +527,54 @@ test('tracked private combat commits death and respawn effects once across resta
  assert.deepEqual((await third.tick()).respawned,[]);
  assert.equal((await f.storage.transaction(tx=>tx.get(storeKey))).deathIdentity,undefined);
  assert.equal((await third.readSnapshot(B)).snapshot.health,500);
+});
+
+test('private registered combat atomically drops equipped carried inventory and respawns after takeover',async()=>{
+ const f=fixture(),room='preview-personal-storage-fixture';
+ const owners=new Map([[A,X],[B,Y]]);
+ const weapon={id:'registered_attacker_bat',item:'baseball-bat',quantity:1,enhancementLevel:15};
+ const carried={id:'registered_target_bat',item:'baseball-bat',quantity:1};
+ let denySelection=true;
+ const inventory=createPrivatePersonalStorage({roomId:room,storage:f.storage,clock:f.clock,
+  combatLifeRoomId:roomId,selectCombatDeathStacks:stacks=>denySelection?['nonexistent_stack_0001']:stacks.map(s=>s.id),
+  resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
+  resolveTransfer:()=>null,resolveSeed:intent=>({intent,roomId:room,accountId:intent==='initialize_target_life'?Y:X,verified:true,
+   backpack:intent==='initialize_target_life'?[carried]:[weapon]}),
+  resolveItem:id=>id==='baseball-bat'?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
+ assert.ok((await inventory.initialize('initialize_actor_life')).ok);
+ assert.ok((await inventory.initialize('initialize_target_life')).ok);
+ assert.ok((await inventory.setEquipment(A,{slot:'main-hand',index:0,revision:0})).ok);
+ assert.ok((await inventory.setEquipment(B,{slot:'main-hand',index:0,revision:0})).ok);
+ const first=f.create(inventory,false,true,0,true,true,null,true);
+ await joinTwo(first);
+ for(let i=0;i<6;i++){
+  f.at(40000+i*950);assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-83.25*(i+1));
+ }
+ f.at(45700);assert.ok((await first.tick()).ok);
+ assert.equal((await first.attack(A,B)).reason,'room-quarantined');
+ assert.deepEqual((await inventory.inspect(B)).backpack.stacks,[carried]);
+ const second=f.create(inventory,false,true,1,true,true,null,true);
+ await joinTwo(second);
+ assert.equal((await second.readSnapshot(B)).snapshot.health,.5);
+ denySelection=false;
+ assert.equal((await second.attack(A,B)).health,0);
+ const storeKey='game:combat:v1:'+encodeURIComponent(roomId)+':'+Y;
+ const stored=await f.storage.transaction(tx=>tx.get(storeKey)),deathId=stored.deathIdentity.id;
+ const prefix='game:private:personal-storage:v1:';
+ const drop=await f.storage.transaction(tx=>tx.get(prefix+'death:'+deathId));
+ assert.equal(drop.owner,Y);assert.equal(drop.combatRoomId,roomId);
+ assert.deepEqual(drop.stacks,[carried]);
+ assert.equal(await f.storage.transaction(tx=>tx.get(prefix+'stack:'+carried.id)),'drop:'+deathId);
+ const dead=await inventory.inspect(B);
+ assert.equal(dead.backpack.occupied,0);assert.deepEqual(dead.equipment,{});
+ assert.equal(dead.deathHistory.count,1);
+ const third=f.create(inventory,false,true,2,true,true,null,true);
+ await joinTwo(third);f.at(50700);
+ assert.deepEqual((await third.tick()).respawned,[B]);
+ assert.equal((await third.readSnapshot(B)).snapshot.health,500);
+ assert.equal((await inventory.inspect(B)).revision,3);
+ assert.deepEqual((await third.tick()).respawned,[]);
+ assert.equal((await inventory.inspect(B)).deathHistory.count,1);
+ assert.equal(await f.storage.transaction(tx=>tx.get(prefix+'stack:'+carried.id)),'drop:'+deathId);
 });
