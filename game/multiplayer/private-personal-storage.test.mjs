@@ -507,3 +507,19 @@ test('composed death and respawn enforce expected identity and revision and roll
  assert.equal((await inventory.inspect(alice)).revision,2);
  assert.equal((await inventory.respawnAfterDeath(f.deathId)).reason,'death-respawn-denied');
 });
+
+test('composed death rejects a proof for a different lethal transition',async()=>{
+ const f=deathFixture(),inventory=f.make(),storage=f.options.storage;
+ f.seed('initialize_alpha',A,[stone,rope]);
+ assert.ok((await inventory.initialize('initialize_alpha')).ok);
+ const transition={atMs:5000,cause:'drowning',position:{x:20,y:0,z:40}};
+ const expected={accountId:A,revision:0,transition};
+ for(const bad of [null,{...transition,atMs:4999},{...transition,cause:'fall'},
+  {...transition,position:{x:21,y:0,z:40}},{...transition,position:null}]){
+  assert.equal((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,{...expected,transition:bad}))).reason,'death-loot-transition-mismatch');
+ }
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[stone,rope]);
+ assert.equal((await inventory.inspect(alice)).revision,0);
+ assert.ok((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,expected))).ok);
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[rope]);
+});
