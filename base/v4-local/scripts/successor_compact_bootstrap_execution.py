@@ -118,7 +118,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
             report=execute(node,root/"out",controller,bootstrap,stage_verifier)
         finally:
             receipts.write_text(json.dumps(node.rows,sort_keys=True,indent=2)+"\n")
-    require(report["transactionCount"]==10,"compact bootstrap receipt count")
+        require(report["transactionCount"]==10,"compact bootstrap receipt count")
+        from successor_compact_genesis_execution import run as execute_genesis
+        report["genesisExecution"]=execute_genesis(root,node,report,directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
         "receiptsSha256":hashlib.sha256(receipts.read_bytes()).hexdigest(),
