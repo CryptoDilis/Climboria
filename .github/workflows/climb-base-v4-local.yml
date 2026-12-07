@@ -122,7 +122,7 @@ jobs:
           export V4_COMPACT_EVIDENCE_DIR="$RUNNER_TEMP/v4-combined-governance-experiment"
           node -e 'const r=require(process.env.V4_COMPACT_EVIDENCE_DIR+"/compact-bootstrap-execution.json");if(r.checkout!==process.argv[1])process.exit(1)' "$(git rev-parse HEAD)"
           node --test --test-reporter=tap scripts/successor_compact_signed_evidence.test.mjs | tee "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
-          grep -Fx '# pass 7' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
+          grep -Fx '# pass 8' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
           grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
       - uses: actions/upload-artifact@v4
