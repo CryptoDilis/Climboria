@@ -60,3 +60,10 @@ test('re-signed destination and calldata substitutions rejected even when expect
  assert.throws(tamper(j=>{const r=j[4][1];r.transaction.from=j[4][0].transaction.from;r.expectedTransaction.from=r.transaction.from;}),/COMPACT_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{const r=j[4][1],other=j[4][5];r.transaction.input=other.transaction.input;r.expectedTransaction.data=other.transaction.input;r.inputKeccak=other.inputKeccak;r.inputBytes=other.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
 });
+
+test('re-signed raw fault trace substitutions and false creation evidence are denied',()=>{
+ assert.throws(tamper(j=>{delete j[3][9].rawFaultTrace;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[3][9].rawFaultTrace.input=j[3][0].transaction.input;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const pending=[j[3][9].rawFaultTrace];while(pending.length){const f=pending.pop();if(f.type==='CREATE'){f.output='0x00';break;}pending.push(...(f.calls||[]));}}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[3][9].localFaultInjection.alteredRuntimeKeccak='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+});
