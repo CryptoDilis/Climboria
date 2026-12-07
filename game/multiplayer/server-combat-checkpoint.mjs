@@ -132,7 +132,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
        transitions.push(Object.freeze({kind:nextDowned?'death':'respawn',roomId,accountId:change.id,
         deathId:identity.id,deathRevision:identity.revision,checkpointRevision:change.revision+1,
         downedAt:nextDowned?change.checkpoint.downedAt:prior.checkpoint.downedAt,
-        atMs:change.checkpoint.savedAtMs,
+        atMs:nextDowned?change.checkpoint.downedAt:change.checkpoint.savedAtMs,
         position:Object.freeze({...change.checkpoint.movement.position})}));
       }
      }
