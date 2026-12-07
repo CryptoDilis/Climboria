@@ -1,0 +1,47 @@
+# CLIMB Base V4 compact successor — adversarial review packet
+
+**Status: TESTNET_NO_GO / MAINNET_NO_GO.** This packet is a review input, not an audit opinion or deployment approval. All executions below used synthetic fixtures on owned loopback Anvil chain 31337. No public-chain receipts, real funds, human custody evidence, or independent review signatures are available.
+
+## Freeze verified baseline
+
+- PR #1370, branch `security/base-v4-replacement-consent-local`; verified head `b6a54c00b0e3da124bca85b3a414b784a27432be`, CI [47895768943](https://github.com/CryptoDilis/Climboria/actions/runs/47895768943), job 146897779491.
+- Compiler: Solidity 0.8.19, London, selected optimizer 200. Compact controller runtime 24,548 bytes; EIP-170 headroom only 28 bytes; creation 27,804 bytes + 448-byte suffix. Bootstrap runtime 10,871 bytes; compact verifier runtime 21,881 bytes.
+- Controller creation Keccak: `0xf141f0946b3fd2051d02dff2f3406382c3daeebd033599313beb914200dd4a77`.
+- Compact verifier runtime Keccak: `0x6049a875af6b84645ddd409bdc09dfb02b60faae658333704249137bb7870c50`.
+- Combined stage runtime Keccak: `0x7e93b1e9ff2224a09db92220d2c8845325d5863a590c8403eea0b47db9fd2e6e`.
+- Alternate governance factory runtime Keccak: `0x2731239d6b6ed3c0d62c4ea1ae973873f51309a3f35def704e5cc8976f4220e0`.
+- Verified actual bootstrap / construction / finalization / binding gas: 8,317,533 / 14,743,048 / 775,874 / 5,987,300. Gas used is not a safe gas limit; public network limits unverified.
+- 479 Foundry tests, 25 V6 signed evidence tests, 72 earlier local receipts and 40 separately verified compact receipts, 22 compact expected reverts.
+- Compact binding receipt SHA-256: `76f059dcf68fecf9d919644a7a67da0a9fc82c29e9e125065aef89488a3eb1d6`; holder receipt SHA-256: `9620128ffe35608d3025c8c773a7492981de854b62936e2c2d04a9b04c6eaf74`. 100 base units burned; total supply after test 888888887999900 base units; all eleven reserve balances unchanged.
+
+## Candidate additions not yet verified
+
+The separate signed compact companion, transaction-identity hardening and raw nested trace authentication are newer than the frozen verified baseline. Review as unverified source, not as successful execution. Nine new signed-evidence tests are targeted. CI must reproduce compiler identities, receipts, raw trace and semantic checks at one exact checkout. At preparation, PR #1370 is open/draft and GitHub reports mergeable false; no new runs were returned for recent companion heads. Investigate mergeability before claiming new CI results. No merge or canonical pin change is authorized.
+
+## Required review inputs
+
+Inspect actual generated controller and bootstrap source from CI artifacts, not only templates or this packet. Reproduce the frozen compiler artifacts and compare creation/runtime identities. Review:
+
+- `scripts/consent_controller_size_experiment.py`, `scripts/successor_optimized_controller_screen.py`, generated compact controller/bootstrap.
+- `test/V4CombinedCompactConsentVerifierExperiment.sol`, `test/V4CombinedSuccessorBindingVerifierExperiment.sol`, generated combined stage/token and specialized governance factory/pools.
+- `scripts/successor_compact_bootstrap_execution.py`, `scripts/successor_compact_genesis_execution.py`, `scripts/successor_compact_binding_execution.py`, `scripts/successor_compact_holder_execution.py`.
+- `scripts/successor_compact_signed_evidence.mjs` and tests, V6 verifier, strict input and Keccak helpers; raw receipt groups, report and pinned trust inputs.
+
+## Adversarial questions
+
+1. Can any 3-of-5 quorum bind without all five current owners' valid separate consent, or replay consent across wallet/controller/verifier/runtime/epoch/nonce/window/stage identities?
+2. Can pending owner rotation, owner overlap, an EIP-1271/approved-hash mode, unexpected calldata length, a direct call, or reentrant call circumvent the compact guard? Review post-rotation and cancellation behavior in the actual composed controller, not merely standalone consent fixtures.
+3. Can an adversarial stage, token, factory, reserve, registry, policy or constructor suffix pass the fixed runtime and provenance checks with different configuration or allocations? Are CREATE predictions and immutable templates independently reconstructed?
+4. Can a late binding failure leave a child contract, registry state, Safe nonce, reserve balance, or enabled token behind? Verify raw nested CREATE frames and revert path; fault injection is deliberate synthetic state mutation, not untouched network evidence.
+5. Can either specialized governance pool call the other's payment path, reuse cross-pool evidence, weaken caps, or change roles? Validate actual bound controller integration and payment/rotation regressions beyond construction.
+6. Can holder transfer, allowance or burn change reserve allocation or mint beyond the fixed supply? Is any unauthorized burn, reserve sweep, recovery, re-lock or enable replay available?
+7. Can the evidence verifier accept re-signed fabricated receipts, mismatched checkout, altered calldata, runtime snapshots, fake trace ancestry or supply accounting? Distinguish package consistency from independently verified transaction inclusion and independently trusted review identities.
+8. Does the 28-byte runtime headroom survive exact compiler settings? Identify any dependency on local-only assumptions, chain ID 31337, London rules, gas cap, or synthetic keys that prevents Base deployment.
+
+## Required reviewer response
+
+For each finding: severity, exact file/function and frozen commit, affected invariant, reproducible local counterexample or test, recommended fix, and whether remediation changes compiler pins or requires re-review. Explicitly state GO or NO-GO for **local candidate qualification only**, and separately identify unresolved public-network, custody, governance and independent review gates. A positive local review cannot authorize Base Sepolia or Mainnet.
+
+## Release blockers
+
+Fresh exact-head signed companion CI, PR mergeability reconciliation without unintended changes, actual compact postbinding policy/rotation qualification, independent adversarial review and remediation, authenticated human owner/reviewer custody and final network-specific release design remain outstanding. Production reserves remain sealed. No canonical source or pin promotion, public deployment, real funds, or merge authorized.
