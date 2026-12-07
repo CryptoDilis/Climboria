@@ -75,3 +75,17 @@ for(const [name,change] of [
  ["missing logs",e=>delete e.receipt.logs],["too many logs",e=>e.receipt.logs=Array(513).fill({})],
  ["unrelated log",e=>e.receipt.logs=[{transactionHash:h("9")}]]
 ])test("trie candidate rejects "+name,()=>{const f=trieFixture();change(f.evidence);assert.throws(()=>trie(f));});
+
+test("receipt encoding rejects sparse log and topic arrays without eliding slots",()=>{
+ const f=trieFixture(),r=f.evidence.receipt;
+ r.logs=new Array(1);
+ assert.throws(()=>trie(f),/Sparse receipt logs/);
+ const log={transactionHash:r.transactionHash,blockHash:r.blockHash,blockNumber:r.blockNumber,transactionIndex:r.transactionIndex,logIndex:"0x0",removed:false,address:a("6"),topics:new Array(1),data:"0x"};
+ r.logs=[log];
+ assert.throws(()=>trie(f),/Sparse receipt topics/);
+ log.topics=[h("7"),,h("8")];
+ assert.throws(()=>trie(f),/Sparse receipt topics/);
+ log.topics=[];
+ assert.equal(trie(f).receiptEncodingPrepared,true);
+ assert.equal(trie(f).executable,false);
+});
