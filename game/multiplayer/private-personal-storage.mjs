@@ -416,7 +416,13 @@ export function createPrivatePersonalStorage({
   // Trusted death proof selects carried stacks with the upstream Game drop policy.
   async function dropOnDeath(deathId) {
     if (!idOk(deathId)) return deny('invalid-death-loot-intent');
-    return transaction(async tx => {
+    return transaction(tx => dropOnDeathInTransaction(tx,deathId));
+  }
+
+  // Trusted same-storage transaction composition only. Caller must abort
+  // the entire outer transaction on denial or error; never expose to clients.
+  async function dropOnDeathInTransaction(tx, deathId, expected = null) {
+      if (unavailable || !idOk(deathId)) return deny('invalid-death-loot-intent');
       const proof = deathProof(deathId);
       const timestamp = clock();
       if (!proof || !timeOk(timestamp) || proof.atMs > timestamp ||
@@ -426,6 +432,7 @@ export function createPrivatePersonalStorage({
       if (await tx.get(dropKey(deathId)) !== undefined) return deny('death-loot-replay');
       if (!profile(record, proof.accountId) || record.deadBy ||
           record.revision === Number.MAX_SAFE_INTEGER) return deny('death-loot-state-denied');
+      if (expected !== null && (expected.accountId !== proof.accountId || expected.revision !== record.revision)) return deny('death-loot-state-denied');
       const selected = new Set(proof.ids);
       const dropped = record.backpack.filter(stack => selected.has(stack.id));
       if (proof.ids.length && dropped.length !== proof.ids.length) return deny('death-loot-stale-ownership');
@@ -446,12 +453,15 @@ export function createPrivatePersonalStorage({
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
       if (JSON.stringify(deathProof(deathId)) !== JSON.stringify(proof)) throw Error('Death proof changed');
       return { ok: true, deathId, status, expiresAtMs, droppedStacks: dropped.length };
-    });
   }
 
   async function respawnAfterDeath(deathId) {
     if (!idOk(deathId) || !resolveRespawn) return deny('invalid-death-loot-intent');
-    return transaction(async tx => {
+    return transaction(tx => respawnAfterDeathInTransaction(tx,deathId));
+  }
+
+  async function respawnAfterDeathInTransaction(tx, deathId, expected = null) {
+      if (unavailable || !idOk(deathId) || !resolveRespawn) return deny('invalid-death-loot-intent');
       const drop = await tx.get(dropKey(deathId));
       const verified = () => {
         const proof = resolveRespawn(deathId, ROOM);
@@ -463,11 +473,11 @@ export function createPrivatePersonalStorage({
       const record = await tx.get(key);
       if (!profile(record, drop.owner) || record.deadBy !== deathId ||
           record.revision === Number.MAX_SAFE_INTEGER || !verified()) return deny('death-respawn-denied');
+      if (expected !== null && (expected.accountId !== drop.owner || expected.revision !== record.revision)) return deny('death-respawn-denied');
       const { deadBy, ...next } = record;
       await tx.put(key, { ...next, revision: record.revision + 1 });
       if (!verified()) throw Error('Respawn proof changed');
       return { ok: true, revision: record.revision + 1 };
-    });
   }
 
   async function claimDeathDrop(session, deathId, intentId, revision) {
@@ -585,6 +595,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop,
     reviewedForProduction: false });
 }
