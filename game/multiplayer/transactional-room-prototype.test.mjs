@@ -36,8 +36,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,trackDeathIdentity=false,settleLifeTransition=null)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,trackDeathIdentity,settleLifeTransition});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -488,4 +488,43 @@ test('registered target revocation during hit writes rolls back HP and weapon we
  assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
  assert.equal((await recovered.attack(A,B)).health,416.75);
  assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+});
+
+test('tracked private combat commits death and respawn effects once across restart',async()=>{
+ const f=fixture();
+ let denyRespawn=false;
+ const settle=async(tx,edge)=>{
+  const key='test:life:'+edge.deathId+':'+edge.kind;
+  assert.equal(await tx.get(key),undefined);
+  await tx.put(key,edge);
+  return !(denyRespawn&&edge.kind==='respawn');
+ };
+ const first=f.create(null,false,true,0,false,true,settle);
+ await joinTwo(first);
+ for(let i=0;i<100;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ const deathAt=40000+99*950;
+ const storeKey='game:combat:v1:'+encodeURIComponent(roomId)+':'+Y;
+ const stored=await f.storage.transaction(tx=>tx.get(storeKey));
+ const deathId=stored.deathIdentity.id;
+ const death=await f.storage.transaction(tx=>tx.get('test:life:'+deathId+':death'));
+ assert.equal(death.accountId,Y);assert.equal(death.atMs,deathAt);
+ assert.deepEqual(death.position,{x:200,y:0,z:20});
+ const second=f.create(null,false,true,1,false,true,settle);
+ await joinTwo(second);
+ f.at(deathAt+5000);denyRespawn=true;
+ assert.equal((await second.tick()).reason,'room-quarantined');
+ assert.equal(await f.storage.transaction(tx=>tx.get('test:life:'+deathId+':respawn')),undefined);
+ assert.equal((await f.storage.transaction(tx=>tx.get(storeKey))).deathIdentity.id,deathId);
+ const third=f.create(null,false,true,2,false,true,settle);
+ await joinTwo(third);denyRespawn=false;
+ assert.deepEqual((await third.tick()).respawned,[B]);
+ const respawn=await f.storage.transaction(tx=>tx.get('test:life:'+deathId+':respawn'));
+ assert.equal(respawn.deathId,deathId);assert.equal(respawn.downedAt,deathAt);
+ assert.deepEqual((await third.tick()).respawned,[]);
+ assert.equal((await f.storage.transaction(tx=>tx.get(storeKey))).deathIdentity,undefined);
+ assert.equal((await third.readSnapshot(B)).snapshot.health,500);
 });
