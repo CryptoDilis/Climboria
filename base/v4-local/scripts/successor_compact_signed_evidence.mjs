@@ -97,6 +97,35 @@ function semantic(x,c){
  const fault=ar[9].localFaultInjection,pre=ar[9].rollback.before;
  need(fault?.kind==='APPENDED_UNREACHABLE_BYTE_WITNESS_PIN'&&fault.controllerRevertSelector===codeHash('0x'+Buffer.from('InvalidConfig()').toString('hex')).slice(0,10)&&
   equal(fault.createdBeforeRollback,roles.filter(k=>k!=='attestation').map(k=>a.ancillaryAddresses[k]).sort())&&fault.originalRuntimeKeccak!==fault.alteredRuntimeKeccak&&pre.nonce===word(0)&&pre.burnEnabled===word(0)&&pre.token===word(0)&&Object.keys(pre.children).length===5&&Object.values(pre.children).every(v=>v==='0x'));
+ // Re-derive fault evidence from the signed raw call tree, not the summary.
+ const raw=ar[9].rawFaultTrace,failedTx=ar[9].transaction,goodTx=ar[10].transaction;
+ need(raw&&raw.type==='CALL'&&lower(raw.from)===lower(failedTx.from)&&lower(raw.to)===b.wallet&&
+  lower(raw.input)===lower(failedTx.input)&&typeof raw.error==='string'&&raw.error.length>0);
+ function flatten(root){
+  const pending=[root],frames=[];
+  while(pending.length){
+   const f=pending.pop();need(f&&typeof f==='object'&&!Array.isArray(f)&&typeof f.type==='string'&&frames.length<4096);
+   frames.push(f);const calls=f.calls??[];need(Array.isArray(calls));
+   for(let i=calls.length-1;i>=0;i--)pending.push(calls[i]);
+  }
+  return frames;
+ }
+ const expectedBind='0x'+goodTx.input.slice(10+320*2+64,10+320*2+64+740*2);
+ need(expectedBind.startsWith(bind)&&failedTx.input===goodTx.input);
+ const guardFrames=flatten(raw).filter(f=>f.type==='CALL'&&lower(f.to)===b.guard&&lower(f.input)===expectedBind&&
+  typeof f.error==='string'&&f.error.length>0&&lower(f.output)===fault.controllerRevertSelector);
+ need(guardFrames.length===1&&lower(guardFrames[0].from)===b.wallet);
+ const created=flatten(guardFrames[0]).filter(f=>f.type==='CREATE'&&!f.error);
+ const verifierAddress=br[3].receipt.contractAddress.toLowerCase();
+ const expectedCreates={registry:verifierAddress,principal:verifierAddress,milestone:g.reserveAddresses[5],dao:g.reserveAddresses[6]};
+ need(created.length===4);
+ for(const [role,parent] of Object.entries(expectedCreates)){
+  const matching=created.filter(f=>lower(f.to)===a.ancillaryAddresses[role]&&lower(f.from)===parent);
+  need(matching.length===1&&codeHash(lower(matching[0].output))===a.ancillaryRuntimeKeccak[role]);
+ }
+ const policyCode=br[8].runtimeSnapshots[fault.target];
+ need(addr(fault.target)&&codeHash(policyCode)===fault.originalRuntimeKeccak&&
+  codeHash(policyCode+'00')===fault.alteredRuntimeKeccak);
  const initial=888888888000000,m=3111111108000;
  const states=[[m,0,0,0,0],[m-1000,1000,0,0,0],[m-1000,1000,0,0,200],[m-1200,1000,200,0,0],[m-1200,900,200,100,0]];
  let last=null;
