@@ -422,3 +422,26 @@ test('fenced idle optimization preserves durable death and exactly one respawn a
  assert.equal(alive.downed,false);
  assert.equal(alive.respawnAtMs,null);
 });
+
+test('fenced registered wear and HP remain atomic with idle tick write suppression',async()=>{
+ const proof={roomId:'preview-personal-storage-fixture',sessionId:A,accountId:X,
+  stackId:'registered_baseball_bat',revision:1,approved:true,resultDurability:0};
+ const f=await registeredWeaponFixture({durability:1,resolveCombatWear:()=>proof});
+ const room=f.create(f.registered,true,true,0);
+ await joinTwo(room);
+ const before=f.storage.writeCount();
+ f.at(40100);
+ assert.ok((await room.tick()).ok);
+ assert.equal(f.storage.writeCount(),before);
+ assert.equal((await room.attack(A,B)).health,416.75);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+ const committed=f.storage.writeCount();
+ f.at(40200);
+ assert.ok((await room.tick()).ok);
+ assert.equal(f.storage.writeCount(),committed);
+ const restarted=f.create(f.registered,true,true,1);
+ await joinTwo(restarted);
+ assert.equal((await restarted.readSnapshot(B)).snapshot.health,416.75);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+ assert.equal((await restarted.attack(A,B)).reason,'unverified-weapon-damage');
+});
