@@ -4748,3 +4748,11 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1450](https://github.com/CryptoDilis/Climboria/pull/1450) exact head `c1a179036ca4821c115e699565b01b7396f0206d`: six workflows passed; [offline receipt job](https://github.com/CryptoDilis/Climboria/actions/runs/47764939209/job/146447834212), live observation skipped. Squash merge `c791655cd5468bcbe78f83371bc5254b70658055`.
 - Add isolated canonical RLP key and EIP-2718 type-2 receipt payload preparation for successful Base contract calls. Bind receipt position with existing receipt inspector; enforce type, cumulative gas, exact bloom/root widths, log identity/order and bounded payload. Test fixed index and receipt encoding vectors plus malformed evidence. No new dependencies, no crypto verifier or production imports. Deposit/legacy/other types rejected; bloom is not recomputed. This prepares a proof input only: receipt/transaction inclusion, header authentication, finality and state proof are still false. CI pending.
 - NEXT: verify exact-head CI; evaluate pinned reviewed Keccak and Merkle-Patricia verifier, independent vectors and authenticated header source. DEX/Swap only.
+
+
+### 2026-12-07 UTC — Type-2 receipt encoding merged; sparse array rejection
+
+- [#1451](https://github.com/CryptoDilis/Climboria/pull/1451) exact head `1d8d50c8c2520ee135d9f7043de477ae975156c8`: six workflows completed successfully. Nineteen intervening main commits checked for overlapping files (none); squash merged as `0deda03880d4c152fc0c90851e3954fd179319f9`.
+- Reject sparse log/topic arrays explicitly before RLP map/join to prevent silently elided array slots. Add negative regressions and dense empty-topic control. New CI pending; no production imports or gate changes.
+- Dependency reconnaissance: existing isolated native SDK evidence lockfile pins @noble/hashes 1.8.0 with SHA-512 integrity. This is a candidate for separate DEX-only dependency review, not evidence of approved Keccak or proof code; no dependency installed or changed.
+- NEXT: verify exact-head CI, review pinned Keccak source and independent vectors, then bounded canonical MPT inclusion verification and authenticated block header provenance. No execution or settlement authorization. DEX/Swap only.
