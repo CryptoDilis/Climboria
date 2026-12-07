@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {keccak_256} from "@noble/hashes/sha3";
+import {inspectReportedReceiptBloom} from "./receipt-bloom.mjs";
+import {inspectReportedReceiptTrieProof} from "./receipt-mpt.mjs";
+const h=c=>"0x"+c.repeat(64),a=c=>"0x"+c.repeat(40);
+const hex=b=>"0x"+b.toString("hex"),hash=b=>Buffer.from(keccak_256(b));
+const bytes=h=>Buffer.from(h.slice(2),"hex");
+function prefix(n,s,l){
+ if(n<56)return Buffer.from([s+n]);
+ let x=n.toString(16);if(x.length%2)x="0"+x;
+ const b=Buffer.from(x,"hex");return Buffer.concat([Buffer.from([l+b.length]),b]);
+}
+// Fixture encoder, separate from the decoder under test.
+function rlp(x){
+ if(Array.isArray(x)){const b=Buffer.concat(x.map(rlp));return Buffer.concat([prefix(b.length,192,247),b]);}
+ if(x.length===1&&x[0]<128)return x;
+ return Buffer.concat([prefix(x.length,128,183),x]);
+}
+function fixture(index=0){
+ const expected={chainId:8453,transactionHash:h("1"),from:a("2"),to:a("3"),input:"0x12345678"};
+ const i="0x"+index.toString(16),txs=Array(index+1).fill(h("7"));txs[index]=h("1");
+ const evidence={chainId:"0x2105",
+ transaction:{chainId:"0x2105",hash:h("1"),from:a("2"),to:a("3"),input:"0x12345678",value:"0x0",blockHash:h("4"),blockNumber:"0x10",transactionIndex:i,gas:"0x10000",type:"0x2"},
+ receipt:{transactionHash:h("1"),from:a("2"),to:a("3"),status:"0x1",contractAddress:null,blockHash:h("4"),blockNumber:"0x10",transactionIndex:i,gasUsed:"0x5208",effectiveGasPrice:"0x1",type:"0x2",cumulativeGasUsed:"0x5208",logsBloom:"0x"+"00".repeat(256),logs:[]},
+ canonicalBlock:{number:"0x10",hash:h("4"),transactions:txs,receiptsRoot:h("8")},
+ finalizedBlock:{number:"0x11",hash:h("5")}};
+ const value=bytes(inspectReportedReceiptBloom(expected,evidence).receiptTrieValue);
+ return {expected,evidence,value};
+}
+const set=(f,nodes)=>{f.evidence.canonicalBlock.receiptsRoot=hex(hash(nodes[0]));return nodes.map(hex);};
+const inspect=(f,p)=>inspectReportedReceiptTrieProof(f.expected,f.evidence,p);
+function leaf(f){return rlp([Buffer.from([0x20,0x80]),f.value]);}
+function branchFixture(){
+ const f=fixture(128); // key 0x8180, extension nibble 8, branch nibble 1, leaf 80
+ const terminal=rlp([Buffer.from([0x20,0x80]),f.value]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[1]=hash(terminal);branch[2]=[Buffer.from([0x30]),Buffer.from([0x01])];
+ const middle=rlp(branch),root=rlp([Buffer.from([0x18]),hash(middle)]);
+ return {f,nodes:[root,middle,terminal]};
+}
+test("single leaf inclusion matches reported root only",()=>{
+ const f=fixture(),p=set(f,[leaf(f)]),r=inspect(f,p);
+ assert.equal(r.reportedReceiptTriePathMatches,true);
+ for(const flag of ["receiptHeaderAuthenticated","receiptInclusionProofVerified","transactionInclusionProofVerified","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+});
+test("extension and branch hashed path with inline sibling",()=>{
+ const {f,nodes}=branchFixture();assert.equal(inspect(f,set(f,nodes)).reportedReceiptTriePathMatches,true);
+});
+for(const [name,change] of [
+ ["wrong root",(f,p)=>{f.evidence.canonicalBlock.receiptsRoot=h("9");return p;}],
+ ["missing node",(f,p)=>p.slice(0,2)],
+ ["reordered nodes",(f,p)=>[p[0],p[2],p[1]]],
+ ["extra node",(f,p)=>[...p,p[2]]],
+ ["changed receipt",(f,p)=>{f.evidence.receipt.cumulativeGasUsed="0x5209";return p;}],
+ ["sparse proof",(f,p)=>[p[0],,p[2]]],
+ ["malformed hex",(f,p)=>[p[0],"0x0",p[2]]],
+ ["oversize proof",(f,p)=>Array(71).fill(p[0])]
+])test("reject "+name,()=>{const {f,nodes}=branchFixture();assert.throws(()=>inspect(f,change(f,set(f,nodes))),/Invalid receipt trie proof/);});
+for(const [name,make] of [
+ ["wrong leaf key",f=>rlp([Buffer.from([0x20,0x81]),f.value])],
+ ["bad compact padding",f=>rlp([Buffer.from([0x21,0x80]),f.value])],
+ ["noncanonical short RLP",f=>Buffer.from("c28101","hex")],
+ ["trailing bytes",f=>Buffer.concat([leaf(f),Buffer.from([0])])],
+ ["zero length extension",f=>rlp([Buffer.from([0]),hash(leaf(f))])]
+])test("reject "+name+" even when root matches",()=>{const f=fixture();assert.throws(()=>inspect(f,set(f,[make(f)])),/Invalid receipt trie proof/);});
