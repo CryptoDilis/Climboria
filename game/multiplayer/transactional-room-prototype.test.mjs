@@ -36,8 +36,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -57,17 +57,18 @@ test('durable hit commit completes before acknowledgement or observable snapshot
  assert.equal((await snapshot).snapshot.health,495);
  assert.equal(room.reviewedForProduction,false);
 });
-async function registeredWeaponFixture({durability,resolveCombatWear=null}={}){
+async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false}={}){
  const f=fixture(),weapon={id:'registered_baseball_bat',item:'baseball-bat',quantity:1,enhancementLevel:15,
   ...(durability===undefined?{}:{durability})};
  const room='preview-personal-storage-fixture',owners=new Map([[A,X],[B,Y]]);
  const registered=createPrivatePersonalStorage({roomId:room,storage:f.storage,
   resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
   resolveTransfer:()=>null,resolveCombatWear,
-  resolveSeed:intent=>({intent,roomId:room,accountId:X,verified:true,backpack:[weapon]}),
+  resolveSeed:intent=>intent==='initialize_registered_target'?{intent,roomId:room,accountId:Y,verified:true,backpack:[]}:{intent,roomId:room,accountId:X,verified:true,backpack:[weapon]},
   resolveItem:id=>id===weapon.item?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
  assert.equal((await registered.initialize('initialize_registered_weapon')).ok,true);
  assert.equal((await registered.setEquipment(A,{slot:'main-hand',index:0,revision:0})).ok,true);
+ if(enrollTarget)assert.equal((await registered.initialize('initialize_registered_target')).ok,true);
  return {...f,registered,owners};
 }
 test('registered equipped weapon damage persists with full precision across room restart',async()=>{
@@ -459,6 +460,32 @@ test('fenced denied wear rolls back combat and item state even after optimized t
  await joinTwo(recovered);
  assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
  proof.approved=true;
+ assert.equal((await recovered.attack(A,B)).health,416.75);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+});
+
+test('opt-in registered target authority denies missing enrollment without mutating HP',async()=>{
+ const f=await registeredWeaponFixture(),room=f.create(f.registered,false,true,0,true);
+ await joinTwo(room);
+ assert.equal((await room.attack(A,B)).reason,'unverified-combat-target');
+ assert.equal((await room.readSnapshot(B)).snapshot.health,500);
+ assert.ok((await f.registered.initialize('initialize_registered_target')).ok);
+ assert.equal((await room.attack(A,B)).health,416.75);
+});
+test('registered target revocation during hit writes rolls back HP and weapon wear',async()=>{
+ const proof={roomId:'preview-personal-storage-fixture',sessionId:A,accountId:X,
+  stackId:'registered_baseball_bat',revision:1,approved:true,resultDurability:0};
+ const f=await registeredWeaponFixture({durability:1,resolveCombatWear:()=>proof,enrollTarget:true});
+ const room=f.create(f.registered,true,true,0,true);
+ await joinTwo(room);
+ const gate=f.storage.holdWrite(),hit=room.attack(A,B);
+ await gate.entered;f.owners.delete(B);gate.release();
+ assert.equal((await hit).reason,'room-quarantined');
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,1);
+ f.owners.set(B,Y);
+ const recovered=f.create(f.registered,true,true,1,true);
+ await joinTwo(recovered);
+ assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
  assert.equal((await recovered.attack(A,B)).health,416.75);
  assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
 });
