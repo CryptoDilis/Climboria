@@ -2,6 +2,7 @@
 import {normalizeExecutionIntent,BASE_EXECUTION_ENABLED} from "./intent-policy.mjs";
 import {inspectBaseReceiptCandidate} from "./receipt-evidence.mjs";
 import {inspectAllowanceHolderExec} from "./allowanceholder-calldata.mjs";
+import {inspectFourActionQuote} from "./four-action-composition-policy.mjs";
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const MAX=(1n<<256n)-1n;
 const ZERO="0x"+"0".repeat(40);
@@ -61,4 +62,44 @@ export function inspectBaseSettlementCandidate(input,expected,evidence,balances,
   reportedL1FeeWei:l1.toString(),reportedKnownFeeSubtotalWei:subtotal.toString(),
   allInFeeVerified:false,operatorFeeVerified:false,transactionLocalBalanceAuthenticated:false,
   tokenSettlementVerified:false,executionReady:false,executable:false});
+}
+
+// Stronger offline diagnostic for the narrow four-action route only.
+// Review, quote, RPC and balance inputs are still caller-supplied, not attestations.
+export function inspectComposedBaseSettlement(input,quote,contractPolicy,review,state,expected,evidence,balances,fees){
+ if(BASE_EXECUTION_ENABLED!==false)throw Error("Offline gate required");
+ const s=structuredClone({input,quote,contractPolicy,review,state,expected,evidence,balances,fees});
+ const anchor=s.review?.reviewedBlockNumber,anchorHash=s.review?.reviewedBlockHash;
+ if(typeof anchor!=="string"||!/^0x[1-9a-f][0-9a-f]{0,10}$/.test(anchor)||
+  typeof anchorHash!=="string"||!/^0x[0-9a-f]{64}$/.test(anchorHash)||/^0x0{64}$/.test(anchorHash)||
+  s.state?.blockNumber!==anchor||s.state?.blockHash!==anchorHash||
+  typeof s.quote?.blockNumber!=="string"||!/^[1-9][0-9]{0,19}$/.test(s.quote.blockNumber)||
+  BigInt(s.quote.blockNumber)!==BigInt(anchor))throw Error("Reviewed quote block mismatch");
+ const composition=inspectFourActionQuote(s.input,s.quote,s.contractPolicy,s.review,s.state);
+ if(composition.executable!==false||composition.blockHash!==anchorHash)throw Error("Composition evidence mismatch");
+ const tx=s.quote.transaction;
+ if(s.expected?.to!==tx.to.toLowerCase()||s.expected?.input!==tx.data.toLowerCase())throw Error("Receipt differs from reviewed quote transaction");
+ const settlement=inspectBaseSettlementCandidate(s.input,s.expected,s.evidence,s.balances,s.fees);
+ if(qty(settlement.blockNumber)<qty(anchor)||(settlement.blockNumber===anchor&&settlement.blockHash!==anchorHash))throw Error("Receipt predates or conflicts with reviewed quote block");
+ // Restrict reported transfers involving the reviewed fee recipients to
+ // the reviewed Settler and the expected token. The nominal sell cap assumes
+ // only the funded amount; reject larger observations rather than infer safety.
+ const intent=normalizeExecutionIntent(s.input);
+ const feeRecipient=s.review.sellFeeRecipient.toLowerCase(),surplusRecipient=s.review.surplusRecipient.toLowerCase();
+ const settler=s.review.reviewedSettler;
+ let sellFees=0n,surplusFees=0n;
+ for(const log of s.evidence.receipt.logs){
+  if(![intent.sellToken,intent.buyToken].includes(log.address)||log.topics[0]!==TRANSFER)continue;
+  const from=indexedAddress(log.topics[1]),to=indexedAddress(log.topics[2]),amount=BigInt(log.data);
+  const sellRole=log.address===intent.sellToken&&to===feeRecipient&&from===settler;
+  const surplusRole=log.address===intent.buyToken&&to===surplusRecipient&&from===settler;
+  if(![feeRecipient,surplusRecipient].some(a=>a===from||a===to))continue;
+  if(!sellRole&&!surplusRole)throw Error("Unexpected reviewed fee recipient flow");
+  if(sellRole)sellFees+=amount;else surplusFees+=amount;
+  if(sellFees>uint(composition.nominalSellFeeUpperBound)||surplusFees>MAX)throw Error("Reported fee transfer exceeds diagnostic bound");
+ }
+ return Object.freeze({...settlement,offlineRouteCompositionPassed:true,reviewedQuoteBlockNumber:anchor,reviewedQuoteBlockHash:anchorHash,
+  nominalSellFeeUpperBound:composition.nominalSellFeeUpperBound,reportedSellFeeTransfersRaw:sellFees.toString(),reportedSurplusTransfersRaw:surplusFees.toString(),reportedFeeRecipientFlowsConsistent:true,feeTransferCompletenessVerified:false,reviewedQuoteAttestationVerified:false,
+  deployedRouteIdentityVerified:false,actualFeeTransfersVerified:false,stateAuthenticated:false,
+  calldataActionSemanticsVerified:false,executionReady:false,executable:false});
 }
