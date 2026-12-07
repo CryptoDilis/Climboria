@@ -66,3 +66,64 @@ test("reject receipt proof substitution under matching header",()=>{
  const f=composed();
  assert.throws(()=>inspectReportedBaseHeaderAndReceiptProof(f.expected,f.evidence,"20-field",external.vectors[1].proof),/Invalid receipt trie proof/);
 });
+
+import {keccak_256} from "@noble/hashes/sha3";
+import {inspectReportedBaseTransactionAndReceiptProof} from "./header-hash.mjs";
+const rawBytes=x=>Buffer.from(x.slice(2),"hex");
+const rawHex=x=>"0x"+x.toString("hex");
+const digest=x=>Buffer.from(keccak_256(x));
+function qbytes(x){
+ let n=BigInt(x);if(n===0n)return Buffer.alloc(0);
+ let h=n.toString(16);if(h.length%2)h="0"+h;return Buffer.from(h,"hex");
+}
+function encPrefix(n,s,l){
+ if(n<56)return Buffer.from([s+n]);
+ const b=qbytes(n);return Buffer.concat([Buffer.from([l+b.length]),b]);
+}
+function encode(x){
+ if(Array.isArray(x)){const b=Buffer.concat(x.map(encode));return Buffer.concat([encPrefix(b.length,192,247),b]);}
+ if(x.length===1&&x[0]<128)return x;
+ return Buffer.concat([encPrefix(x.length,128,183),x]);
+}
+function reseal(f){
+ const e=f.evidence,b=e.canonicalBlock;
+ const fields=[rawBytes(b.parentHash),rawBytes(b.sha3Uncles),rawBytes(b.miner),rawBytes(b.stateRoot),
+ rawBytes(b.transactionsRoot),rawBytes(b.receiptsRoot),rawBytes(b.logsBloom),qbytes(b.difficulty),
+ qbytes(b.number),qbytes(b.gasLimit),qbytes(b.gasUsed),qbytes(b.timestamp),rawBytes(b.extraData),
+ rawBytes(b.mixHash),rawBytes(b.nonce),qbytes(b.baseFeePerGas),rawBytes(b.withdrawalsRoot),
+ qbytes(b.blobGasUsed),qbytes(b.excessBlobGas),rawBytes(b.parentBeaconBlockRoot)];
+ b.hash=e.transaction.blockHash=e.receipt.blockHash=rawHex(digest(encode(fields)));
+}
+function fullFixture(){
+ const f=fixture(),e=f.evidence,b=e.canonicalBlock;
+ const tx=Buffer.concat([Buffer.from([2]),encode([qbytes(8453),qbytes(0),qbytes(1),qbytes(2),
+ qbytes(e.transaction.gas),rawBytes(e.transaction.to),qbytes(0),rawBytes(e.transaction.input),
+ [],qbytes(0),qbytes(1),qbytes(2)])]);
+ const value=Buffer.concat([Buffer.from([2]),encode([qbytes(1),qbytes(21000),Buffer.alloc(256),[]])]);
+ const key=Buffer.from([0x20,0x80]);
+ const tn=encode([key,tx]),rn=encode([key,value]);
+ f.expected.transactionHash=e.transaction.hash=e.receipt.transactionHash=b.transactions[0]=rawHex(digest(tx));
+ e.transaction.type=e.receipt.type="0x2";
+ Object.assign(e.receipt,{cumulativeGasUsed:"0x5208",logsBloom:"0x"+"00".repeat(256),logs:[]});
+ b.transactionsRoot=rawHex(digest(tn));b.receiptsRoot=rawHex(digest(rn));reseal(f);
+ return {f,raw:rawHex(tx),tp:[rawHex(tn)],rp:[rawHex(rn)]};
+}
+const both=x=>inspectReportedBaseTransactionAndReceiptProof(x.f.expected,x.f.evidence,"20-field",x.raw,x.tp,x.rp);
+test("compose both trie paths and reported header at one transaction position",()=>{
+ const r=both(fullFixture());
+ for(const flag of ["reportedHeaderHashMatches","reportedReceiptTriePathMatches","reportedTransactionTriePathMatches","reportedRawTransactionHashMatches","reportedTransactionReceiptCommitmentsMatch"])assert.equal(r[flag],true);
+ for(const flag of ["transactionSignatureVerified","transactionSenderRecovered","headerForkVerified","receiptHeaderAuthenticated","receiptInclusionProofVerified","transactionInclusionProofVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing transaction proof",x=>x.tp=[]],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["transaction proof replaced by receipt proof",x=>x.tp=x.rp],
+ ["receipt proof replaced by transaction proof",x=>x.rp=x.tp],
+ ["raw bytes changed",x=>x.raw=x.raw.slice(0,-2)+"03"],
+ ["header transaction root changed",x=>{x.f.evidence.canonicalBlock.transactionsRoot=h("9");reseal(x.f);}],
+ ["header receipt root changed",x=>{x.f.evidence.canonicalBlock.receiptsRoot=h("9");reseal(x.f);}],
+ ["receipt cumulative gas exceeds reconstructed block gas",x=>{x.f.evidence.canonicalBlock.gasUsed="0x5207";reseal(x.f);}]
+])test("combined diagnostic rejects "+name,()=>{
+ const x=fullFixture();mutate(x);assert.throws(()=>both(x),/Invalid (receipt trie proof|reported Base header)/);
+});
