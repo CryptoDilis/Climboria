@@ -10,6 +10,12 @@ function bytes(v,max,exact){
  if(typeof v!=="string"||v.length>2+max*2||!/^0x(?:[0-9a-f]{2})*$/.test(v)||(exact!==undefined&&v.length!==2+exact*2))throw Error("Invalid receipt bytes");
  return v.slice(2);
 }
+// Reject sparse arrays rather than silently omitting entries during map/join.
+function denseArray(value,max,label){
+ if(!Array.isArray(value)||value.length>max)throw Error("Invalid "+label);
+ for(let i=0;i<value.length;i++)if(!Object.hasOwn(value,i))throw Error("Sparse "+label);
+ return value;
+}
 function integer(n){
  if(n===0n)return "";
  const h=n.toString(16);return h.length%2?"0"+h:h;
@@ -41,7 +47,7 @@ export function prepareBaseReceiptTrieCandidate(expected,evidence){
  const root=bytes(block.receiptsRoot,32,32);
  if(/^0{64}$/.test(root))throw Error("Invalid reported receipt root");
  const bloom=bytes(r.logsBloom,256,256);
- if(!Array.isArray(r.logs)||r.logs.length>512)throw Error("Invalid receipt logs");
+ denseArray(r.logs,512,"receipt logs");
  let last=-1n,total=0;
  const encoded=r.logs.map(log=>{
   if(!log||typeof log!=="object"||Array.isArray(log)||log.removed!==false||
@@ -49,7 +55,7 @@ export function prepareBaseReceiptTrieCandidate(expected,evidence){
    log.blockNumber!==r.blockNumber||log.transactionIndex!==r.transactionIndex)throw Error("Unrelated receipt log");
   const i=quantity(log.logIndex);
   if(i<=last)throw Error("Unordered receipt logs");last=i;
-  if(!Array.isArray(log.topics)||log.topics.length>4)throw Error("Invalid receipt topics");
+  denseArray(log.topics,4,"receipt topics");
   const address=bytes(log.address,20,20),topics=log.topics.map(t=>string(bytes(t,32,32))),data=bytes(log.data,32768);
   total+=20+32*topics.length+data.length/2;
   if(total>MAX_BYTES)throw Error("Receipt encoding too large");
