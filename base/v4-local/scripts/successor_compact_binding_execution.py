@@ -83,6 +83,29 @@ def execute(node,out,bootstrap,genesis):
         after=state(denied["blockNumber"])
         require(after==before,"binding denial rollback "+label)
         node.rows[-1]["rollback"]={"before":before,"after":after}
+    # Fault injection only on the owned synthetic Anvil. Appending an unreachable
+    # byte preserves the witness policy getters but changes its authenticated hash.
+    # The controller checks this pin after registry/principal/governance creation.
+    node.check()
+    original_policy=node.code(policy)
+    altered_policy=original_policy+"00"
+    require(keccak(original_policy)==node.read(guard,"witnessPolicyHash()"),"original witness policy pin")
+    try:
+        node.rpc("anvil_setCode",[policy,altered_policy])
+        require(node.code(policy)==altered_policy and state("latest")==before,"fault injection altered binding state")
+        failed=node.send("reject-compact-binding-late-witness-pin",relayer,payload(good),wallet,expected_status="0x0")
+        after_fault=state(failed["blockNumber"])
+        require(after_fault==before,"late binding rollback")
+        trace=node.rpc("debug_traceTransaction",[failed["transactionHash"],{"disableStorage":True,"disableStack":True,"enableMemory":False}])
+        ops=[row["op"] for row in trace["structLogs"]]
+        require(ops.count("CREATE")>=4 and "REVERT" in ops,"late fault did not reach ancillary creation")
+        node.rows[-1]["rollback"]={"before":before,"after":after_fault}
+        node.rows[-1]["localFaultInjection"]={"target":policy,"originalRuntimeKeccak":keccak(original_policy),
+            "alteredRuntimeKeccak":keccak(altered_policy),"createOpcodes":ops.count("CREATE"),
+            "kind":"APPENDED_UNREACHABLE_BYTE_WITNESS_PIN"}
+    finally:
+        node.rpc("anvil_setCode",[policy,original_policy])
+    require(node.code(policy)==original_policy and state("latest")==before,"fault restoration")
     receipt=node.send("compact-unanimous-genesis-binding",relayer,payload(good),wallet)
     at=receipt["blockNumber"]
     require(node.read(guard,"validateConfig()",block=at)=="0x" and node.read(wallet,"nonce()",block=at)==word(1) and
@@ -145,7 +168,7 @@ def execute(node,out,bootstrap,genesis):
     return {"bindingGas":int(receipt["gasUsed"],16),"bindingBlock":at,"token":asset,"record":record,
         "ancillaryAddresses":children,"ancillaryRuntimeKeccak":hashes,"safeNonce":1,"burnEnabled":True,
         "holderTransferSimulationPassed":True,"holderBurnSimulationPassed":True,"legacyReserveInactive":True,
-        "expectedReverts":10,"transactionCount":11}
+        "lateWitnessPinRollbackVerified":True,"expectedReverts":11,"transactionCount":12}
 
 def run(root,node,bootstrap,genesis,directory):
     offset=len(node.rows);receipts=directory/"compact-binding-receipts.json"
@@ -153,7 +176,7 @@ def run(root,node,bootstrap,genesis,directory):
         report=execute(node,root/"out",bootstrap,genesis)
     finally:
         receipts.write_text(json.dumps(node.rows[offset:],sort_keys=True,indent=2)+"\n")
-    require(len(node.rows)-offset==11,"compact binding receipt count")
+    require(len(node.rows)-offset==12,"compact binding receipt count")
     report.update({"schema":"climb-v4-local-compact-binding-execution-v1","authorization":False,
         "scope":"LOCAL_SYNTHETIC_BINDING_AND_READ_ONLY_MOVEMENT_CHECKS","releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO",
         "receiptsSha256":hashlib.sha256(receipts.read_bytes()).hexdigest()})
