@@ -37,3 +37,41 @@ test("same-height reported finalized block must match receipt hash",()=>{
  const {expected,evidence}=fixture();evidence.finalizedBlock={number:"0x10",hash:h("4")};
  assert.equal(inspectBaseReceiptCandidate(expected,evidence).receiptFinalityVerified,false);
 });
+
+import {prepareBaseReceiptTrieCandidate} from "../../dex/base-execution/receipt-trie-encoding.mjs";
+function trieFixture(index=0){
+ const f=fixture(),e=f.evidence;
+ const position="0x"+index.toString(16);
+ e.transaction.type=e.receipt.type="0x2";
+ e.transaction.transactionIndex=e.receipt.transactionIndex=position;
+ e.canonicalBlock.transactions=Array(index+1).fill(h("7"));e.canonicalBlock.transactions[index]=f.expected.transactionHash;
+ Object.assign(e.receipt,{cumulativeGasUsed:"0x5208",logsBloom:"0x"+"00".repeat(256),logs:[]});
+ e.canonicalBlock.receiptsRoot=h("8");
+ return f;
+}
+const trie=f=>prepareBaseReceiptTrieCandidate(f.expected,f.evidence);
+test("canonical EIP-1559 empty-log payload and RLP index vectors",()=>{
+ for(const [index,key] of [[0,"0x80"],[1,"0x01"],[127,"0x7f"],[128,"0x8180"],[256,"0x820100"]]){
+  const r=trie(trieFixture(index));
+  assert.equal(r.receiptTrieKey,key);
+  assert.equal(r.receiptTrieValue,"0x02f9010801825208b90100"+"00".repeat(256)+"c0");
+  for(const flag of ["receiptInclusionProofVerified","receiptHeaderAuthenticated","logsBloomVerified","transactionInclusionProofVerified","receiptFinalityVerified","executable"])assert.equal(r[flag],false);
+ }
+});
+test("canonical nonempty log RLP vector, RPC metadata excluded",()=>{
+ const f=trieFixture(),r=f.evidence.receipt;
+ r.logs.push({transactionHash:r.transactionHash,blockHash:r.blockHash,blockNumber:r.blockNumber,transactionIndex:r.transactionIndex,logIndex:"0x5",removed:false,address:a("6"),topics:[h("7")],data:"0x1234"});
+ // Synthetic bloom is deliberately not validated by this encoder.
+ const result=trie(f);
+ assert.equal(result.receiptTrieValue,"0x02f9014501825208b90100"+"00".repeat(256)+"f83cf83a94"+"6".repeat(40)+"e1a0"+"7".repeat(64)+"821234");
+ r.l1Fee="0x12";r.logs[0].logIndex="0x6";
+ assert.equal(trie(f).receiptTrieValue,result.receiptTrieValue);
+});
+for(const [name,change] of [
+ ["deposit type",e=>e.receipt.type="0x7e"],["mismatched transaction type",e=>e.transaction.type="0x1"],
+ ["missing cumulative gas",e=>delete e.receipt.cumulativeGasUsed],["low cumulative gas",e=>e.receipt.cumulativeGasUsed="0x1"],
+ ["noncanonical cumulative gas",e=>e.receipt.cumulativeGasUsed="0x05208"],["short bloom",e=>e.receipt.logsBloom="0x00"],
+ ["missing root",e=>delete e.canonicalBlock.receiptsRoot],["zero root",e=>e.canonicalBlock.receiptsRoot=h("0")],
+ ["missing logs",e=>delete e.receipt.logs],["too many logs",e=>e.receipt.logs=Array(513).fill({})],
+ ["unrelated log",e=>e.receipt.logs=[{transactionHash:h("9")}]]
+])test("trie candidate rejects "+name,()=>{const f=trieFixture();change(f.evidence);assert.throws(()=>trie(f));});
