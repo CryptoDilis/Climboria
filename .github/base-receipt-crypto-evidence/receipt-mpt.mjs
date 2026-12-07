@@ -46,8 +46,7 @@ function compact(node){
  if(flag>3||(!(flag&1)&&path[1]!==0))fail();
  return {leaf:!!(flag&2),path:path.slice(flag&1?1:2)};
 }
-export function inspectReportedReceiptTrieProof(expected,evidence,proof){
- const candidate=inspectReportedReceiptBloom(expected,evidence);
+function verifyPath(root,keyHex,valueHex,proof){
  if(!Array.isArray(proof)||proof.length===0||proof.length>70)fail();
  const nodes=[];let bytes=0;
  for(let i=0;i<proof.length;i++){
@@ -56,7 +55,7 @@ export function inspectReportedReceiptTrieProof(expected,evidence,proof){
   bytes+=node.length;if(!node.length||bytes>MAX)fail();
   nodes.push(node);
  }
- const key=nibbles(hex(candidate.receiptTrieKey,34)),value=hex(candidate.receiptTrieValue);
+ const key=nibbles(hex(keyHex,34)),value=hex(valueHex);
  let index=0,pos=0,steps=0;
  function hashed(ref,root=false){
   const raw=nodes[index++];
@@ -71,7 +70,7 @@ export function inspectReportedReceiptTrieProof(expected,evidence,proof){
   if(ref.bytes?.length!==32)fail();
   return hashed(ref.bytes);
  }
- let node=hashed(hex(candidate.reportedReceiptsRoot,32),true),needBranch=false;
+ let node=hashed(hex(root,32),true),needBranch=false;
  for(;;){
   if(++steps>key.length+2||!node.children)fail();
   const parts=node.children;
@@ -100,8 +99,41 @@ export function inspectReportedReceiptTrieProof(expected,evidence,proof){
   node=child(parts[1]);needBranch=true;
  }
  if(index!==nodes.length)fail();
+}
+export function inspectReportedReceiptTrieProof(expected,evidence,proof){
+ const candidate=inspectReportedReceiptBloom(expected,evidence);
+ verifyPath(candidate.reportedReceiptsRoot,candidate.receiptTrieKey,candidate.receiptTrieValue,proof);
  return Object.freeze({...candidate,reportedReceiptTriePathMatches:true,
   receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,
   transactionInclusionProofVerified:false,receiptFinalityVerified:false,
+  executionReady:false,executable:false});
+}
+
+// This narrow diagnostic binds a raw type-2 transaction to the reported transaction
+// root at the receipt index. It does not recover the sender or validate signatures.
+export function inspectReportedTransactionTrieProof(expected,evidence,rawTransaction,proof){
+ const s=structuredClone({expected,evidence});
+ const candidate=inspectReportedReceiptBloom(s.expected,s.evidence);
+ const tx=s.evidence.transaction;
+ const raw=hex(rawTransaction,65536);
+ if(raw[0]!==2||raw.length<2||"0x"+hash(raw).toString("hex")!==candidate.transactionHash)fail();
+ const fields=decode(raw.subarray(1)).children;
+ if(!fields||fields.length!==12||!fields[8].children||fields[8].children.length!==0)fail();
+ function scalar(i){
+  const b=fields[i].bytes;
+  if(!b||b.length>32||(b.length&&b[0]===0))fail();
+  return b.length?BigInt("0x"+b.toString("hex")):0n;
+ }
+ // Restrict this diagnostic to empty access lists and zero-value Base contract calls.
+ if(scalar(0)!==8453n||scalar(4)!==BigInt(tx.gas)||scalar(6)!==0n||
+    !fields[5].bytes?.equals(hex(tx.to,20))||!fields[7].bytes?.equals(hex(tx.input,32768)))fail();
+ scalar(1);
+ if(scalar(2)>scalar(3)||scalar(9)>1n||scalar(10)===0n||scalar(11)===0n)fail();
+ const root=s.evidence.canonicalBlock.transactionsRoot;
+ if(hex(root,32).length!==32||/^0x0{64}$/.test(root))fail();
+ verifyPath(root,candidate.receiptTrieKey,rawTransaction,proof);
+ return Object.freeze({...candidate,reportedTransactionsRoot:root,reportedTransactionTriePathMatches:true,
+  reportedRawTransactionHashMatches:true,transactionSignatureVerified:false,transactionSenderRecovered:false,
+  transactionInclusionProofVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
   executionReady:false,executable:false});
 }
