@@ -95,3 +95,43 @@ test("same reported root does not permit proof substitution across receipt posit
  f.evidence.canonicalBlock.receiptsRoot=externalVectors.root;
  assert.throws(()=>inspect(f,other.proof),/Invalid receipt trie proof/);
 });
+
+import {inspectReportedTransactionTrieProof} from "./receipt-mpt.mjs";
+function txFixture(mutate=()=>{}){
+ const f=fixture(),e=f.evidence;
+ const fields=[Buffer.from("2105","hex"),Buffer.alloc(0),Buffer.from([1]),Buffer.from([2]),Buffer.from("010000","hex"),bytes(e.transaction.to),Buffer.alloc(0),bytes(e.transaction.input),[],Buffer.alloc(0),Buffer.from([1]),Buffer.from([2])];
+ mutate(fields);
+ const raw=Buffer.concat([Buffer.from([2]),rlp(fields)]);
+ const txHash=hex(hash(raw));
+ f.expected.transactionHash=e.transaction.hash=e.receipt.transactionHash=e.canonicalBlock.transactions[0]=txHash;
+ const node=rlp([Buffer.from([0x20,0x80]),raw]);
+ e.canonicalBlock.transactionsRoot=hex(hash(node));
+ return {f,raw:hex(raw),proof:[hex(node)]};
+}
+const txInspect=({f,raw,proof})=>inspectReportedTransactionTrieProof(f.expected,f.evidence,raw,proof);
+test("raw type-2 hash and transaction trie path match reported root only",()=>{
+ const r=txInspect(txFixture());
+ assert.equal(r.reportedRawTransactionHashMatches,true);
+ assert.equal(r.reportedTransactionTriePathMatches,true);
+ for(const flag of ["transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptHeaderAuthenticated","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+});
+for(const [name,mutate] of [
+ ["chain",f=>f[0]=Buffer.from([1])],
+ ["gas",f=>f[4]=Buffer.from([1])],
+ ["target",f=>f[5]=Buffer.alloc(20,9)],
+ ["native value",f=>f[6]=Buffer.from([1])],
+ ["calldata",f=>f[7]=Buffer.from("deadbeef","hex")],
+ ["access list",f=>f[8]=[[Buffer.alloc(20),[]]]],
+ ["noncanonical scalar",f=>f[1]=Buffer.from([0])],
+ ["fee ordering",f=>f[2]=Buffer.from([3])],
+ ["parity",f=>f[9]=Buffer.from([2])],
+ ["zero signature scalar",f=>f[10]=Buffer.alloc(0)],
+ ["missing field",f=>f.pop()]
+])test("reject raw transaction "+name+" despite matching hash and trie",()=>assert.throws(()=>txInspect(txFixture(mutate)),/Invalid receipt trie proof/));
+for(const [name,mutate] of [
+ ["raw hash mismatch",x=>x.raw=x.raw.slice(0,-2)+"03"],
+ ["wrong root",x=>x.f.evidence.canonicalBlock.transactionsRoot=h("9")],
+ ["missing proof",x=>x.proof=[]],
+ ["extra node",x=>x.proof.push(x.proof[0])],
+ ["receipt-root substitution",x=>x.f.evidence.canonicalBlock.transactionsRoot=x.f.evidence.canonicalBlock.receiptsRoot]
+])test("reject transaction proof "+name,()=>{const x=txFixture();mutate(x);assert.throws(()=>txInspect(x),/Invalid receipt trie proof/);});
