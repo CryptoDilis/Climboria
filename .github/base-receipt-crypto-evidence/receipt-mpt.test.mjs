@@ -64,3 +64,34 @@ for(const [name,make] of [
  ["trailing bytes",f=>Buffer.concat([leaf(f),Buffer.from([0])])],
  ["zero length extension",f=>rlp([Buffer.from([0]),hash(leaf(f))])]
 ])test("reject "+name+" even when root matches",()=>{const f=fixture();assert.throws(()=>inspect(f,set(f,[make(f)])),/Invalid receipt trie proof/);});
+
+import {readFileSync} from "node:fs";
+const externalVectors=JSON.parse(readFileSync(new URL("./receipt-trie-vectors.json",import.meta.url),"utf8"));
+for(const vector of externalVectors.vectors){
+ function externalFixture(){
+  const f=fixture(vector.index);
+  f.evidence.receipt.cumulativeGasUsed=vector.cumulativeGasUsed;
+  f.evidence.canonicalBlock.receiptsRoot=externalVectors.root;
+  return f;
+ }
+ test("independent Python/OpenSSL synthetic receipt path at "+vector.index,()=>{
+  const r=inspect(externalFixture(),vector.proof);
+  assert.equal(r.reportedReceiptTriePathMatches,true);
+  for(const flag of ["receiptHeaderAuthenticated","receiptInclusionProofVerified","transactionInclusionProofVerified","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+ });
+ test("independent vector rejects cumulative gas tamper at "+vector.index,()=>{
+  const f=externalFixture();
+  f.evidence.receipt.cumulativeGasUsed="0x"+(BigInt(vector.cumulativeGasUsed)+1n).toString(16);
+  assert.throws(()=>inspect(f,vector.proof),/Invalid receipt trie proof/);
+ });
+ test("independent vector rejects wrong root at "+vector.index,()=>{
+  const f=externalFixture();f.evidence.canonicalBlock.receiptsRoot=h("9");
+  assert.throws(()=>inspect(f,vector.proof),/Invalid receipt trie proof/);
+ });
+}
+test("same reported root does not permit proof substitution across receipt positions",()=>{
+ const first=externalVectors.vectors[0],other=externalVectors.vectors[1];
+ const f=fixture(first.index);f.evidence.receipt.cumulativeGasUsed=first.cumulativeGasUsed;
+ f.evidence.canonicalBlock.receiptsRoot=externalVectors.root;
+ assert.throws(()=>inspect(f,other.proof),/Invalid receipt trie proof/);
+});
