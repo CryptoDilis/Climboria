@@ -123,6 +123,8 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         report["genesisExecution"]=execute_genesis(root,node,report,directory)
         from successor_compact_binding_execution import run as execute_binding
         report["bindingExecution"]=execute_binding(root,node,report,report["genesisExecution"],directory)
+        from successor_compact_holder_execution import run as execute_holders
+        report["holderExecution"]=execute_holders(node,report,report["genesisExecution"],report["bindingExecution"],directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
         "receiptsSha256":hashlib.sha256(receipts.read_bytes()).hexdigest(),
