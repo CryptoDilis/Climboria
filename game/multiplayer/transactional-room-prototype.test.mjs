@@ -389,3 +389,36 @@ test('fenced idle ticks skip unchanged rows and persist moving player for restar
  assert.equal((await fresh.readSnapshot(B)).snapshot.stamina,moved.stamina);
  assert.equal((await room.tick()).reason,'room-quarantined');
 });
+
+test('fenced idle optimization preserves durable death and exactly one respawn after restart',async()=>{
+ const {create,at,storage}=fixture(),room=create(null,false,true,0);
+ await joinTwo(room);
+ for(let i=0;i<100;i++){
+  at(40000+i*950);
+  assert.ok((await room.tick()).ok);
+  assert.equal((await room.attack(A,B)).health,500-5*(i+1));
+ }
+ const deadline=40000+99*950+5000;
+ const down=(await room.readSnapshot(B)).snapshot;
+ assert.equal(down.downed,true);
+ assert.equal(down.respawnAtMs,deadline);
+ at(deadline-1);
+ const idleWrites=storage.writeCount();
+ assert.deepEqual((await room.tick()).respawned,[]);
+ assert.equal(storage.writeCount(),idleWrites);
+ const restarted=create(null,false,true,1);
+ await joinTwo(restarted);
+ assert.equal((await restarted.readSnapshot(B)).snapshot.health,0);
+ at(deadline);
+ const before=storage.writeCount();
+ assert.deepEqual((await restarted.tick()).respawned,[B]);
+ assert.equal(storage.writeCount(),before+1);
+ assert.deepEqual((await restarted.tick()).respawned,[]);
+ assert.equal(storage.writeCount(),before+1);
+ const recovered=create(null,false,true,2);
+ await joinTwo(recovered);
+ const alive=(await recovered.readSnapshot(B)).snapshot;
+ assert.equal(alive.health,500);
+ assert.equal(alive.downed,false);
+ assert.equal(alive.respawnAtMs,null);
+});
