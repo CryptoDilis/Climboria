@@ -1,5 +1,6 @@
 // Offline path verification against an UNAUTHENTICATED reported receipt root.
 import {keccak_256} from "@noble/hashes/sha3";
+import {secp256k1} from "@noble/curves/secp256k1";
 import {inspectReportedReceiptBloom} from "./receipt-bloom.mjs";
 const MAX=2*1024*1024;
 const hash=b=>Buffer.from(keccak_256(b));
@@ -136,4 +137,38 @@ export function inspectReportedTransactionTrieProof(expected,evidence,rawTransac
   reportedRawTransactionHashMatches:true,transactionSignatureVerified:false,transactionSenderRecovered:false,
   transactionInclusionProofVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
   executionReady:false,executable:false});
+}
+
+// Local signature validation for the exact raw envelope already correlated with
+// the reported trie. This does not authenticate the block or wallet authorization.
+export function inspectReportedTransactionSignature(expected,evidence,rawTransaction,proof){
+ const s=structuredClone({expected,evidence,rawTransaction,proof});
+ const candidate=inspectReportedTransactionTrieProof(s.expected,s.evidence,s.rawTransaction,s.proof);
+ const fields=decode(hex(s.rawTransaction,65536).subarray(1)).children;
+ const N=0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+ const int=b=>b.length?BigInt("0x"+b.toString("hex")):0n;
+ const r=int(fields[10].bytes),ss=int(fields[11].bytes),parity=Number(int(fields[9].bytes));
+ if(r<=0n||r>=N||ss<=0n||ss>N/2n||parity>1)fail();
+ // Preserve exact canonical encoded unsigned fields, including the access list.
+ const body=Buffer.concat(fields.slice(0,9).map(x=>x.raw));
+ let prefix;
+ if(body.length<56)prefix=Buffer.from([192+body.length]);
+ else{
+  let h=body.length.toString(16);if(h.length%2)h="0"+h;
+  const b=Buffer.from(h,"hex");prefix=Buffer.concat([Buffer.from([247+b.length]),b]);
+ }
+ const digest=hash(Buffer.concat([Buffer.from([2]),prefix,body]));
+ const compact=Buffer.from(r.toString(16).padStart(64,"0")+ss.toString(16).padStart(64,"0"),"hex");
+ let pub;
+ try{
+  pub=secp256k1.Signature.fromCompact(compact).addRecoveryBit(parity).recoverPublicKey(digest).toRawBytes(false);
+  if(!secp256k1.verify(compact,digest,pub,{lowS:true,prehash:false}))fail();
+ }catch{fail();}
+ const sender="0x"+hash(Buffer.from(pub).subarray(1)).subarray(12).toString("hex");
+ if(sender!==s.expected.from||sender!==s.evidence.transaction.from||sender!==s.evidence.receipt.from)fail();
+ return Object.freeze({...candidate,rawTransactionSignatureValid:true,rawTransactionSenderMatches:true,
+  recoveredSender:sender,signingDigest:"0x"+digest.toString("hex"),
+  transactionSignatureVerified:false,transactionSenderRecovered:false,
+  walletAuthorizationVerified:false,receiptHeaderAuthenticated:false,
+  transactionInclusionProofVerified:false,receiptFinalityVerified:false,executionReady:false,executable:false});
 }
