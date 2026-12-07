@@ -4,6 +4,7 @@ import json
 import pathlib
 import subprocess
 import tempfile
+from successor_compact_bootstrap_execution import run as execute_compact_bootstrap
 
 NAME="V4OptimizedGenesisControllerExperiment"
 VERIFIER="V4CombinedConsentBindingVerifierExperiment"
@@ -39,7 +40,7 @@ def abi_surface(value):
         return [abi_surface(v) for v in value]
     return value
 
-def compact_bootstrap_screen(root,controller_path,profile,pin,tmp,directory):
+def compact_bootstrap_screen(root,controller_path,profile,pin,verifier_artifact,tmp,directory):
     """Compile an exact-profile bootstrap only when controller and verifier fit."""
     name="V4CompactOptimizedBootstrapExperiment"
     path=root/"test"/(name+".generated.sol")
@@ -87,6 +88,10 @@ def compact_bootstrap_screen(root,controller_path,profile,pin,tmp,directory):
             "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if min(m["runtimeHeadroom"],m["initcodeHeadroom"])>=0 else "EXCEEDS_STATIC_LIMITS",
             "generatedSourceSha256":hashlib.sha256(source.encode()).hexdigest(),
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
+        if report["sizeScreen"]=="FITS_STATIC_LIMITS_ONLY":
+            report["localExecution"]=execute_compact_bootstrap(root,controller,a,verifier_artifact,directory)
+        else:
+            report["localExecution"]={"status":"BLOCKED_BOOTSTRAP_SIZE","authorization":False}
         (directory/"compact-optimized-bootstrap-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
         (directory/path.name).write_text(source)
         print("V4_COMPACT_OPTIMIZED_BOOTSTRAP_SCREEN",json.dumps(report,sort_keys=True),flush=True)
@@ -139,7 +144,7 @@ def compact_screen(root,source,original_pin,original_abi,tmp,directory):
             "preferredStaticScreenRuns":max(eligible,key=lambda p:p["optimizerRuns"])["optimizerRuns"] if eligible else None,
             "generatedSourceSha256":hashlib.sha256(compact.encode()).hexdigest(),
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
-        report["bootstrapScreen"]=compact_bootstrap_screen(root,path,max(eligible,key=lambda p:p["optimizerRuns"]),pin,tmp,directory) if eligible else {"status":"BLOCKED_NO_FITTING_CONTROLLER","authorization":False}
+        report["bootstrapScreen"]=compact_bootstrap_screen(root,path,max(eligible,key=lambda p:p["optimizerRuns"]),pin,a,tmp,directory) if eligible else {"status":"BLOCKED_NO_FITTING_CONTROLLER","authorization":False}
         (directory/"compact-optimized-controller-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
         (directory/path.name).write_text(compact)
         print("V4_COMPACT_OPTIMIZED_GENESIS_CONTROLLER_SCREEN",json.dumps(report,sort_keys=True),flush=True)
