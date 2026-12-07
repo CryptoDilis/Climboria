@@ -433,6 +433,15 @@ export function createPrivatePersonalStorage({
       if (!profile(record, proof.accountId) || record.deadBy ||
           record.revision === Number.MAX_SAFE_INTEGER) return deny('death-loot-state-denied');
       if (expected !== null && (expected.accountId !== proof.accountId || expected.revision !== record.revision)) return deny('death-loot-state-denied');
+      // A composed combat caller can bind the proof to the actual lethal
+      // transition, not just to an account and inventory revision.
+      if (expected !== null && Object.hasOwn(expected,'transition')) {
+        const transition = expected.transition;
+        if (!transition || !timeOk(transition.atMs) || !pointOk(transition.position) ||
+            transition.atMs !== proof.atMs || transition.cause !== proof.cause ||
+            !['x','y','z'].every(axis => transition.position[axis] === proof.position[axis]))
+          return deny('death-loot-transition-mismatch');
+      }
       const selected = new Set(proof.ids);
       const dropped = record.backpack.filter(stack => selected.has(stack.id));
       if (proof.ids.length && dropped.length !== proof.ids.length) return deny('death-loot-stale-ownership');
