@@ -51,6 +51,9 @@ def run(root,modular,directory):
             source=once(source,'import {V4TransferGatedModularBindingVerifierLocal} from "../src/V4TransferGatedModularBindingVerifierLocal.sol";',
                 'import {'+VERIFIER+'} from "./'+VERIFIER+'.sol";')
             source=source.replace("V4TransferGatedModularBindingVerifierLocal",VERIFIER)
+            source=source.replace(VERIFIER+".Roles","V4CombinedSuccessorBindingVerifierExperiment.Roles")
+            source=once(source,'import {'+VERIFIER+'} from "./'+VERIFIER+'.sol";',
+                'import {'+VERIFIER+'} from "./'+VERIFIER+'.sol";\nimport {V4CombinedSuccessorBindingVerifierExperiment} from "./V4CombinedSuccessorBindingVerifierExperiment.sol";')
             source=once(source,"address prebuiltEpochVerifier) CompactConsentBase(w,implementation)",
                 "address prebuiltEpochVerifier,address prebuiltStageVerifier) CompactConsentBase(w,implementation)")
             source=once(source,VERIFIER+" v=new "+VERIFIER+"();",
