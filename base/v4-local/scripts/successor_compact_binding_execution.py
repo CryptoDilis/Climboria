@@ -96,12 +96,31 @@ def execute(node,out,bootstrap,genesis):
         failed=node.send("reject-compact-binding-late-witness-pin",relayer,payload(good),wallet,expected_status="0x0")
         after_fault=state(failed["blockNumber"])
         require(after_fault==before,"late binding rollback")
-        trace=node.rpc("debug_traceTransaction",[failed["transactionHash"],{"disableStorage":True,"disableStack":True,"enableMemory":False}])
-        ops=[row["op"] for row in trace["structLogs"]]
-        require(ops.count("CREATE")>=4 and "REVERT" in ops,"late fault did not reach ancillary creation")
+        # Use nested call frames rather than opcode counts: Anvil's default
+        # struct logger may omit reverted child execution steps.
+        trace=node.rpc("debug_traceTransaction",[failed["transactionHash"],{"tracer":"callTracer"}])
+        def frames(frame):
+            yield frame
+            for child in frame.get("calls",[]):
+                yield from frames(child)
+        all_frames=list(frames(trace))
+        expected={children[k] for k in ("registry","principal","milestone","dao")}
+        created={str(f.get("to","")).lower() for f in all_frames
+            if f.get("type","").upper()=="CREATE" and not f.get("error")}
+        error_selector=keccak("0x"+b"InvalidConfig()".hex())[:10]
+        guard_failures=[f for f in all_frames if str(f.get("to","")).lower()==guard and
+            str(f.get("input","")).lower()==good.lower() and f.get("error") and
+            str(f.get("output","")).lower()==error_selector]
+        print("V4_COMPACT_LATE_FAULT_TRACE",json.dumps({
+            "expectedCreates":sorted(expected),"observedCreates":sorted(created),
+            "guardPinFailureFrames":len(guard_failures),"rootError":trace.get("error"),
+            "frameTypes":[f.get("type") for f in all_frames]},sort_keys=True),flush=True)
+        require(expected.issubset(created) and len(guard_failures)==1 and trace.get("error"),
+            "late fault did not prove exact ancillary creation and controller pin rejection")
         node.rows[-1]["rollback"]={"before":before,"after":after_fault}
         node.rows[-1]["localFaultInjection"]={"target":policy,"originalRuntimeKeccak":keccak(original_policy),
-            "alteredRuntimeKeccak":keccak(altered_policy),"createOpcodes":ops.count("CREATE"),
+            "alteredRuntimeKeccak":keccak(altered_policy),"createdBeforeRollback":sorted(expected),
+            "controllerRevertSelector":error_selector,
             "kind":"APPENDED_UNREACHABLE_BYTE_WITNESS_PIN"}
     finally:
         node.rpc("anvil_setCode",[policy,original_policy])
