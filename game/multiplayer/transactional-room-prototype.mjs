@@ -110,7 +110,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     weaponDamage={sessionId,value:current.damageHundredths};
     const verify=async tx=>{
      const latest=await load(tx);
-     return latest?.revision===current.revision&&latest.weaponId===current.weaponId&&
+     return latest?.revision===current.revision&&latest.weaponId===current.weaponId&&latest.stackId===current.stackId&&
       latest.level===current.level&&latest.damageHundredths===current.damageHundredths;
     };
     checks={verify};
