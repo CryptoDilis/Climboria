@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {FILES,makeEvidence,evidenceBytes,evidenceId,verifyEvidence} from './successor_compact_signed_evidence.mjs';
+const dir=process.env.V4_COMPACT_EVIDENCE_DIR;
+if(!dir)throw new Error('V4_COMPACT_EVIDENCE_DIR required');
+const files=FILES.map(n=>readFileSync(join(dir,n))),checkout=JSON.parse(files[0]).checkout;
+const pairs=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+const keys=pairs.map(k=>k.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+const signatures=d=>pairs.map((k,i)=>({key:keys[i],signature:sign(null,evidenceBytes(d),k.privateKey).toString('hex')}));
+const doc=makeEvidence(checkout,files),rows=signatures(doc),id=evidenceId(doc);
+const check=(d=doc,s=rows,p=id,k=keys,f=files)=>verifyEvidence(d,s,p,k,f);
+const sha=b=>createHash('sha256').update(b).digest('hex');
+function tamper(fn){
+ const json=files.map(b=>JSON.parse(b));fn(json);
+ const changed=json.map(x=>Buffer.from(JSON.stringify(x)));
+ const r=json[0];
+ for(const [i,report] of [[1,r],[2,r.genesisExecution],[3,r.bindingExecution],[4,r.holderExecution]])report.receiptsSha256=sha(changed[i]);
+ changed[0]=Buffer.from(JSON.stringify(r));
+ const d=makeEvidence(checkout,changed);
+ return ()=>check(d,signatures(d),evidenceId(d),keys,changed);
+}
+test('exact compact CI evidence authenticates all 40 receipts only',()=>{
+ const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,40);assert.equal(result.expectedReverts,22);
+ assert.equal(result.fileCount,5);assert.equal(result.evidenceId,id);
+ for(const [name,value] of [['compact-signed-evidence.json',doc],['compact-signed-evidence-signatures.json',rows],['compact-synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys}],['compact-signed-evidence-verification.json',result]])
+  writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
+});
+test('every file is hash bound',()=>{for(let i=0;i<5;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
+test('external id and signer independence enforced',()=>{
+ assert.throws(()=>check(doc,rows,'a'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
+ assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
+ assert.throws(()=>check(doc,rows.slice(0,2)),/INVALID_SHAPE/);
+ assert.throws(()=>check(doc,[rows[0],rows[0],rows[2]]),/INVALID_REVIEW_SIGNATURE/);
+});
+test('local domain and re-signed authorization claims rejected',()=>{
+ assert.throws(()=>evidenceBytes({...doc,chainId:'8453'}),/INVALID_LOCAL_DOMAIN/);
+ assert.throws(tamper(j=>{j[0].bindingExecution.authorization=true;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[0].checkout='a'.repeat(40);}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed cross-phase receipt link and status tampering rejected',()=>{
+ assert.throws(tamper(j=>{j[2][0].block.parentHash='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[3][10].receipt.status='0x0';}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed ancillary runtime and rollback trace tampering rejected',()=>{
+ assert.throws(tamper(j=>{j[0].bindingExecution.ancillaryRuntimeKeccak.registry='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[3][9].localFaultInjection.createdBeforeRollback.pop();}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[3][9].rollback.after.nonce='0x'+'1'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed holder accounting and supply tampering rejected',()=>{
+ assert.throws(tamper(j=>{j[0].holderExecution.finalSupply++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[4][4].holderState.after.reserveBalances[0]--;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[4][3].holderState.after.allowance=200;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
