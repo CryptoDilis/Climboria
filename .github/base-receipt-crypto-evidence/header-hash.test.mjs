@@ -36,3 +36,33 @@ test("no automatic fork layout selection",()=>{
  assert.throws(()=>inspect(fixture(),"21-field"),/Invalid reported Base header/);
  assert.throws(()=>inspect(fixture("21-field"),"20-field"),/Invalid reported Base header/);
 });
+
+import {readFileSync} from "node:fs";
+import {inspectReportedBaseHeaderAndReceiptProof} from "./header-hash.mjs";
+const external=JSON.parse(readFileSync(new URL("./receipt-trie-vectors.json",import.meta.url),"utf8"));
+function composed(){
+ const f=fixture(),e=f.evidence;
+ // Independent Python/OpenSSL header hash using the fixed 130-receipt trie root.
+ const blockHash="0xa3401d619a8e71aa03bd2f50d8016b775c4d95c7a642c2e8775fb93b8c1c13cc";
+ e.canonicalBlock.hash=e.transaction.blockHash=e.receipt.blockHash=blockHash;
+ e.canonicalBlock.receiptsRoot=external.root;
+ e.canonicalBlock.gasUsed="0x29a810";
+ e.canonicalBlock.transactions=Array(130).fill(h("7"));
+ e.canonicalBlock.transactions[0]=f.expected.transactionHash;
+ e.transaction.type=e.receipt.type="0x2";
+ Object.assign(e.receipt,{cumulativeGasUsed:"0x5208",logsBloom:"0x"+"00".repeat(256),logs:[]});
+ return f;
+}
+test("bind reported header and receipt path without authentication",()=>{
+ const f=composed();
+ const r=inspectReportedBaseHeaderAndReceiptProof(f.expected,f.evidence,"20-field",external.vectors[0].proof);
+ assert.equal(r.reportedReceiptTriePathMatches,true);
+ assert.equal(r.reportedHeaderHashMatches,true);
+ assert.equal(r.receiptHeaderAuthenticated,false);
+ assert.equal(r.receiptInclusionProofVerified,false);
+ assert.equal(r.executable,false);
+});
+test("reject receipt proof substitution under matching header",()=>{
+ const f=composed();
+ assert.throws(()=>inspectReportedBaseHeaderAndReceiptProof(f.expected,f.evidence,"20-field",external.vectors[1].proof),/Invalid receipt trie proof/);
+});
