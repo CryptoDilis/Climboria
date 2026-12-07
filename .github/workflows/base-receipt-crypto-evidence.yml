@@ -1,0 +1,25 @@
+name: Base DEX Offline Receipt Crypto Evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/base-receipt-crypto-evidence/**"
+      - ".github/workflows/base-receipt-crypto-evidence.yml"
+      - "dex/base-execution/receipt-*.mjs"
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .github/base-receipt-crypto-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --audit-level=high
+      - run: node --test receipt-bloom.test.mjs
