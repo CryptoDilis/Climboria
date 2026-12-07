@@ -1,0 +1,62 @@
+// Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
+import {keccak_256} from "@noble/hashes/sha3";
+import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
+import {inspectReportedReceiptTrieProof} from "./receipt-mpt.mjs";
+function fail(){throw Error("Invalid reported Base header");}
+function data(value,width,exact=true){
+ if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
+ return Buffer.from(value.slice(2),"hex");
+}
+function quantity(value,max=32){
+ if(typeof value!=="string"||value.length>2+max*2||!/^0x(?:0|[1-9a-f][0-9a-f]*)$/.test(value))fail();
+ if(value==="0x0")return Buffer.alloc(0);
+ let s=value.slice(2);if(s.length%2)s="0"+s;
+ return Buffer.from(s,"hex");
+}
+function prefix(n,s,l){
+ if(n<56)return Buffer.from([s+n]);
+ let h=n.toString(16);if(h.length%2)h="0"+h;
+ const b=Buffer.from(h,"hex");return Buffer.concat([Buffer.from([l+b.length]),b]);
+}
+function rlpBytes(b){
+ if(b.length===1&&b[0]<128)return b;
+ return Buffer.concat([prefix(b.length,128,183),b]);
+}
+function headerHash(b,profile){
+ if(profile!=="20-field"&&profile!=="21-field")fail();
+ // Shape selected explicitly by the caller, never inferred from RPC optional fields.
+ // These layouts are structural candidates, not claims about the active Base fork.
+ if(profile==="20-field"&&Object.hasOwn(b,"requestsHash"))fail();
+ const fields=[
+  data(b.parentHash,32),data(b.sha3Uncles,32),data(b.miner,20),
+  data(b.stateRoot,32),data(b.transactionsRoot,32),data(b.receiptsRoot,32),
+  data(b.logsBloom,256),quantity(b.difficulty),quantity(b.number,8),
+  quantity(b.gasLimit,8),quantity(b.gasUsed,8),quantity(b.timestamp,8),
+  data(b.extraData,32,false),data(b.mixHash,32),data(b.nonce,8),
+  quantity(b.baseFeePerGas),data(b.withdrawalsRoot,32),
+  quantity(b.blobGasUsed,8),quantity(b.excessBlobGas,8),data(b.parentBeaconBlockRoot,32)
+ ];
+ if(profile==="21-field")fields.push(data(b.requestsHash,32));
+ if(b.difficulty!=="0x0"||b.nonce!=="0x0000000000000000"||BigInt(b.gasUsed)>BigInt(b.gasLimit))fail();
+ const body=Buffer.concat(fields.map(rlpBytes));
+ const encoded=Buffer.concat([prefix(body.length,192,247),body]);
+ return "0x"+Buffer.from(keccak_256(encoded)).toString("hex");
+}
+export function inspectReportedBaseHeader(expected,evidence,profile){
+ const s=structuredClone({expected,evidence});
+ const candidate=inspectBaseReceiptCandidate(s.expected,s.evidence);
+ const b=s.evidence.canonicalBlock;
+ const computed=headerHash(b,profile);
+ if(computed!==candidate.blockHash)fail();
+ return Object.freeze({...candidate,headerLayout:profile,reportedHeaderHashMatches:true,computedHeaderHash:computed,
+  reportedStateRoot:b.stateRoot,reportedTransactionsRoot:b.transactionsRoot,reportedReceiptsRoot:b.receiptsRoot,
+  headerForkVerified:false,receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,
+  transactionInclusionProofVerified:false,receiptFinalityVerified:false,executionReady:false,executable:false});
+}
+export function inspectReportedBaseHeaderAndReceiptProof(expected,evidence,profile,proof){
+ const s=structuredClone({expected,evidence,proof});
+ const header=inspectReportedBaseHeader(s.expected,s.evidence,profile);
+ const receipt=inspectReportedReceiptTrieProof(s.expected,s.evidence,s.proof);
+ if(header.computedHeaderHash!==receipt.blockHash||header.reportedReceiptsRoot!==receipt.reportedReceiptsRoot)fail();
+ return Object.freeze({...receipt,...header,reportedReceiptTriePathMatches:true,reportedHeaderHashMatches:true});
+}
