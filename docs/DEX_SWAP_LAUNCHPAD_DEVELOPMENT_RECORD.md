@@ -4756,3 +4756,11 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - Reject sparse log/topic arrays explicitly before RLP map/join to prevent silently elided array slots. Add negative regressions and dense empty-topic control. New CI pending; no production imports or gate changes.
 - Dependency reconnaissance: existing isolated native SDK evidence lockfile pins @noble/hashes 1.8.0 with SHA-512 integrity. This is a candidate for separate DEX-only dependency review, not evidence of approved Keccak or proof code; no dependency installed or changed.
 - NEXT: verify exact-head CI, review pinned Keccak source and independent vectors, then bounded canonical MPT inclusion verification and authenticated block header provenance. No execution or settlement authorization. DEX/Swap only.
+
+
+### 2026-12-07 UTC — Sparse receipt encoding merged; isolated Keccak and bloom evidence
+
+- [#1455](https://github.com/CryptoDilis/Climboria/pull/1455) head `2e597005dea9037b077c87486203efc69334e096`: six workflows successful, main unchanged relative to base; squash merged as `eb98ebeaf6c67714139c9e11eb1e6993e2a8cc80`.
+- Isolated CI-only package under .github/base-receipt-crypto-evidence pins @noble/hashes 1.8.0 and copies exact SHA-512 integrity from existing native SDK evidence lockfile. New read-only PR workflow uses npm ci with lifecycle scripts disabled, high-severity audit gate and Node tests. No production package or runtime import, no RPC, secrets or execution authorization.
+- Compute reported receipt bloom using Keccak-256 of each validated log address/topic, three 11-bit indices, 2048-bit big-endian bloom. Reject mismatch; matching synthetic bloom does not establish receipt inclusion, header authentication, transaction identity or finality. All authoritative flags remain false. Independent local OpenSSL KECCAK-256 vectors for empty, abc, 136/137-byte inputs and a nonempty receipt bloom; tests also reject address/topic changes, omitted logs and extra bits. Local dependency installation and CI not yet verified; full dependency source/security review remains pending.
+- NEXT: verify exact-head CI and audit, review dependency source, then bounded canonical MPT verification against a reported root, separate from authenticated header provenance. DEX/Swap only.

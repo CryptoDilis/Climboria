@@ -1,0 +1,9 @@
+{
+  "name": "climboria-base-receipt-crypto-evidence",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "1.8.0"
+  }
+}
