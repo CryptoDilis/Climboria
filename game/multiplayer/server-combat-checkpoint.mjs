@@ -44,10 +44,12 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
  const key=id=>'game:combat:v1:'+encodeURIComponent(roomId)+':'+id;
  const fenceKey='game:combat:fence:v1:'+encodeURIComponent(roomId);
  const validEpoch=n=>Number.isSafeInteger(n)&&n>0;
- async function acquireFence(){
+ async function acquireFence(expectedEpoch){
+  if(expectedEpoch!==undefined&&expectedEpoch!==0&&!validEpoch(expectedEpoch))return invalid('invalid-expected-epoch');
   try{return await storage.transaction(async tx=>{
    const prior=await tx.get(fenceKey);
    if(prior!==undefined&&(!validEpoch(prior)||prior===Number.MAX_SAFE_INTEGER))return invalid('invalid-room-fence');
+   if(expectedEpoch!==undefined&&(prior??0)!==expectedEpoch)return invalid('room-fence-conflict');
    const epoch=(prior??0)+1;
    await tx.put(fenceKey,epoch);
    return {ok:true,epoch};
