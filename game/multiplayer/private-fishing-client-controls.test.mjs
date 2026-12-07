@@ -236,3 +236,32 @@ test('sprint presentation requires acknowledged displacement and is suppressed b
   f.frame(750);assert.equal(f.ui.read().sprintPresentation,0);
  }
 });
+
+test('stale post-sprint observation retries only the read and retains acknowledged presentation',()=>{
+ const f=fixture(true);sprintReady(f);
+ f.ui.sprintStep(1,0);f.frame(400);f.reply({ok:true});f.frame(500);f.frame(550);
+ f.reply({ok:true});f.frame(650);
+ f.reply({ok:false,reason:'fishing-position-unavailable'});f.frame(750);
+ assert.equal(f.ui.read().motion,'refresh');
+ assert.equal(f.ui.read().position,null);
+ assert.equal(f.ui.read().canMove,false);
+ assert.equal(f.ui.read().sprintPresentation,0);
+ f.frame(850);assert.equal(f.sent.at(-1).type,'position');
+ f.reply({ok:true,position:{...joined.snapshot.position,x:435},observedAtMs:1500,stamina:199,sprintExhausted:false});f.frame(950);
+ assert.equal(f.ui.read().sprintPresentation,1);
+ assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.ui.read().error,null);
+ assert.deepEqual(f.sent.filter(p=>p.type==='input').map(p=>[p.x,p.sprint]),[[.5,true],[0,false]]);
+});
+test('stale movement refresh has a bounded retry window and no repeated movement',()=>{
+ const f=fixture(true);sprintReady(f);
+ f.ui.sprintStep(1,0);f.frame(400);f.reply({ok:true});f.frame(500);f.frame(550);
+ f.reply({ok:true});f.frame(650);
+ f.reply({ok:false,reason:'fishing-position-unavailable'});f.frame(750);
+ f.frame(2150);
+ assert.equal(f.ui.read().motion,null);
+ assert.equal(f.ui.read().canMove,false);
+ assert.equal(f.ui.read().sprintPresentation,0);
+ assert.equal(f.sent.filter(p=>p.type==='input').length,2);
+ assert.equal(f.ui.read().position,null);
+});
