@@ -13,6 +13,9 @@ const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Obje
 const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const need=(ok,why='COMPACT_SEMANTIC_MISMATCH')=>{if(!ok)throw new Error(why);};
 const codeHash=x=>{need(typeof x==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(x));return keccak256(Buffer.from(x.slice(2),'hex'));};
+const selector=s=>codeHash('0x'+Buffer.from(s,'ascii').toString('hex')).slice(0,10);
+const call=(sig,...args)=>selector(sig)+args.map(v=>word(BigInt(v)).slice(2)).join('');
+const lower=v=>typeof v==='string'?v.toLowerCase():v;
 const copy=files=>snapshotArray(files,5,5,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
 function snapshot(doc){
  const x=snapshotStrings(doc,FIELDS);
@@ -45,6 +48,9 @@ function semantic(x,c){
    need(t.label===labels[j][i]&&rc.status===(rejected?'0x0':'0x1')&&t.submittedHash===rc.transactionHash&&t.submittedHash===tx.hash&&rc.blockHash===block.hash&&tx.blockHash===block.hash&&rc.blockNumber===block.number&&tx.blockNumber===block.number&&block.transactions.includes(t.submittedHash));
    need(!prev||(block.parentHash===prev.hash&&BigInt(block.number)===BigInt(prev.number)+1n));
    need(t.inputKeccak===codeHash(tx.input)&&t.inputBytes===(tx.input.length-2)/2&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&BigInt(tx.gas)===28000000n);
+   const e=t.expectedTransaction;
+   need(e&&lower(tx.from)===lower(e.from)&&lower(tx.to??null)===lower(e.to??null)&&
+    lower(tx.input)===lower(e.data)&&BigInt(tx.nonce)===BigInt(e.nonce)&&BigInt(tx.value)===0n&&BigInt(e.value)===0n&&BigInt(tx.gas)===BigInt(e.gas));
    if(rejected){failures++;need(rc.contractAddress===null&&rc.logs.length===0);}
    if(rejected&&(j===0&&i<9||j===2)){need(t.rollback&&equal(t.rollback.before,t.rollback.after));}
    if(j===3){need(t.holderState?.before&&t.holderState?.after&&(!rejected||equal(t.holderState.before,t.holderState.after)));}
@@ -53,6 +59,31 @@ function semantic(x,c){
  }
  need(b.checkout===x.checkout&&failures===22&&b.ownerCount===5&&b.threshold===3&&b.safeNonce===0&&b.tokenUnbound===true);
  need(addr(b.guard)&&addr(b.wallet)&&addr(g.token)&&addr(g.stage)&&new Set([b.guard,b.wallet,g.token,g.stage,...g.reserveAddresses]).size===15);
+ // Independently anchor the phase destinations and exact fixed holder calldata.
+ const deployer=lower(br[0].transaction.from),relayer=lower(br[8].transaction.from);
+ const marketing='0x0000000000000000000000000000000000100001';
+ need(addr(deployer)&&addr(relayer)&&deployer!==relayer&&br[4].receipt.contractAddress?.toLowerCase()===b.factory&&gr[4].receipt.contractAddress?.toLowerCase()===g.stage);
+ for(const [rows,count,target] of [[br,5,b.factory],[gr,5,g.stage]]){
+  for(let i=0;i<rows.length;i++){
+   const t=rows[i].transaction;
+   need(lower(t.from)===(i<count?deployer:relayer)&&lower(t.to??null)===(i<count?null:target));
+  }
+ }
+ const exec=selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)');
+ const bind=selector('bindGenesis((address,bytes32,bytes32,address,uint256,uint256,uint256,uint256),bytes32[15])');
+ for(let i=0;i<ar.length;i++){
+  const tx=ar[i].transaction;
+  need(lower(tx.from)===relayer&&lower(tx.to)===(i===8?b.guard:b.wallet));
+  if(i===8){need(tx.input.startsWith(bind));continue;}
+  need(tx.input.startsWith(exec)&&tx.input.slice(10,74)===word(BigInt(b.guard)).slice(2));
+  const offset=Number(BigInt('0x'+tx.input.slice(138,202)));
+  need(offset===320&&tx.input.slice(10+offset*2+64,10+offset*2+72)===bind.slice(2));
+ }
+ const holderCalls=[call('transferFrom(address,address,uint256)',marketing,deployer,1),
+  call('transfer(address,uint256)',relayer,1000),call('approve(address,uint256)',relayer,200),
+  call('transferFrom(address,address,uint256)',marketing,deployer,200),call('burn(uint256)',100),
+  call('transfer(address,uint256)',deployer,901),call('burn(uint256)',0),call('enableBurn()')];
+ for(let i=0;i<hr.length;i++){const tx=hr[i].transaction;need(lower(tx.to)===g.token&&lower(tx.from)===(i===1||i===2?marketing:relayer)&&tx.input===holderCalls[i]);}
  need(b.guardRuntimeBytes===24548&&codeHash(br[8].runtimeSnapshots[b.guard])===b.guardRuntimeKeccak&&b.stageVerifierRuntimeKeccak==='0x6049a875af6b84645ddd409bdc09dfb02b60faae658333704249137bb7870c50');
  need(b.bootstrapReceiptGasUsed===Number(BigInt(br[8].receipt.gasUsed))&&g.constructionGas===Number(BigInt(gr[5].receipt.gasUsed))&&g.finalizationGas===Number(BigInt(gr[7].receipt.gasUsed))&&a.bindingGas===Number(BigInt(ar[10].receipt.gasUsed)));
  need(g.stageRuntimeKeccak==='0x7e93b1e9ff2224a09db92220d2c8845325d5863a590c8403eea0b47db9fd2e6e'&&g.tokenUnbound===true&&g.burnEnabled===false&&g.safeNonce===0&&g.transferLockChecks===6&&equal(g.installedVerifierChecks,{positive:15,negative:4,authorization:false}));
