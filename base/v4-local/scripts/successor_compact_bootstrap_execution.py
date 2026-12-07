@@ -1,6 +1,7 @@
 """Actual local-only compact Safe bootstrap; no token construction or binding."""
 import hashlib
 import json
+import subprocess
 from successor_local_receipts import (
     LocalNode, creation, create_address, keccak, encode, calldata, word,
     addrword, array, require, keyaddr, signature, CHAIN, ZERO, SINGLETON,
@@ -126,6 +127,7 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         from successor_compact_holder_execution import run as execute_holders
         report["holderExecution"]=execute_holders(node,report,report["genesisExecution"],report["bindingExecution"],directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
+        "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
         "receiptsSha256":hashlib.sha256(receipts.read_bytes()).hexdigest(),
         "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"})
