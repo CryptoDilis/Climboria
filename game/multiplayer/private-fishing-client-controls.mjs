@@ -10,7 +10,8 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
  let closed=false,last=-1,lastSend=-Infinity,lastStatus=-Infinity,active=null,queued=null,error=null;
  let synchronized=false,needsInventory=true,recoveryRequired=false,reelPresentation=0,sprintPresentation=0,sprintAcknowledged=false;
  let motion=null,direction=null,lastPositionRequest=-Infinity,held=null,stepOrigin=null,continuation=false,stopAfter=-Infinity,sprintCancelled=false;
- const HOLD_LIMIT_MS=5000;
+ const HOLD_LIMIT_MS=5000, REFRESH_LIMIT_MS=1500;
+ let refreshUntil=-Infinity;
  const confirmed=()=>movement?transport.readPosition():null;
  const stamina=()=>movement&&typeof transport.readStamina==='function'?transport.readStamina():null;
  function canMove(s){return movement&&!closed&&!s.closed&&synchronized&&!!s.inventory&&s.phase==='idle'&&!recoveryRequired&&!queued&&!motion&&!!confirmed()&&(!active||active==='status');}
@@ -71,9 +72,14 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
     }
     if(kind==='stop'){
      if(s.lastError){close('fishing-stop-unavailable');return false}
-     motion='refresh';
+     motion='refresh';refreshUntil=now+REFRESH_LIMIT_MS;
     }
     if(kind==='position'&&motion==='refresh'){
+     // A stale server observation invalidates the projection, not the already
+     // acknowledged pulse. Retry only the read, never the movement or stop.
+     if(s.lastError==='fishing-position-unavailable'&&now<refreshUntil){
+      held=null;error=s.lastError;draw();return !closed;
+     }
      const p=confirmed()?.position,advanced=p&&stepOrigin&&Math.hypot(p.x-stepOrigin.x,p.z-stepOrigin.z)>.01;
      if(direction?.sprint===true&&sprintAcknowledged&&!sprintCancelled&&!s.lastError&&advanced&&s.phase==='idle'&&!recoveryRequired)sprintPresentation++;
      sprintAcknowledged=false;
@@ -99,7 +105,10 @@ export function bindPrivateFishingControls({transport,render,movement=false}={})
    if(s.pending!==null||now-lastSend<(motion==='stop'?150:100)||motion==='stop'&&now<stopAfter){draw();return !closed}
    if(!synchronized){send('status',now)}
    else if(motion==='stop'){sendInput('stop',now,0,0)}
-   else if(motion==='refresh'){send('position',now)}
+   else if(motion==='refresh'){
+    if(now>=refreshUntil){motion=null;direction=null;stepOrigin=null;held=null;sprintAcknowledged=false;error='fishing-position-unavailable'}
+    else send('position',now);
+   }
    else if(motion==='queued'){
     if(s.phase!=='idle'||recoveryRequired){motion=null;direction=null;held=null;error='fishing-movement-no-longer-available'}
     else if(direction.sprint&&!sprintReady()){motion=null;direction=null;held=null;error='fishing-sprint-unavailable'}
