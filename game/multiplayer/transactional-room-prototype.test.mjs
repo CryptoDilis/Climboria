@@ -445,3 +445,20 @@ test('fenced registered wear and HP remain atomic with idle tick write suppressi
  assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
  assert.equal((await restarted.attack(A,B)).reason,'unverified-weapon-damage');
 });
+
+test('fenced denied wear rolls back combat and item state even after optimized ticks',async()=>{
+ const proof={roomId:'preview-personal-storage-fixture',sessionId:A,accountId:X,
+  stackId:'registered_baseball_bat',revision:1,approved:false,resultDurability:0};
+ const f=await registeredWeaponFixture({durability:1,resolveCombatWear:()=>proof});
+ const room=f.create(f.registered,true,true,0);
+ await joinTwo(room);
+ f.at(40100);assert.ok((await room.tick()).ok);
+ assert.equal((await room.attack(A,B)).reason,'room-quarantined');
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,1);
+ const recovered=f.create(f.registered,true,true,1);
+ await joinTwo(recovered);
+ assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
+ proof.approved=true;
+ assert.equal((await recovered.attack(A,B)).health,416.75);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+});
