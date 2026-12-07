@@ -82,7 +82,10 @@ contract V4SuccessorSafeConsentExperimentTest {
         }
     }
     function _safeSigs(bytes memory data,uint256 count) private returns(bytes memory out){
-        bytes32 id=wallet.getTransactionHash(address(guard),0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
+        return _safeSigsTo(address(guard),data,count);
+    }
+    function _safeSigsTo(address to,bytes memory data,uint256 count) private returns(bytes memory out){
+        bytes32 id=wallet.getTransactionHash(to,0,data,Enum.Operation.Call,0,0,0,address(0),address(0),wallet.nonce());
         for(uint256 i;i<count;++i){
             (uint8 v,bytes32 r,bytes32 s)=vm.sign(keys[i],id);out=abi.encodePacked(out,r,s,v);
         }
@@ -124,4 +127,59 @@ contract V4SuccessorSafeConsentExperimentTest {
         _quorum(_data(x,sigs,false));
         require(wallet.nonce()==2&&guard.consumed()==guard.digest(x)&&!guard.transactionActive(),"fresh consent");
     }
+    function _nominate(address replacement) private returns(address previous,address oldOwner){
+        oldOwner=vm.addr(keys[4]);
+        address[] memory owners=wallet.getOwners();
+        for(uint256 i;i<owners.length;++i)if(owners[i]==oldOwner){
+            previous=i==0?address(1):owners[i-1];
+        }
+        require(previous!=address(0),"owner predecessor");
+        _quorum(abi.encodeCall(guard.scheduleRotation,(guard.epoch(),previous,oldOwner,replacement,
+            block.timestamp,block.timestamp+1 hours)));
+    }
+    function _swap(bytes memory data,bool allowed) private {
+        bytes memory sigs=_safeSigsTo(address(wallet),data,3);
+        if(!allowed)vm.expectRevert();
+        bool ok=wallet.execTransaction(address(wallet),0,data,Enum.Operation.Call,0,0,0,address(0),payable(address(0)),sigs);
+        if(allowed)require(ok,"rotation failed");
+    }
+    function testActualSafeRotationRejectsOldOwnersAndEpoch() external {
+        address replacement=vm.addr(999);
+        (address previous,address oldOwner)=_nominate(replacement);
+        bytes memory data=abi.encodePacked(abi.encodeWithSignature("swapOwner(address,address,address)",
+            previous,oldOwner,replacement),guard.rotationSerial());
+        _swap(data,false);
+        require(wallet.nonce()==1&&guard.epoch()==1,"early rotation state");
+        vm.warp(block.timestamp+2 days);
+        _swap(data,true);
+        require(wallet.nonce()==2&&guard.epoch()==2&&wallet.isOwner(replacement)&&!wallet.isOwner(oldOwner),"rotation state");
+        (bytes32 pendingDigest,,,,)=guard.pending();
+        require(pendingDigest==0,"rotation not cleared");
+        V4SuccessorSafeConsentExperiment.Request memory x=_request();
+        x.epoch=1;
+        _reject(_data(x,_consent(x),false),3);
+        x=_request();
+        _reject(_data(x,_consent(x),false),3);
+        require(wallet.nonce()==2&&guard.consumed()==0&&!guard.simulatedBound()&&!guard.transactionActive(),"stale owner rollback");
+        keys[4]=999;
+        for(uint256 i;i<5;++i)for(uint256 j=i+1;j<5;++j)if(vm.addr(keys[i])>vm.addr(keys[j])){
+            (keys[i],keys[j])=(keys[j],keys[i]);
+        }
+        _quorum(_data(x,_consent(x),false));
+        require(wallet.nonce()==3&&guard.consumed()==guard.digest(x)&&guard.simulatedBound(),"replacement consent");
+    }
+    function testActualSafePendingRotationBlocksConsentUntilCancelled() external {
+        _nominate(vm.addr(999));
+        V4SuccessorSafeConsentExperiment.Request memory x=_request();
+        bytes32[15] memory sigs=_consent(x);
+        _reject(_data(x,sigs,false),3);
+        require(wallet.nonce()==1&&guard.consumed()==0&&!guard.simulatedBound(),"pending rollback");
+        _quorum(abi.encodeCall(guard.cancelRotation,(guard.epoch(),guard.rotationSerial())));
+        require(wallet.nonce()==2&&guard.epoch()==1,"cancel state");
+        _reject(_data(x,sigs,false),3);
+        x=_request();
+        _quorum(_data(x,_consent(x),false));
+        require(wallet.nonce()==3&&guard.consumed()==guard.digest(x)&&!guard.transactionActive(),"cancel recovery");
+    }
+
 }
