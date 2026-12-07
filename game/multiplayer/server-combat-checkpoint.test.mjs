@@ -170,3 +170,43 @@ test('optimized checkpoint batches validate unchanged rows before any changed ro
  assert.equal(puts,after);
  assert.equal((await store.load(A,takeover.epoch)).revision,1);
 });
+
+test('opt-in durable death identity survives restart, idle writes and epoch takeover, then changes on next death',async()=>{
+ let now=nowMs;
+ const storage=fakeStorage(),create=()=>createCombatCheckpointStore({storage,roomId,clock:()=>now,trackDeathIdentity:true});
+ const first=create(),{epoch}=await first.acquireFence(0);
+ const alive=checkpoint(),row=(expectedRevision,checkpoint)=>({accountId:A,expectedRevision,checkpoint});
+ assert.ok((await first.saveBatch([row(0,alive)],{epoch})).ok);
+ now++;
+ const dead={...alive,hp:0,downedAt:now,savedAtMs:now,movement:{...alive.movement,downed:true}};
+ assert.ok((await first.saveBatch([row(1,dead)],{epoch})).ok);
+ const identity=(await first.load(A,epoch)).deathIdentity;
+ assert.match(identity.id,/^death_[a-f0-9]{64}$/);
+ assert.equal(identity.revision,2);
+ const next=create(),takeover=await next.acquireFence(epoch);
+ assert.deepEqual((await next.load(A,takeover.epoch)).deathIdentity,identity);
+ now++;
+ assert.equal((await next.saveBatch([row(2,{...dead,savedAtMs:now})],{epoch:takeover.epoch,skipUnchanged:true})).revisions[A],2);
+ assert.deepEqual((await next.load(A,takeover.epoch)).deathIdentity,identity);
+ assert.equal((await next.saveBatch([row(2,{...dead,savedAtMs:now,downedAt:now})],{epoch:takeover.epoch})).reason,'death-transition-conflict');
+ now+=5000;
+ assert.ok((await next.saveBatch([row(2,{...alive,savedAtMs:now,hp:500})],{epoch:takeover.epoch})).ok);
+ assert.equal((await next.load(A,takeover.epoch)).deathIdentity,undefined);
+ now++;
+ assert.ok((await next.saveBatch([row(3,{...dead,savedAtMs:now,downedAt:now})],{epoch:takeover.epoch})).ok);
+ const second=(await next.load(A,takeover.epoch)).deathIdentity;
+ assert.equal(second.revision,4);assert.notEqual(second.id,identity.id);
+});
+test('tracked death identity cannot be invented on initial downed checkpoint or committed after failed effect',async()=>{
+ const storage=fakeStorage(),store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,trackDeathIdentity:true});
+ const alive=checkpoint(),dead={...alive,hp:0,downedAt:nowMs,movement:{...alive.movement,downed:true}};
+ const row=(expectedRevision,checkpoint)=>({accountId:A,expectedRevision,checkpoint});
+ assert.equal((await store.saveBatch([row(0,dead)])).reason,'missing-prior-life-checkpoint');
+ assert.ok((await store.saveBatch([row(0,alive)])).ok);
+ assert.equal((await store.saveBatch([row(1,dead)],{effect:async()=>false})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(A)).checkpoint.hp,495);
+ assert.equal((await store.load(A)).deathIdentity,undefined);
+ assert.ok((await store.saveBatch([row(1,dead)])).ok);
+ const legacy=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ assert.equal((await legacy.load(A)).reason,'invalid-stored-death-identity');
+});

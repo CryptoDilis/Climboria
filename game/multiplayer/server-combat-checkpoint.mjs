@@ -38,9 +38,9 @@ export function decodeCombatCheckpoint(raw,{accountId,roomId,nowMs}={}){
  * and target's HP together, or neither on a revision conflict. The live
  * gateway still needs transactional orchestration before acknowledging hits.
  */
-export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()}={}){
+export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now(),trackDeathIdentity=false}={}){
  if(typeof storage?.transaction!=='function'||typeof roomId!=='string'||!roomId||roomId.length>128||
-    typeof clock!=='function')throw Error('Explicit transactional server storage required');
+    typeof clock!=='function'||typeof trackDeathIdentity!=='boolean')throw Error('Explicit transactional server storage required');
  const key=id=>'game:combat:v1:'+encodeURIComponent(roomId)+':'+id;
  const fenceKey='game:combat:fence:v1:'+encodeURIComponent(roomId);
  const validEpoch=n=>Number.isSafeInteger(n)&&n>0;
@@ -63,11 +63,26 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   try{return await storage.transaction(tx=>verifyFence(tx,epoch))}catch{return false}
  }
  const invalid=reason=>({ok:false,reason});
- function read(raw,id,now){
+ // Stable across sessions, idle writes and ownership epochs. A new lethal
+ // transition uses a new durable revision. Never derive from client input.
+ async function deathId(id,revision){
+  const bytes=new TextEncoder().encode(JSON.stringify(['combat-death-v1',roomId,id,revision]));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return 'death_'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ async function read(raw,id,now){
   if(raw===undefined)return {ok:true,revision:0,checkpoint:null};
   if(!raw||!Number.isSafeInteger(raw.revision)||raw.revision<1)return invalid('invalid-stored-checkpoint');
   const checkpoint=decodeCombatCheckpoint(raw.checkpoint,{accountId:id,roomId,nowMs:now});
-  return checkpoint?{ok:true,revision:raw.revision,checkpoint}:invalid('invalid-stored-checkpoint');
+  if(!checkpoint)return invalid('invalid-stored-checkpoint');
+  const identity=raw.deathIdentity;
+  if(identity!==undefined){
+   if(!trackDeathIdentity||checkpoint.downedAt===null||!identity||
+      !Number.isSafeInteger(identity.revision)||identity.revision<1||identity.revision>raw.revision||
+      identity.id!==await deathId(id,identity.revision))return invalid('invalid-stored-death-identity');
+  }else if(trackDeathIdentity&&checkpoint.downedAt!==null)return invalid('missing-stored-death-identity');
+  return {ok:true,revision:raw.revision,checkpoint,...(identity===undefined?{}:{deathIdentity:{id:identity.id,revision:identity.revision}})};
+
  }
  async function load(accountId,epoch=null){
   const now=clock();
@@ -92,11 +107,23 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
     if(verify&&await verify(tx)!==true)return invalid('checkpoint-authorization-changed');
     for(const change of prepared){
-     const prior=read(await tx.get(key(change.id)),change.id,now);
+     const prior=await read(await tx.get(key(change.id)),change.id,now);
      if(!prior.ok)return prior;
      if(prior.revision!==change.revision)return invalid('checkpoint-revision-conflict');
      if(prior.checkpoint&&change.checkpoint.savedAtMs<prior.checkpoint.savedAtMs)
       return invalid('checkpoint-time-rollback');
+     change.unchanged=false;change.deathIdentity=undefined;
+     if(trackDeathIdentity&&change.checkpoint.downedAt!==null){
+      if(!prior.checkpoint)return invalid('missing-prior-life-checkpoint');
+      if(prior.checkpoint.downedAt!==null){
+       if(prior.checkpoint.downedAt!==change.checkpoint.downedAt)return invalid('death-transition-conflict');
+       change.deathIdentity=prior.deathIdentity;
+      }else{
+       if(change.checkpoint.downedAt<prior.checkpoint.savedAtMs)return invalid('death-transition-conflict');
+       const revision=change.revision+1;
+       change.deathIdentity={id:await deathId(change.id,revision),revision};
+      }
+     }
      // Both checkpoints are canonical decoded values. Only save time may differ.
      if(skipUnchanged&&prior.checkpoint){
       const {savedAtMs:oldTime,...oldState}=prior.checkpoint;
@@ -107,7 +134,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     const revisions={};
     for(const change of prepared){
      const revision=change.revision+(change.unchanged?0:1);
-     if(!change.unchanged)await tx.put(key(change.id),{revision,checkpoint:change.checkpoint});
+     if(!change.unchanged)await tx.put(key(change.id),{revision,checkpoint:change.checkpoint,...(change.deathIdentity===undefined?{}:{deathIdentity:change.deathIdentity})});
      // Account IDs are regex-validated; define own keys without prototype mutation.
      Object.defineProperty(revisions,change.id,{value:revision,enumerable:true});
     }
