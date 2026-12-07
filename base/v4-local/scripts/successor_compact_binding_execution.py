@@ -118,6 +118,7 @@ def execute(node,out,bootstrap,genesis):
         require(expected.issubset(created) and len(guard_failures)==1 and trace.get("error"),
             "late fault did not prove exact ancillary creation and controller pin rejection")
         node.rows[-1]["rollback"]={"before":before,"after":after_fault}
+        node.rows[-1]["rawFaultTrace"]=trace
         node.rows[-1]["localFaultInjection"]={"target":policy,"originalRuntimeKeccak":keccak(original_policy),
             "alteredRuntimeKeccak":keccak(altered_policy),"createdBeforeRollback":sorted(expected),
             "controllerRevertSelector":error_selector,
