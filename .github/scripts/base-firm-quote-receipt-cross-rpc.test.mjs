@@ -14,7 +14,7 @@ function mock(mutate=()=>{}){
    case "eth_chainId":result="0x2105";break;
    case "eth_getTransactionByHash":result=tx;break;
    case "eth_getTransactionReceipt":result=receipt;break;
-   case "eth_getBlockByNumber":result=req.params[0]==="finalized"?{number:url.includes("publicnode")?"0x12":"0x11",hash:h("5")}:req.params[0]==="0x10"?{number:"0x10",hash:h("4"),transactions:[h("1")]}:{number:req.params[0],hash:h("5")};break;
+   case "eth_getBlockByNumber":result=req.params[0]==="finalized"?{number:url.includes("publicnode")?"0x12":"0x11",hash:h("5")}:req.params[0]==="0x10"?{number:"0x10",hash:h("4"),timestamp:"0x1234",parentHash:h("a"),stateRoot:h("b"),transactionsRoot:h("c"),receiptsRoot:h("d"),transactions:[h("1")]}:{number:req.params[0],hash:h("5")};break;
    default:assert.fail("Unexpected RPC method");
   }
   const envelope={jsonrpc:"2.0",id:req.id,result};mutate(envelope,req,url);
@@ -30,6 +30,13 @@ test("both hosts independently report matching receipt, no finality or settlemen
  assert.equal(r.reportedCommonFinalizedBlockNumber,"0x11");
  assert.equal(r.reportedCommonFinalizedBlockHash,h("5"));
  assert.equal(r.reportedFinalizedCheckpointStable,true);
+ assert.equal(r.reportedReceiptHeaderFieldsMatched,true);
+ assert.equal(r.reportedReceiptBlockTimestamp,"0x1234");
+ assert.equal(r.reportedReceiptParentHash,h("a"));
+ assert.equal(r.reportedReceiptStateRoot,h("b"));
+ assert.equal(r.reportedReceiptTransactionsRoot,h("c"));
+ assert.equal(r.reportedReceiptReceiptsRoot,h("d"));
+ assert.equal(r.receiptHeaderAuthenticated,false);assert.equal(r.receiptInclusionProofVerified,false);
  assert.equal(new Set(m.calls.map(c=>c.url)).size,2);
  for(const {req} of m.calls)assert.ok(["eth_chainId","eth_getTransactionByHash","eth_getTransactionReceipt","eth_getBlockByNumber"].includes(req.method));
 });
@@ -112,5 +119,26 @@ test("reject missing or wrong-height common checkpoint",async()=>{
  for(const change of [e=>{e.result=null;},e=>{e.result.number="0x12";}]){
   const m=mock((e,r)=>{if(r.id===13)change(e);});
   await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Invalid common finalized checkpoint/);
+ }
+});
+
+for(const [field,changed] of [["timestamp","0x1235"],["parentHash",h("e")],["stateRoot",h("e")],["transactionsRoot",h("e")],["receiptsRoot",h("e")]]){
+ test("reject cross-host receipt block "+field+" mismatch",async()=>{
+  const m=mock((e,r,u)=>{if((r.id===4||r.id===7)&&u.includes("publicnode"))e.result[field]=changed;});
+  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Public RPC receipt mismatch/);
+ });
+ test("reject mid-read receipt block "+field+" change",async()=>{
+  const m=mock((e,r)=>{if(r.id===7)e.result[field]=changed;});
+  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Receipt changed during observation/);
+ });
+ test("reject missing receipt block "+field,async()=>{
+  const m=mock((e,r)=>{if(r.id===4)delete e.result[field];});
+  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Invalid receipt block/);
+ });
+}
+test("reject noncanonical header fields",async()=>{
+ for(const [field,value] of [["timestamp","0x00"],["timestamp","0x0"],["receiptsRoot",h("0")],["stateRoot","0x01"],["transactionsRoot",null]]){
+  const m=mock((e,r)=>{if(r.id===4)e.result[field]=value;});
+  await assert.rejects(corroborateBaseReceipt(expected,{authorized:true,fetchImpl:m.fetchImpl}),/Invalid receipt block/);
  }
 });
