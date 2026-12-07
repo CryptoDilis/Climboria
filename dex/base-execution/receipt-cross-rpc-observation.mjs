@@ -38,6 +38,16 @@ function receiptDetails(receipt){
  });
  return [receipt.l1Fee,logs];
 }
+// Reported header fields are compared, not cryptographically reconstructed.
+// In particular, a reported receiptsRoot does not prove receipt inclusion.
+function headerDetails(block){
+ if(typeof block?.timestamp!=="string"||!height.test(block.timestamp)||BigInt(block.timestamp)===0n)throw Error("Invalid receipt block timestamp");
+ const fields=["parentHash","stateRoot","transactionsRoot","receiptsRoot"];
+ for(const field of fields){
+  if(typeof block[field]!=="string"||!hash.test(block[field])||/^0x0{64}$/.test(block[field]))throw Error("Invalid receipt block "+field);
+ }
+ return [block.timestamp,...fields.map(field=>block[field])];
+}
 async function observe(expected,endpoint,fetchImpl,signal){
  let id=0;
  async function rpc(method,params){
@@ -73,10 +83,10 @@ async function observe(expected,endpoint,fetchImpl,signal){
   (finalTag.number===finalizedBlock.number&&finalTag.hash!==finalizedBlock.hash))throw Error("Reported finalized checkpoint changed");
  if(await rpc("eth_chainId",[])!==chainId)throw Error("RPC chain changed");
  const fenced=inspectBaseReceiptCandidate(expected,{chainId,transaction:finalTransaction,receipt:finalReceipt,canonicalBlock:finalCanonical,finalizedBlock:finalTag});
- const evidenceKey=(candidate,tx,rc)=>JSON.stringify([candidate.blockHash,candidate.blockNumber,rc.transactionIndex,tx.gas,rc.gasUsed,rc.effectiveGasPrice,receiptDetails(rc)]);
- const key=evidenceKey(candidate,transaction,receipt);
- if(key!==evidenceKey(fenced,finalTransaction,finalReceipt))throw Error("Receipt changed during observation");
- return {candidate:fenced,key,checkpoint:{number:finalizedBlock.number,hash:finalizedBlock.hash},async readCommonCheckpoint(number){
+ const evidenceKey=(candidate,tx,rc,block)=>JSON.stringify([candidate.blockHash,candidate.blockNumber,rc.transactionIndex,tx.gas,rc.gasUsed,rc.effectiveGasPrice,receiptDetails(rc),headerDetails(block)]);
+ const key=evidenceKey(candidate,transaction,receipt,canonicalBlock);
+ if(key!==evidenceKey(fenced,finalTransaction,finalReceipt,finalCanonical))throw Error("Receipt changed during observation");
+ return {candidate:fenced,key,header:headerDetails(finalCanonical),checkpoint:{number:finalizedBlock.number,hash:finalizedBlock.hash},async readCommonCheckpoint(number){
   const block=await rpc("eth_getBlockByNumber",[number,false]);
   if(!block||block.number!==number||typeof block.hash!=="string"||!hash.test(block.hash)||/^0x0{64}$/.test(block.hash))throw Error("Invalid common finalized checkpoint");
   if(await rpc("eth_chainId",[])!==chainId)throw Error("RPC chain changed");
@@ -104,7 +114,7 @@ export async function corroborateBaseReceipt(expected,{authorized=false,fetchImp
     (first.checkpoint.number===second.checkpoint.number&&first.checkpoint.hash!==second.checkpoint.hash))throw Error("Public RPC finalized checkpoint mismatch");
   requestSignal.throwIfAborted();
   return Object.freeze({chainId:8453,transactionHash:snapshot.transactionHash,blockHash:first.candidate.blockHash,blockNumber:first.candidate.blockNumber,
-   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,reportedFinalizedCheckpointStable:true,reportedCommonFinalizedCheckpointMatched:true,reportedCommonFinalizedBlockNumber:common.number,reportedCommonFinalizedBlockHash:common.hash,
+   rpcHostsCompared:2,reportedReceiptEvidenceMatched:true,reportedReceiptHeaderFieldsMatched:true,reportedReceiptBlockTimestamp:first.header[0],reportedReceiptParentHash:first.header[1],reportedReceiptStateRoot:first.header[2],reportedReceiptTransactionsRoot:first.header[3],reportedReceiptReceiptsRoot:first.header[4],receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,reportedLogsAndL1FeeMatched:true,reportedFinalizedHeightsCoverReceipt:true,reportedFinalizedCheckpointStable:true,reportedCommonFinalizedCheckpointMatched:true,reportedCommonFinalizedBlockNumber:common.number,reportedCommonFinalizedBlockHash:common.hash,
    observationOnly:true,executable:false,executionReady:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
    walletAuthorizationVerified:false,providerIndependenceVerified:false,allInFeeVerified:false,operatorFeeVerified:false});
  }finally{controller.abort();}

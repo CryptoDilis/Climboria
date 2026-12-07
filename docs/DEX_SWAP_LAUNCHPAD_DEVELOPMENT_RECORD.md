@@ -4734,3 +4734,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1447](https://github.com/CryptoDilis/Climboria/pull/1447) reconciled head `b9636304a95ea4bf251dcb8fe8db2815fcda619f`: 6/6 successful, [Uniswap safety offline job](https://github.com/CryptoDilis/Climboria/actions/runs/47714790403/job/146288411885). Eleven non-overlapping concurrent Game/supply commits preserved by squash merge `d54955b4841ffc18daf30446c09e16cf5161d370`.
 - Reuse the existing funding action parser to correlate reported receipt block timestamp with reviewed quote timestamp and encoded funding deadline. Require same-block timestamp equality; reject missing, malformed, prequote or expired timestamps. Synthetic tests include exact deadline and same-block cases. Timestamp is an unauthenticated RPC assertion, not consensus, execution authorization or settlement proof; CI pending. No live requests or production gate changes.
 - NEXT: verify exact-head CI, then assess receipt/state witness provenance. DEX/Swap only.
+
+
+### 2026-12-07 UTC — Funding window merged; receipt header field corroboration
+
+- [#1449](https://github.com/CryptoDilis/Climboria/pull/1449) head `3bfc7fe4953764f40b26eb19d4f6fe42b4b793b3`: 6/6 workflows successful; [offline Uniswap action safety job](https://github.com/CryptoDilis/Climboria/actions/runs/47757514167/job/146424135562). Six concurrent non-overlapping Game commits preserved in squash merge `e7f5579c9a54d37dac63bb37611a7e8da0840721`.
+- Read-only dual-RPC receipt corroboration now requires matching reported canonical receipt block timestamp, parentHash, stateRoot, transactionsRoot and receiptsRoot, both across initial/fenced reads and between hosts. Existing 28-call budget unchanged. Tests cover missing/malformed fields, cross-host disagreement and mid-read mutation. These are reported header fields, not cryptographic header reconstruction, receipt inclusion proof, ancestry or authenticated state. New CI pending; no live RPC calls or execution gate changes.
+- NEXT: verify exact-head CI and assess receipt inclusion and authenticated state witness prerequisites. DEX/Swap only.
