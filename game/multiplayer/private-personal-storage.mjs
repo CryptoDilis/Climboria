@@ -280,6 +280,16 @@ export function createPrivatePersonalStorage({
     });
   }
 
+  // Private target eligibility: independent of weapon condition or equipped slot.
+  async function combatTargetSnapshotInTransaction(tx, session) {
+    if (unavailable || !idOk(session)) return null;
+    const account = owner(session);
+    if (!account) return null;
+    const record = await tx.get(PREFIX + 'account:' + account);
+    if (!validateRecord(record, account) || record.deadBy !== undefined || owner(session) !== account) return null;
+    return Object.freeze({accountId:account, revision:record.revision});
+  }
+
   // Trusted combat callers read this in the same transaction as the resulting hit.
   async function combatWeaponSnapshotInTransaction(tx, session) {
     if (unavailable || !idOk(session)) return null;
@@ -575,6 +585,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, respawnAfterDeath, claimDeathDrop,
     reviewedForProduction: false });
 }
