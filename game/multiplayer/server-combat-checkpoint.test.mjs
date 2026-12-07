@@ -131,3 +131,42 @@ test('compare-and-swap takeover permits exactly one contender per expected epoch
  for(const invalid of [null,-1,1.5,'2',NaN,Infinity])assert.equal((await one.acquireFence(invalid)).reason,'invalid-expected-epoch');
  assert.equal(await one.checkFence(2),true);
 });
+
+test('unchanged fenced tick rows retain revision while changed rows advance atomically',async()=>{
+ let puts=0;
+ const storage=fakeStorage({failPut:()=>{puts++;return false}});
+ let now=nowMs;
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>now});
+ const {epoch}=await store.acquireFence(0);
+ const initial=[A,B].map(accountId=>({accountId,expectedRevision:0,checkpoint:checkpoint(accountId)}));
+ assert.ok((await store.saveBatch(initial,{epoch})).ok);
+ const before=puts;now++;
+ const next=initial.map(row=>({...row,expectedRevision:1,checkpoint:{...row.checkpoint,savedAtMs:now}}));
+ next[1].checkpoint.hp=490;
+ const saved=await store.saveBatch(next,{epoch,skipUnchanged:true});
+ assert.deepEqual(saved.revisions,{[A]:1,[B]:2});
+ assert.equal(puts,before+1);
+ assert.equal((await store.load(B,epoch)).checkpoint.hp,490);
+ assert.equal((await store.saveBatch(next,{epoch,skipUnchanged:true})).reason,'checkpoint-revision-conflict');
+ assert.equal((await store.saveBatch([next[0]],{epoch,skipUnchanged:true,effect:async()=>true})).reason,'invalid-checkpoint-batch');
+});
+
+test('optimized checkpoint batches validate unchanged rows before any changed row is written',async()=>{
+ let puts=0;
+ const storage=fakeStorage({failPut:()=>{puts++;return false}});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const {epoch}=await store.acquireFence(0);
+ const initial=[A,B].map(accountId=>({accountId,expectedRevision:0,checkpoint:checkpoint(accountId)}));
+ assert.ok((await store.saveBatch(initial,{epoch})).ok);
+ const before=puts;
+ const next=[{...initial[0],expectedRevision:1,checkpoint:{...initial[0].checkpoint,hp:490}},initial[1]];
+ assert.equal((await store.saveBatch(next,{epoch,skipUnchanged:true})).reason,'checkpoint-revision-conflict');
+ assert.equal(puts,before);
+ assert.equal((await store.load(A,epoch)).checkpoint.hp,495);
+ const takeover=await store.acquireFence(epoch);
+ assert.ok(takeover.ok);
+ const after=puts;
+ assert.equal((await store.saveBatch(initial.map(row=>({...row,expectedRevision:1})),{epoch,skipUnchanged:true})).reason,'room-fence-lost');
+ assert.equal(puts,after);
+ assert.equal((await store.load(A,takeover.epoch)).revision,1);
+});

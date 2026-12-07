@@ -43,7 +43,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   }).finally(()=>{pending--});
   tail=task.then(()=>{},()=>{});return task;
  }
- async function persist(accounts,checks){
+ async function persist(accounts,checks,{skipUnchanged=false}={}){
   const batch=[];
   for(const accountId of new Set(accounts)){
    const checkpoint=lifecycle.exportAccountCheckpoint(accountId),revision=revisions.get(accountId);
@@ -51,9 +51,12 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    batch.push({accountId,expectedRevision:revision,checkpoint});
   }
   if(!batch.length)return true;
-  const saved=await store.saveBatch(batch,{...checks,epoch});
-  if(!saved.ok||batch.some(row=>saved.revisions?.[row.accountId]!==row.expectedRevision+1))return false;
-  for(const row of batch)revisions.set(row.accountId,row.expectedRevision+1);
+  const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
+  if(!saved.ok||batch.some(row=>{
+   const revision=saved.revisions?.[row.accountId];
+   return revision!==row.expectedRevision+1&&!(skipUnchanged&&revision===row.expectedRevision);
+  }))return false;
+  for(const row of batch)revisions.set(row.accountId,saved.revisions[row.accountId]);
   return true;
  }
  function snapshot(id){
@@ -126,7 +129,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   return enqueue(async()=>{
    const result=lifecycle.tick();
    if(!result.ok)return fail();
-   if(!await persist([...active.keys()]))return fail();
+   if(!await persist([...active.keys()],undefined,{skipUnchanged:roomFencing}))return fail();
    return {ok:true,respawned:result.respawned};
   });
  }
