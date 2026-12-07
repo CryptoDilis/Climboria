@@ -97,7 +97,32 @@ def execute(node,out,candidate,stage_artifact,bootstrap):
     for method in ("deploy","finalize"):
         rejected=node.send("reject-compact-genesis-"+method+"-replay",relayer,calldata(method+"("+types+")",*args),stage,expected_status="0x0")
         sealed(rejected["blockNumber"],True)
+    # Exercise the exact installed compact verifier on the new controller/token
+    # instance, without executing any binding or granting authority.
+    verifier="0x"+node.read(guard,"stageVerifier()")[-40:]
+    require(keccak(node.code(verifier))==node.read(guard,"stageVerifierHash()"),"installed verifier runtime")
+    verify="verify(address,bytes32,bytes32,address,address)"
+    require(node.read(verifier,verify,stage,plan,record,guard,MARKETING)==encode("address,bytes32",asset,asset_hash).lower(),"installed verifier admission")
+    for i,r in enumerate(reserves):
+        require(node.read(verifier,"verifyReserve(address,address,address,uint256)",stage,asset,guard,i)==
+            encode("address,bytes32",r,reserve_hashes[i]).lower(),"installed verifier reserve "+str(i))
+    roles=tup(guard,MARKETING,"0x"+node.read(guard,"reviewer()")[-40:],wallet,"0x"+node.read(guard,"source()")[-40:])
+    for i,beneficiary in ((7,TEAM),(9,ADVISOR)):
+        require(node.read(verifier,"verifyVesting(address,uint256,(address,address,address,address,address))",reserves[i],i,roles)==
+            addrword(beneficiary),"installed verifier vesting")
+    require(node.read(verifier,"verifyLegacy(address,address)",reserves[10],guard)=="0x","installed verifier legacy")
+    for bad in ((asset,plan,record,guard,MARKETING),(stage,word(int(plan,16)^1),record,guard,MARKETING),
+        (stage,plan,word(int(record,16)^1),guard,MARKETING),(stage,plan,record,guard,TEAM)):
+        try:
+            node.read(verifier,verify,*bad)
+        except RpcError as e:
+            require(e.method=="eth_call" and isinstance(e.error,dict) and e.error.get("code")==3 and
+                e.error.get("data")==keccak("0x"+b"InvalidStage()".hex())[:10],"unexpected installed verifier denial")
+        else:
+            raise ValueError("invalid installed verifier input accepted")
+    sealed("latest",True)
     return {"stage":stage,"token":asset,"plan":plan,"record":record,"manifest":manifest,
+        "installedVerifierChecks":{"positive":15,"negative":4,"authorization":False},
         "stageRuntimeKeccak":STAGE_PIN,"tokenRuntimeKeccak":asset_hash,"reserveRuntimeKeccak":reserve_hashes,
         "reserveAddresses":reserves,"constructionGas":construction_gas,"finalizationGas":int(final["gasUsed"],16),
         "transferLockChecks":6,"tokenUnbound":True,"burnEnabled":False,"safeNonce":0,"expectedReverts":3}
