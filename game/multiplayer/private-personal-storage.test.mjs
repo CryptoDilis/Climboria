@@ -345,7 +345,7 @@ test('combat projection reads current registered weapon, independently checks ow
   const currentDamage = async session => projectVerifiedWeaponDamage(session,await snapshot(session));
   assert.equal((await currentDamage(alice)).damageHundredths,500);
   assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:0})).ok,true);
-  assert.deepEqual(await currentDamage(alice),{damageHundredths:8325,weaponId:'baseball-bat',level:15,revision:1});
+  assert.deepEqual(await currentDamage(alice),{damageHundredths:8325,weaponId:'baseball-bat',stackId:weapon.id,level:15,revision:1});
   assert.equal((await currentDamage(bob)).damageHundredths,500);
   const stackKey='game:private:personal-storage:v1:stack:'+weapon.id;
   await f.options.storage.transaction(tx=>tx.put(stackKey,B));
@@ -360,7 +360,7 @@ test('combat projection reads current registered weapon, independently checks ow
   });
   assert.equal(await currentDamage(alice),null);
   assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:null,revision:2})).ok,true);
-  assert.deepEqual(await currentDamage(alice),{damageHundredths:500,weaponId:null,level:null,revision:3});
+  assert.deepEqual(await currentDamage(alice),{damageHundredths:500,weaponId:null,stackId:null,level:null,revision:3});
   assert.equal((await storage.setEquipment(alice,{slot:'main-hand',index:0,revision:3})).reason,'equipment-item-unavailable');
   f.owners.delete(alice);
   assert.equal(await snapshot(alice),null);
@@ -382,6 +382,9 @@ test('combat wear and crafted repair coexist on one registered storage record wi
  const damage=async()=>projectVerifiedWeaponDamage(alice,await f.options.storage.transaction(tx=>inventory.combatWeaponSnapshotInTransaction(tx,alice)));
  const first=await damage();
  assert.equal(first.damageHundredths,8325);
+ assert.equal(first.stackId,weapon.id);
+ assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,{...first,stackId:'different_weapon_stack'})),false);
+ assert.equal((await inventory.inspect(alice)).backpack.stacks[0].durability,1);
  assert.equal(await f.options.storage.transaction(tx=>inventory.applyCombatWearInTransaction(tx,alice,first)),true);
  assert.equal(await damage(),null);
  const crafting=createPrivateCraftingLedger({roomId:craftingRoom,storage:f.options.storage,
