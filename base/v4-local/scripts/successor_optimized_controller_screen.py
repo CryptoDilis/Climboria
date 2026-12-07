@@ -14,8 +14,8 @@ def once(source,old,new):
         raise ValueError("optimized controller source divergence: "+old)
     return source.replace(old,new,1)
 
-def compile_artifact(root,path,name,tmp):
-    subprocess.run(["forge","build",str(path.relative_to(root)),"--optimizer-runs","200",
+def compile_artifact(root,path,name,tmp,runs=200):
+    subprocess.run(["forge","build",str(path.relative_to(root)),"--optimizer-runs",str(runs),
         "--out",str(tmp/"out"),"--cache-path",str(tmp/"cache")],cwd=root,check=True)
     return json.loads((tmp/"out"/path.name/(name+".json")).read_text())
 
@@ -71,10 +71,28 @@ def run(root,modular,directory):
             if c!=measure(b,ARGS) or a["abi"]!=b["abi"]:
                 raise ValueError("optimized controller compiler reproduction mismatch")
             fits=all(min(r["runtimeHeadroom"],r["initcodeHeadroom"])>=0 for r in (v,c))
+            profiles=[]
+            # Only the controller optimizer changes. The external verifier and
+            # epoch verifier remain independently compiled with their exact pins.
+            for runs in (1,50,100):
+                first=compile_artifact(root,path,NAME,tmp/f"controller-{runs}-a",runs)
+                second=compile_artifact(root,path,NAME,tmp/f"controller-{runs}-b",runs)
+                m=measure(first,ARGS)
+                if m!=measure(second,ARGS) or first["abi"]!=second["abi"] or first["abi"]!=a["abi"]:
+                    raise ValueError("optimizer variant reproduction/ABI mismatch")
+                profiles.append({"optimizerRuns":runs,"controller":m,
+                    "runtimeBytesSaved":c["runtimeBytes"]-m["runtimeBytes"],
+                    "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if min(m["runtimeHeadroom"],m["initcodeHeadroom"],
+                        v["runtimeHeadroom"],v["initcodeHeadroom"])>=0 else "EXCEEDS_STATIC_LIMITS",
+                    "authorization":False,"behavioralEquivalenceVerified":False})
+            eligible=[p for p in profiles if p["sizeScreen"]=="FITS_STATIC_LIMITS_ONLY"]
+            # Deterministic screening preference only, not an approved compiler pin.
+            preferred=max(eligible,key=lambda p:p["optimizerRuns"])["optimizerRuns"] if eligible else None
             report={"schema":"climb-v4-local-optimized-controller-screen-v1",
                 "scope":"COMPILE_ONLY_NO_BINDING_OR_DEPLOYMENT","authorization":False,
                 "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
-                "optimizerRuns":200,"verifierRuntimeKeccak":pin,"verifier":v,"controller":c,
+                "optimizerRuns":200,"verifierOptimizerRuns":200,"verifierRuntimeKeccak":pin,"verifier":v,"controller":c,
+                "controllerOptimizerProfiles":profiles,"preferredStaticScreenRuns":preferred,
                 "generatedSourceSha256":hashlib.sha256(source.encode()).hexdigest(),
                 "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if fits else "EXCEEDS_STATIC_LIMITS",
                 "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
