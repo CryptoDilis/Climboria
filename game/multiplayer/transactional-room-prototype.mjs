@@ -30,14 +30,14 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
  function fail(){quarantined=true;return deny('room-quarantined')}
- function enqueue(operation){
+ function enqueue(operation,{fencedRead=false}={}){
   if(quarantined)return Promise.resolve(deny('room-quarantined'));
   if(pending>=128)return Promise.resolve(deny('room-busy'));
   pending++;
   const task=tail.then(async()=>{
    if(quarantined)return deny('room-quarantined');
    try{
-    if(roomFencing&&epoch!==null&&!await store.checkFence(epoch))return fail();
+    if(!fencedRead&&roomFencing&&epoch!==null&&!await store.checkFence(epoch))return fail();
     return await operation()
    }catch{return fail()}
   }).finally(()=>{pending--});
@@ -142,7 +142,10 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  function readSnapshot(sessionId){
   return enqueue(async()=>{
    const accountId=sessions.get(sessionId);
-   if(!accountId)return deny('unknown-session');
+   if(!accountId){
+    if(roomFencing&&epoch!==null&&!await store.checkFence(epoch))return fail();
+    return deny('unknown-session');
+   }
    // A competing instance may have advanced this account since our last write.
    // Validate the durable revision before publishing a private snapshot. This
    // is a point-in-time check, not a distributed room lease or production fencing.
@@ -150,7 +153,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
    const current=snapshot(sessionId);
    return current?{ok:true,snapshot:current}:fail();
-  });
+  },{fencedRead:true});
  }
  return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,reviewedForProduction:false});
 }

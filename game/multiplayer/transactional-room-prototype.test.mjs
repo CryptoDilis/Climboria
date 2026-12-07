@@ -9,12 +9,14 @@ const roomId='test-room',A='session_1111111111111111',B='session_222222222222222
 const X='account_1111111111111111',Y='account_2222222222222222';
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 function fakeStorage(){
- let data=new Map(),queue=Promise.resolve(),fail=false,failReads=false,hold=null;
+ let data=new Map(),queue=Promise.resolve(),fail=false,failReads=false,hold=null,transactions=0;
  return {
   failWrites(v){fail=v},
   failReads(v){failReads=v},
   holdWrite(){const entered=deferred(),release=deferred();hold={entered,release};return {entered:entered.promise,release:release.resolve}},
+  transactionCount(){return transactions},
   transaction(fn){
+   transactions++;
    const task=queue.then(async()=>{
     const draft=new Map(structuredClone([...data]));
     const result=await fn({get:async k=>{if(failReads)throw Error('read failure');return draft.get(k)},put:async(k,v)=>{
@@ -345,4 +347,25 @@ test('trusted expected room epoch prevents a delayed runtime from evicting the w
  assert.equal((await delayed.join({sessionId:C,accountId:X})).reason,'room-quarantined');
  assert.ok((await winner.readSnapshot(B)).ok);
  assert.equal((await first.readSnapshot(A)).reason,'room-quarantined');
+});
+
+test('fenced snapshot combines epoch and checkpoint revision in one transaction',async()=>{
+ const {create,storage}=fixture(),room=create(null,false,true,0);
+ await joinTwo(room);
+ const before=storage.transactionCount();
+ assert.ok((await room.readSnapshot(A)).ok);
+ assert.equal(storage.transactionCount()-before,1);
+ const next=create(null,false,true,1);
+ assert.ok((await next.join({sessionId:C,accountId:Y})).ok);
+ const staleBefore=storage.transactionCount();
+ assert.equal((await room.readSnapshot(A)).reason,'room-quarantined');
+ assert.equal(storage.transactionCount()-staleBefore,1);
+});
+test('fenced unknown-session snapshot still detects lost room authority',async()=>{
+ const {create}=fixture(),room=create(null,false,true,0);
+ await joinTwo(room);
+ assert.equal((await room.readSnapshot(C)).reason,'unknown-session');
+ const next=create(null,false,true,1);
+ assert.ok((await next.join({sessionId:C,accountId:Y})).ok);
+ assert.equal((await room.readSnapshot(C)).reason,'room-quarantined');
 });
