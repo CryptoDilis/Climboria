@@ -17,7 +17,10 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,trackDeathIdentity=false,settleLifeTransition=null}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,trackDeathIdentity=false,settleLifeTransition=null,settleInventoryLife=false}={}){
+ if(typeof settleInventoryLife!=='boolean'||(settleInventoryLife&&(!trackDeathIdentity||!requireRegisteredTarget||
+    settleLifeTransition!==null||typeof personalStorage?.settleCombatLifeTransitionInTransaction!=='function')))
+  throw Error('Explicit registered inventory lifecycle required');
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
     typeof trackDeathIdentity!=='boolean'||(trackDeathIdentity&&!roomFencing)||(settleLifeTransition!==null&&(!trackDeathIdentity||typeof settleLifeTransition!=='function'))||typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
@@ -25,8 +28,13 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  let weaponDamage=null;
  const lifecycle=new ServerHpLifecycle({movement,roomId,clock,collision,
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
- const store=createCombatCheckpointStore({storage,roomId,clock,trackDeathIdentity,settleLifeTransition});
  const sessions=new Map(),active=new Map(),revisions=new Map();
+ const store=createCombatCheckpointStore({storage,roomId,clock,trackDeathIdentity,
+  settleLifeTransition:settleInventoryLife?async(tx,edge)=>{
+   const session=active.get(edge.accountId);
+   return !!session&&sessions.get(session)===edge.accountId&&
+    await personalStorage.settleCombatLifeTransitionInTransaction(tx,session,edge)===true;
+  }:settleLifeTransition});
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
  function fail(){quarantined=true;return deny('room-quarantined')}
