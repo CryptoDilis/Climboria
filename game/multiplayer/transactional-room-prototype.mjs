@@ -17,9 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
-    typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
+    typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
  const movement=new ServerGroundMovement({roomId,clock,spawn,sampleWalkableGround,collision});
  let weaponDamage=null;
@@ -105,17 +105,25 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
      if(snapshot?.accountId!==actor)return null;
      return projectVerifiedWeaponDamage(sessionId,snapshot);
     };
-    const current=await storage.transaction(load);
+    const targetLoad=async tx=>{
+     const current=await personalStorage.combatTargetSnapshotInTransaction(tx,targetId);
+     return current?.accountId===target?current:null;
+    };
+    const {current,targetState}=await storage.transaction(async tx=>({
+     current:await load(tx),targetState:requireRegisteredTarget?await targetLoad(tx):null
+    }));
     if(!current)return deny('unverified-weapon-damage');
+    if(requireRegisteredTarget&&!targetState)return deny('unverified-combat-target');
+    const verifyTarget=async tx=>!requireRegisteredTarget||(await targetLoad(tx))?.revision===targetState.revision;
     weaponDamage={sessionId,value:current.damageHundredths};
     const verify=async tx=>{
      const latest=await load(tx);
      return latest?.revision===current.revision&&latest.weaponId===current.weaponId&&latest.stackId===current.stackId&&
-      latest.level===current.level&&latest.damageHundredths===current.damageHundredths;
+      latest.level===current.level&&latest.damageHundredths===current.damageHundredths&&await verifyTarget(tx);
     };
     checks={verify};
     if(wearOnHit&&current.weaponId)
-     checks.effect=tx=>personalStorage.applyCombatWearInTransaction(tx,sessionId,current);
+     checks.effect=async tx=>await personalStorage.applyCombatWearInTransaction(tx,sessionId,current)&&await verifyTarget(tx);
    }
    let result;
    try{result=lifecycle.attack(sessionId,targetId)}finally{weaponDamage=null}
