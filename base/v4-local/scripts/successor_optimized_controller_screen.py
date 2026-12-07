@@ -39,6 +39,61 @@ def abi_surface(value):
         return [abi_surface(v) for v in value]
     return value
 
+def compact_bootstrap_screen(root,controller_path,profile,pin,tmp,directory):
+    """Compile an exact-profile bootstrap only when controller and verifier fit."""
+    name="V4CompactOptimizedBootstrapExperiment"
+    path=root/"test"/(name+".generated.sol")
+    if path.exists():
+        raise ValueError("refuse to overwrite generated bootstrap")
+    try:
+        runs=profile["optimizerRuns"]
+        controller=compile_artifact(root,controller_path,COMPACT_NAME,tmp/"bootstrap-controller-reference",runs)
+        if measure(controller,ARGS)!=profile["controller"]:
+            raise ValueError("bootstrap controller reference mismatch")
+        guard_hash=subprocess.check_output(["cast","keccak",controller["bytecode"]["object"]],cwd=root,text=True).strip()
+        epoch_pin="0x595c141337215bc8aba077ffc1d904e91269a927f9d160022ef951f48064cc97"
+        source=(root/"src/V4OwnerConsentBootstrapLocal.sol").read_text()
+        source=once(source,'import {V4TransferGatedSafeLocal} from "./V4TransferGatedSafeLocal.sol";',
+            'import {'+COMPACT_NAME+'} from "./'+controller_path.name+'";')
+        source=once(source,'from "./V4LocalEpochGuard.sol"','from "../src/V4LocalEpochGuard.sol"')
+        source=once(source,'from "./V4DaoAuthorizationLocal.sol"','from "../src/V4DaoAuthorizationLocal.sol"')
+        source=source.replace("V4TransferGatedSafeLocal",COMPACT_NAME)
+        source=once(source,"contract V4OwnerConsentBootstrapLocal {","contract "+name+" {")
+        source=once(source,"GUARD_CREATION_BYTES = 48152;","GUARD_CREATION_BYTES = "+str(profile["controller"]["creationBytes"])+";")
+        source=once(source,"GUARD_ARGS_BYTES = 384;","GUARD_ARGS_BYTES = "+str(ARGS)+";")
+        source=once(source,"0xea268c800e2aab784bbe37f2a6d87b9735b2d1c817b6630a52f1a0ff04ead9c9",guard_hash)
+        source=once(source,"bytes32[4] context;}","bytes32[4] context;address prebuiltEpochVerifier;address prebuiltStageVerifier;}")
+        source=once(source,"a.source!=address(voteSource)||",
+            "a.prebuiltEpochVerifier.codehash!="+epoch_pin+"||a.prebuiltStageVerifier.codehash!="+pin+"||a.source!=address(voteSource)||")
+        source=once(source,"address(control.token())!=address(0))",
+            "address(control.token())!=address(0)||control.epochVerifierHash()!="+epoch_pin+
+            "||address(control.epochVerifier()).codehash!="+epoch_pin+
+            "||control.stageVerifierHash()!="+pin+"||address(control.stageVerifier()).codehash!="+pin+")")
+        for domain in ("BOOTSTRAP_ELECTORATE","OWNER_CONSENT_SAFE_BOOTSTRAP","UNANIMOUS_BOOTSTRAP_CONSENT","OWNER_CONSENT_SAFE_RECORD"):
+            source=once(source,"CLIMB_V4_LOCAL_"+domain+"_V1","CLIMB_V4_LOCAL_COMPACT_OPTIMIZED_"+domain+"_V1")
+        path.write_text(source)
+        a=compile_artifact(root,path,name,tmp/"compact-bootstrap-a")
+        b=compile_artifact(root,path,name,tmp/"compact-bootstrap-b")
+        max_args=(5+2+2*64)*32
+        m=measure(a,max_args)
+        if m!=measure(b,max_args) or a["abi"]!=b["abi"]:
+            raise ValueError("compact bootstrap reproducibility mismatch")
+        report={"schema":"climb-v4-local-compact-optimized-bootstrap-screen-v1",
+            "scope":"COMPILE_ONLY_NO_BOOTSTRAP_OR_BINDING","authorization":False,
+            "controllerOptimizerRuns":runs,"bootstrapOptimizerRuns":200,
+            "guardCreationKeccak":guard_hash,"guardCreationBytes":profile["controller"]["creationBytes"],
+            "guardArgsBytes":ARGS,"epochVerifierRuntimeKeccak":epoch_pin,"stageVerifierRuntimeKeccak":pin,
+            "bootstrap":m,"maxConstructorArgsBytes":max_args,
+            "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if min(m["runtimeHeadroom"],m["initcodeHeadroom"])>=0 else "EXCEEDS_STATIC_LIMITS",
+            "generatedSourceSha256":hashlib.sha256(source.encode()).hexdigest(),
+            "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
+        (directory/"compact-optimized-bootstrap-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+        (directory/path.name).write_text(source)
+        print("V4_COMPACT_OPTIMIZED_BOOTSTRAP_SCREEN",json.dumps(report,sort_keys=True),flush=True)
+        return report
+    finally:
+        path.unlink(missing_ok=True)
+
 def compact_screen(root,source,original_pin,original_abi,tmp,directory):
     path=root/"test"/(COMPACT_NAME+".generated.sol")
     verifier_path=root/"test"/(COMPACT_VERIFIER+".sol")
@@ -84,6 +139,7 @@ def compact_screen(root,source,original_pin,original_abi,tmp,directory):
             "preferredStaticScreenRuns":max(eligible,key=lambda p:p["optimizerRuns"])["optimizerRuns"] if eligible else None,
             "generatedSourceSha256":hashlib.sha256(compact.encode()).hexdigest(),
             "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
+        report["bootstrapScreen"]=compact_bootstrap_screen(root,path,max(eligible,key=lambda p:p["optimizerRuns"]),pin,tmp,directory) if eligible else {"status":"BLOCKED_NO_FITTING_CONTROLLER","authorization":False}
         (directory/"compact-optimized-controller-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
         (directory/path.name).write_text(compact)
         print("V4_COMPACT_OPTIMIZED_GENESIS_CONTROLLER_SCREEN",json.dumps(report,sort_keys=True),flush=True)
