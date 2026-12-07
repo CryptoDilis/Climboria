@@ -8,6 +8,8 @@ import tempfile
 NAME="V4OptimizedGenesisControllerExperiment"
 VERIFIER="V4CombinedConsentBindingVerifierExperiment"
 ARGS=448
+COMPACT_NAME="V4CompactOptimizedGenesisControllerExperiment"
+COMPACT_VERIFIER="V4CombinedCompactConsentVerifierExperiment"
 
 def once(source,old,new):
     if source.count(old)!=1:
@@ -29,6 +31,65 @@ def measure(a,args):
         "initcodeHeadroom":49152-len(creation)-args,
         "creationSha256":hashlib.sha256(creation).hexdigest(),
         "runtimeTemplateSha256":hashlib.sha256(runtime).hexdigest()}
+
+def abi_surface(value):
+    if isinstance(value,dict):
+        return {k:abi_surface(v) for k,v in value.items() if k!="internalType"}
+    if isinstance(value,list):
+        return [abi_surface(v) for v in value]
+    return value
+
+def compact_screen(root,source,original_pin,original_abi,tmp,directory):
+    path=root/"test"/(COMPACT_NAME+".generated.sol")
+    verifier_path=root/"test"/(COMPACT_VERIFIER+".sol")
+    if path.exists():
+        raise ValueError("refuse to overwrite compact generated source")
+    try:
+        a=compile_artifact(root,verifier_path,COMPACT_VERIFIER,tmp/"compact-verifier-a")
+        b=compile_artifact(root,verifier_path,COMPACT_VERIFIER,tmp/"compact-verifier-b")
+        v=measure(a,0)
+        part=a["deployedBytecode"]
+        if part.get("immutableReferences") or v!=measure(b,0) or part!=b["deployedBytecode"] or a["abi"]!=b["abi"]:
+            raise ValueError("compact verifier is not reproducible fixed runtime")
+        pin=subprocess.check_output(["cast","keccak",part["object"]],cwd=root,text=True).strip()
+        if pin==original_pin:
+            raise ValueError("compact verifier identity must differ")
+        compact=once(source,"contract "+NAME+" is CompactConsentBase","contract "+COMPACT_NAME+" is CompactConsentBase")
+        compact=compact.replace(VERIFIER,COMPACT_VERIFIER)
+        compact=once(compact,original_pin,pin)
+        compact=once(compact,"        stageVerifier.verifyConsent(x,packed);\n","")
+        compact=once(compact,"_validateStage(x.stage,x.plan,x.record,m)","stageVerifier.verifyConsentAndStage(x,packed)")
+        # No other path may perform genesis binding; retain the original verifier
+        # runtime check before calling the combined read-only admission routine.
+        if compact.count("stageVerifier.verifyConsentAndStage(x,packed)")!=1:
+            raise ValueError("unexpected compact binding path")
+        path.write_text(compact)
+        profiles=[]
+        for runs in (1,50,100,200):
+            first=compile_artifact(root,path,COMPACT_NAME,tmp/f"compact-controller-{runs}-a",runs)
+            second=compile_artifact(root,path,COMPACT_NAME,tmp/f"compact-controller-{runs}-b",runs)
+            m=measure(first,ARGS)
+            if m!=measure(second,ARGS) or first["abi"]!=second["abi"] or abi_surface(first["abi"])!=abi_surface(original_abi):
+                raise ValueError("compact optimizer reproduction/ABI surface mismatch")
+            fits=min(m["runtimeHeadroom"],m["initcodeHeadroom"],v["runtimeHeadroom"],v["initcodeHeadroom"])>=0
+            profiles.append({"optimizerRuns":runs,"controller":m,
+                "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if fits else "EXCEEDS_STATIC_LIMITS",
+                "authorization":False,"behavioralEquivalenceVerified":False})
+        eligible=[p for p in profiles if p["sizeScreen"]=="FITS_STATIC_LIMITS_ONLY"]
+        report={"schema":"climb-v4-local-compact-optimized-controller-screen-v1",
+            "scope":"COMPILE_ONLY_NO_BINDING_OR_DEPLOYMENT","authorization":False,
+            "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
+            "verifierOptimizerRuns":200,"verifierRuntimeKeccak":pin,"verifier":v,
+            "originalVerifierRuntimeKeccak":original_pin,"controllerOptimizerProfiles":profiles,
+            "preferredStaticScreenRuns":max(eligible,key=lambda p:p["optimizerRuns"])["optimizerRuns"] if eligible else None,
+            "generatedSourceSha256":hashlib.sha256(compact.encode()).hexdigest(),
+            "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
+        (directory/"compact-optimized-controller-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+        (directory/path.name).write_text(compact)
+        print("V4_COMPACT_OPTIMIZED_GENESIS_CONTROLLER_SCREEN",json.dumps(report,sort_keys=True),flush=True)
+        return report
+    finally:
+        path.unlink(missing_ok=True)
 
 def run(root,modular,directory):
     directory.mkdir(parents=True,exist_ok=True)
@@ -96,6 +157,7 @@ def run(root,modular,directory):
                 "generatedSourceSha256":hashlib.sha256(source.encode()).hexdigest(),
                 "sizeScreen":"FITS_STATIC_LIMITS_ONLY" if fits else "EXCEEDS_STATIC_LIMITS",
                 "releaseStatus":"TESTNET_NO_GO_MAINNET_NO_GO"}
+            report["compactAlternative"]=compact_screen(root,source,pin,a["abi"],tmp,directory)
             (directory/"optimized-controller-screen.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
             (directory/path.name).write_text(source)
             print("V4_OPTIMIZED_GENESIS_CONTROLLER_SCREEN",json.dumps(report,sort_keys=True),flush=True)
