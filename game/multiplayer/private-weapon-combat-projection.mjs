@@ -22,7 +22,7 @@ export function projectVerifiedWeaponDamage(sessionId,snapshot) {
   }
   if(!Object.hasOwn(equipment,'main-hand')){
     // Explicit verified empty main hand; retain existing pre-release punch damage.
-    return Object.freeze({damageHundredths:500,weaponId:null,level:null,revision:r.revision});
+    return Object.freeze({damageHundredths:500,weaponId:null,stackId:null,level:null,revision:r.revision});
   }
   const stackId=equipment['main-hand'];
   const stack=r.backpack.find(s=>s.id===stackId);
@@ -33,5 +33,5 @@ export function projectVerifiedWeaponDamage(sessionId,snapshot) {
   const level=Object.hasOwn(stack,'enhancementLevel')?stack.enhancementLevel:0;
   const stats=weaponEnhancementStats(stack.item,level);
   return stats?Object.freeze({damageHundredths:stats.damageHundredths,
-    weaponId:stats.itemId,level,revision:r.revision}):null;
+    weaponId:stats.itemId,stackId,level,revision:r.revision}):null;
 }
