@@ -3,6 +3,7 @@ import {normalizeExecutionIntent,BASE_EXECUTION_ENABLED} from "./intent-policy.m
 import {inspectBaseReceiptCandidate} from "./receipt-evidence.mjs";
 import {inspectAllowanceHolderExec} from "./allowanceholder-calldata.mjs";
 import {inspectFourActionQuote} from "./four-action-composition-policy.mjs";
+import {inspectForwardedFundingAction} from "./funding-action-policy.mjs";
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const MAX=(1n<<256n)-1n;
 const ZERO="0x"+"0".repeat(40);
@@ -81,6 +82,16 @@ export function inspectComposedBaseSettlement(input,quote,contractPolicy,review,
  if(s.expected?.to!==tx.to.toLowerCase()||s.expected?.input!==tx.data.toLowerCase())throw Error("Receipt differs from reviewed quote transaction");
  const settlement=inspectBaseSettlementCandidate(s.input,s.expected,s.evidence,s.balances,s.fees);
  if(qty(settlement.blockNumber)<qty(anchor)||(settlement.blockNumber===anchor&&settlement.blockHash!==anchorHash))throw Error("Receipt predates or conflicts with reviewed quote block");
+ // The original funding action contains a reviewed deadline. A later block
+ // height alone is insufficient to establish temporal consistency.
+ let funding;
+ inspectAllowanceHolderExec(tx.data,{inspectAction(action,index){
+  if(index===0)funding=inspectForwardedFundingAction(s.input,action,s.review);
+ }});
+ const observedTime=qty(s.evidence.canonicalBlock.timestamp);
+ const quoteTime=BigInt(s.review.observedTimestamp);
+ if(!funding||observedTime<quoteTime||observedTime>uint(funding.deadline)||
+  (settlement.blockNumber===anchor&&observedTime!==quoteTime))throw Error("Reported receipt timestamp outside reviewed funding window");
  // Restrict reported transfers involving the reviewed fee recipients to
  // the reviewed Settler and the expected token. The nominal sell cap assumes
  // only the funded amount; reject larger observations rather than infer safety.
@@ -98,7 +109,7 @@ export function inspectComposedBaseSettlement(input,quote,contractPolicy,review,
   if(sellRole)sellFees+=amount;else surplusFees+=amount;
   if(sellFees>uint(composition.nominalSellFeeUpperBound)||surplusFees>MAX)throw Error("Reported fee transfer exceeds diagnostic bound");
  }
- return Object.freeze({...settlement,offlineRouteCompositionPassed:true,reviewedQuoteBlockNumber:anchor,reviewedQuoteBlockHash:anchorHash,
+ return Object.freeze({...settlement,offlineRouteCompositionPassed:true,reportedFundingWindowConsistent:true,reportedReceiptBlockTimestamp:observedTime.toString(),encodedFundingDeadline:funding.deadline,receiptTimestampAuthenticated:false,reviewedQuoteBlockNumber:anchor,reviewedQuoteBlockHash:anchorHash,
   nominalSellFeeUpperBound:composition.nominalSellFeeUpperBound,reportedSellFeeTransfersRaw:sellFees.toString(),reportedSurplusTransfersRaw:surplusFees.toString(),reportedFeeRecipientFlowsConsistent:true,feeTransferCompletenessVerified:false,reviewedQuoteAttestationVerified:false,
   deployedRouteIdentityVerified:false,actualFeeTransfersVerified:false,stateAuthenticated:false,
   calldataActionSemanticsVerified:false,executionReady:false,executable:false});

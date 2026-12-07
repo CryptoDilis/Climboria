@@ -4727,3 +4727,10 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 - [#1447](https://github.com/CryptoDilis/Climboria/pull/1447) original exact head `bcc837e3493d1ff7b0274d9fcea72a59ce93d73d`: 6/6 successful, [Uniswap action safety workflow](https://github.com/CryptoDilis/Climboria/actions/runs/47655779703) passed. Main advanced one supply-data-only commit `0aefc95f028110e03a1093d6cd08875feb50a0a3`; reconcile preserving supply data.
 - Extend offline composed settlement diagnostic to sum reported reviewed fee-recipient transfers, reject wrong token/source/direction and cumulative sell fee above the nominal funded-amount bound. No completeness inference from absent logs, no surplus amount bound claimed, no authenticated fee transfers or actual state. Narrow diagnostic can reject legitimate out-of-scope flows; new synthetic positive/negative regressions and exact-head CI pending. No release activation.
 - NEXT: verify new CI and merge, investigate independently authenticated transaction-local state and actual fee semantics. DEX/Swap only.
+
+
+### 2026-12-07 UTC — Composed settlement and fee checks merged; funding window correlation
+
+- [#1447](https://github.com/CryptoDilis/Climboria/pull/1447) reconciled head `b9636304a95ea4bf251dcb8fe8db2815fcda619f`: 6/6 successful, [Uniswap safety offline job](https://github.com/CryptoDilis/Climboria/actions/runs/47714790403/job/146288411885). Eleven non-overlapping concurrent Game/supply commits preserved by squash merge `d54955b4841ffc18daf30446c09e16cf5161d370`.
+- Reuse the existing funding action parser to correlate reported receipt block timestamp with reviewed quote timestamp and encoded funding deadline. Require same-block timestamp equality; reject missing, malformed, prequote or expired timestamps. Synthetic tests include exact deadline and same-block cases. Timestamp is an unauthenticated RPC assertion, not consensus, execution authorization or settlement proof; CI pending. No live requests or production gate changes.
+- NEXT: verify exact-head CI, then assess receipt/state witness provenance. DEX/Swap only.

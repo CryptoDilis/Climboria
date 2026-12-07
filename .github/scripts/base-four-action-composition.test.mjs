@@ -240,14 +240,14 @@ function settlementFixture(){
  const transfer="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
  const log=(address,from,to,amount,index)=>({...meta,address,topics:[transfer,"0x"+word(from),"0x"+word(to)],data:"0x"+word(amount),logIndex:index,removed:false});
  const receipt={...meta,from:taker,to:holder,status:"0x1",contractAddress:null,gasUsed:"0x5208",effectiveGasPrice:"0x2",l1Fee:"0x10",logs:[log(sell,taker,target,100000,"0x1"),log(buy,target,taker,115,"0x2")]};
- const evidence={chainId:"0x2105",receipt,transaction:{...meta,hash:transactionHash,chainId:"0x2105",from:taker,to:holder,input:expected.input,value:"0x0",gas:"0x10000"},canonicalBlock:{number:height,hash:receiptHash,transactions:[transactionHash]},finalizedBlock:{number:height,hash:receiptHash}};
+ const evidence={chainId:"0x2105",receipt,transaction:{...meta,hash:transactionHash,chainId:"0x2105",from:taker,to:holder,input:expected.input,value:"0x0",gas:"0x10000"},canonicalBlock:{number:height,hash:receiptHash,timestamp:"0x"+(timestamp+12).toString(16),transactions:[transactionHash]},finalizedBlock:{number:height,hash:receiptHash}};
  const balances={...meta,scope:"transaction-local",chainId:8453,taker,sellToken:sell,buyToken:buy,sellBefore:"200000",sellAfter:"100000",buyBefore:"5",buyAfter:"120"};
  return {q,expected,evidence,balances,review:{...review},state:{...state},fees:{maxKnownFeeWei:"50000"}};
 }
 const settlementRun=f=>inspectComposedBaseSettlement(intent,f.q,contractPolicy,f.review,f.state,f.expected,f.evidence,f.balances,f.fees);
 test("composed settlement binds exact quoted transaction and remains diagnostic",()=>{
  const f=settlementFixture(),r=settlementRun(f);
- assert.equal(r.offlineRouteCompositionPassed,true);assert.equal(r.reportedBoughtRaw,"115");assert.equal(r.reportedCalldataMinimumBuyAmount,"110");
+ assert.equal(r.offlineRouteCompositionPassed,true);assert.equal(r.reportedFundingWindowConsistent,true);assert.equal(r.receiptTimestampAuthenticated,false);assert.equal(r.encodedFundingDeadline,String(timestamp+60));assert.equal(r.reportedBoughtRaw,"115");assert.equal(r.reportedCalldataMinimumBuyAmount,"110");
  for(const k of ["executable","executionReady","tokenSettlementVerified","reviewedQuoteAttestationVerified","deployedRouteIdentityVerified","actualFeeTransfersVerified","stateAuthenticated"])assert.equal(r[k],false);
  assert.ok(!JSON.stringify(r).includes(f.q.transaction.data));
 });
@@ -286,4 +286,23 @@ test("reject reported fee flow outside the reviewed roles or nominal funded sell
   const f=settlementFixture();f.evidence.receipt.logs.push(feeLog(f,...args));assert.throws(()=>settlementRun(f),/fee recipient flow|fee transfer exceeds/);
  }
  const f=settlementFixture();f.evidence.receipt.logs.push(feeLog(f,sell,target,feeRecipient,100),feeLog(f,sell,target,feeRecipient,51,"0x4"));assert.throws(()=>settlementRun(f),/fee transfer exceeds/);
+});
+
+test("reject absent, malformed, prequote and expired reported receipt timestamps",()=>{
+ for(const value of [undefined,null,"0x00",timestamp,"0x"+(timestamp-1).toString(16),"0x"+(timestamp+61).toString(16)]){
+  const f=settlementFixture();f.evidence.canonicalBlock.timestamp=value;assert.throws(()=>settlementRun(f),/Invalid quantity|outside reviewed funding window/);
+ }
+});
+test("reported receipt timestamp at funding deadline remains diagnostic",()=>{
+ const f=settlementFixture();f.evidence.canonicalBlock.timestamp="0x"+(timestamp+60).toString(16);
+ const r=settlementRun(f);assert.equal(r.reportedFundingWindowConsistent,true);assert.equal(r.receiptTimestampAuthenticated,false);assert.equal(r.executable,false);
+});
+test("same reviewed block must report the same reviewed timestamp",()=>{
+ const f=settlementFixture();
+ for(const item of [f.evidence.receipt,f.evidence.transaction,f.balances,...f.evidence.receipt.logs]){item.blockNumber=blockNumber;item.blockHash=blockHash;}
+ Object.assign(f.evidence.canonicalBlock,{number:blockNumber,hash:blockHash});
+ Object.assign(f.evidence.finalizedBlock,{number:blockNumber,hash:blockHash});
+ assert.throws(()=>settlementRun(f),/outside reviewed funding window/);
+ f.evidence.canonicalBlock.timestamp="0x"+timestamp.toString(16);
+ assert.equal(settlementRun(f).reportedFundingWindowConsistent,true);
 });
