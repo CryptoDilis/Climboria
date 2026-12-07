@@ -1,0 +1,91 @@
+// Separate companion to V6: authenticates synthetic compact execution, never release authority.
+import {createHash,createPublicKey,verify} from 'node:crypto';
+import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
+import {keccak256} from './local_evidence_keccak.mjs';
+export const FILES=Object.freeze(['compact-bootstrap-execution.json','compact-bootstrap-receipts.json','compact-genesis-receipts.json','compact-binding-receipts.json','compact-holder-receipts.json']);
+const FIELDS=['schema','checkout','chainId','releaseStatus','report','bootstrap','genesis','binding','holder'];
+const DOMAIN='CLIMB_V4_LOCAL_COMPACT_EXECUTION_EVIDENCE_V1';
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const hex=(x,n)=>typeof x==='string'&&x.length===n*2&&/^[0-9a-f]+$/.test(x)&&!/^0+$/.test(x);
+const addr=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/.test(x)&&BigInt(x)>65535n;
+const word=n=>'0x'+BigInt(n).toString(16).padStart(64,'0');
+const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+const need=(ok,why='COMPACT_SEMANTIC_MISMATCH')=>{if(!ok)throw new Error(why);};
+const codeHash=x=>{need(typeof x==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(x));return keccak256(Buffer.from(x.slice(2),'hex'));};
+const copy=files=>snapshotArray(files,5,5,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
+function snapshot(doc){
+ const x=snapshotStrings(doc,FIELDS);
+ need(x.schema==='climb-v4-local-compact-signed-evidence-v1'&&hex(x.checkout,20)&&x.chainId==='31337'&&x.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&FIELDS.slice(4).every(k=>hex(x[k],32)),'INVALID_LOCAL_DOMAIN');
+ return x;
+}
+export function evidenceBytes(doc){const x=snapshot(doc);return Buffer.from(DOMAIN+'\0'+JSON.stringify(FIELDS.map(k=>x[k])),'ascii');}
+export function evidenceId(doc){return sha(evidenceBytes(doc));}
+export function makeEvidence(checkout,files){const c=copy(files);return snapshot({schema:'climb-v4-local-compact-signed-evidence-v1',checkout,chainId:'31337',releaseStatus:'TESTNET_NO_GO_MAINNET_NO_GO',...Object.fromEntries(FIELDS.slice(4).map((k,i)=>[k,sha(c[i])]))});}
+const labels=[
+ ['compact-safe-singleton','compact-witness-factory','compact-epoch-verifier','compact-stage-verifier','compact-bootstrap-factory','reject-compact-missing-owner','reject-compact-swapped-owners','reject-compact-altered-initcode','compact-atomic-bootstrap','reject-compact-bootstrap-replay'],
+ ['compact-genesis-V4ModularStakeFactoryLocal','compact-genesis-V4ModularDistributionFactoryLocal','compact-genesis-V4SpecializedGovernanceFactoryExperiment','compact-genesis-V4ModularBurnAwareLegacyFactoryLocal','compact-genesis-stage','compact-genesis-construction','reject-compact-genesis-wrong-finalization','compact-genesis-finalization','reject-compact-genesis-deploy-replay','reject-compact-genesis-finalize-replay'],
+ ['reject-compact-binding-two-safe-signers','reject-compact-binding-missing-consent','reject-compact-binding-swapped-consent','reject-compact-binding-wrong-record','reject-compact-binding-wrong-epoch','reject-compact-binding-wrong-nonce','reject-compact-binding-wrong-marketing','reject-compact-binding-trailing-calldata','reject-compact-binding-direct-call','reject-compact-binding-late-witness-pin','compact-unanimous-genesis-binding','reject-compact-binding-replay'],
+ ['reject-compact-holder-unapproved-spend','compact-holder-transfer','compact-holder-approve','compact-holder-transfer-from','compact-holder-burn','reject-compact-holder-overdraw','reject-compact-holder-zero-burn','reject-compact-holder-enable-replay']];
+const allocations=[106666666560000,71111111040000,53333333280000,35555555520000,177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
+const roles=['registry','principal','milestone','dao','attestation'];
+function semantic(x,c){
+ const [b,br,gr,ar,hr]=c.map(v=>JSON.parse(v.toString('utf8')));
+ const g=b.genesisExecution,a=b.bindingExecution,h=b.holderExecution;
+ const reports=[b,g,a,h],groups=[br,gr,ar,hr];
+ const scopes=['LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING','LOCAL_SYNTHETIC_CONSTRUCTION_AND_FINALIZATION_ONLY','LOCAL_SYNTHETIC_BINDING_AND_READ_ONLY_MOVEMENT_CHECKS','LOCAL_SYNTHETIC_HOLDER_MOVEMENT_ONLY'];
+ const schemas=['bootstrap','genesis','binding','holder'].map(s=>'climb-v4-local-compact-'+s+'-execution-v1');
+ let prev=null;let failures=0;
+ for(let j=0;j<4;j++){
+  const r=reports[j],rows=groups[j];
+  need(r?.schema===schemas[j]&&r.scope===scopes[j]&&r.authorization===false&&r.releaseStatus===x.releaseStatus&&r.receiptsSha256===x[FIELDS[5+j]]&&r.transactionCount===labels[j].length&&r.expectedReverts===[4,3,11,4][j]);
+  need(Array.isArray(rows)&&rows.length===labels[j].length);
+  for(let i=0;i<rows.length;i++){
+   const t=rows[i],rejected=labels[j][i].startsWith('reject-'),tx=t.transaction,rc=t.receipt,block=t.block;
+   need(t.label===labels[j][i]&&rc.status===(rejected?'0x0':'0x1')&&t.submittedHash===rc.transactionHash&&t.submittedHash===tx.hash&&rc.blockHash===block.hash&&tx.blockHash===block.hash&&rc.blockNumber===block.number&&tx.blockNumber===block.number&&block.transactions.includes(t.submittedHash));
+   need(!prev||(block.parentHash===prev.hash&&BigInt(block.number)===BigInt(prev.number)+1n));
+   need(t.inputKeccak===codeHash(tx.input)&&t.inputBytes===(tx.input.length-2)/2&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&BigInt(tx.gas)===28000000n);
+   if(rejected){failures++;need(rc.contractAddress===null&&rc.logs.length===0);}
+   if(rejected&&(j===0&&i<9||j===2)){need(t.rollback&&equal(t.rollback.before,t.rollback.after));}
+   if(j===3){need(t.holderState?.before&&t.holderState?.after&&(!rejected||equal(t.holderState.before,t.holderState.after)));}
+   prev=block;
+  }
+ }
+ need(b.checkout===x.checkout&&failures===22&&b.ownerCount===5&&b.threshold===3&&b.safeNonce===0&&b.tokenUnbound===true);
+ need(addr(b.guard)&&addr(b.wallet)&&addr(g.token)&&addr(g.stage)&&new Set([b.guard,b.wallet,g.token,g.stage,...g.reserveAddresses]).size===15);
+ need(b.guardRuntimeBytes===24548&&codeHash(br[8].runtimeSnapshots[b.guard])===b.guardRuntimeKeccak&&b.stageVerifierRuntimeKeccak==='0x6049a875af6b84645ddd409bdc09dfb02b60faae658333704249137bb7870c50');
+ need(b.bootstrapReceiptGasUsed===Number(BigInt(br[8].receipt.gasUsed))&&g.constructionGas===Number(BigInt(gr[5].receipt.gasUsed))&&g.finalizationGas===Number(BigInt(gr[7].receipt.gasUsed))&&a.bindingGas===Number(BigInt(ar[10].receipt.gasUsed)));
+ need(g.stageRuntimeKeccak==='0x7e93b1e9ff2224a09db92220d2c8845325d5863a590c8403eea0b47db9fd2e6e'&&g.tokenUnbound===true&&g.burnEnabled===false&&g.safeNonce===0&&g.transferLockChecks===6&&equal(g.installedVerifierChecks,{positive:15,negative:4,authorization:false}));
+ need(g.reserveAddresses.length===11&&g.reserveRuntimeKeccak.length===11&&g.reserveAddresses.every(addr));
+ for(const [address,hash] of [[g.stage,g.stageRuntimeKeccak],[g.token,g.tokenRuntimeKeccak],...g.reserveAddresses.map((r,i)=>[r,g.reserveRuntimeKeccak[i]])]){
+  const code=gr[5].runtimeSnapshots[address];need(codeHash(code)===hash&&ar[10].runtimeSnapshots[address]===code);
+ }
+ need(a.token===g.token&&a.record===g.record&&a.safeNonce===1&&a.burnEnabled===true&&a.legacyReserveInactive===true&&a.lateWitnessPinRollbackVerified===true&&a.holderTransferSimulationPassed===true&&a.holderBurnSimulationPassed===true&&a.bindingBlock===ar[10].block.number);
+ need(Object.keys(a.ancillaryAddresses).length===5&&Object.keys(a.ancillaryRuntimeKeccak).length===5&&new Set(Object.values(a.ancillaryAddresses)).size===5);
+ for(const role of roles){const address=a.ancillaryAddresses[role];need(addr(address)&&codeHash(ar[10].runtimeSnapshots[address])===a.ancillaryRuntimeKeccak[role]);}
+ const fault=ar[9].localFaultInjection,pre=ar[9].rollback.before;
+ need(fault?.kind==='APPENDED_UNREACHABLE_BYTE_WITNESS_PIN'&&fault.controllerRevertSelector===codeHash('0x'+Buffer.from('InvalidConfig()').toString('hex')).slice(0,10)&&
+  equal(fault.createdBeforeRollback,roles.filter(k=>k!=='attestation').map(k=>a.ancillaryAddresses[k]).sort())&&fault.originalRuntimeKeccak!==fault.alteredRuntimeKeccak&&pre.nonce===word(0)&&pre.burnEnabled===word(0)&&pre.token===word(0)&&Object.keys(pre.children).length===5&&Object.values(pre.children).every(v=>v==='0x'));
+ const initial=888888888000000,m=3111111108000;
+ const states=[[m,0,0,0,0],[m-1000,1000,0,0,0],[m-1000,1000,0,0,200],[m-1200,1000,200,0,0],[m-1200,900,200,100,0]];
+ let last=null;
+ for(let i=0;i<hr.length;i++){
+  const {before,after}=hr[i].holderState;
+  if(last)need(equal(before,last));
+  const [v,w,z,burn,allowance]=states[Math.min(i,4)];
+  need(equal(after.balances,[v,w,z])&&after.burned===burn&&after.allowance===allowance&&after.supply===initial-burn&&equal(after.reserveBalances,allocations)&&after.reserveBalances.reduce((u,v)=>u+v,0)+v+w+z===after.supply&&after.safeNonce===word(1)&&after.enabled===word(1)&&after.guardToken===word(BigInt(g.token))&&after.legacyActive===word(0)&&after.legacyPaid===word(0));
+  last=after;
+ }
+ need(h.initialSupply===initial&&h.finalSupply===initial-100&&h.burnedBaseUnits===100&&h.reserveBalancesUnchanged===true&&h.syntheticMarketingImpersonation===true&&h.safeNonce===1&&equal(h.finalState,last));
+}
+export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
+ const x=snapshot(doc),message=evidenceBytes(x),id=sha(message);
+ need(hex(expectedId,32)&&id===expectedId,'EXTERNAL_EVIDENCE_MISMATCH');
+ const c=copy(files);for(let i=0;i<c.length;i++)need(sha(c[i])===x[FIELDS[i+4]],'EVIDENCE_FILE_MISMATCH');
+ const keys=snapshotArray(pinnedKeys,3,3,k=>{need(hex(k,32),'INVALID_REVIEW_KEY');strictEd25519Key(Buffer.from(k,'hex'));return k;});
+ need(new Set(keys).size===3,'DUPLICATE_REVIEW_KEY');
+ const sigs=snapshotArray(rows,3,3,r=>snapshotStrings(r,['key','signature'])),seen=new Set();
+ for(const s of sigs){need(keys.includes(s.key)&&!seen.has(s.key)&&hex(s.signature,64),'INVALID_REVIEW_SIGNATURE');strictEd25519Signature(Buffer.from(s.signature,'hex'));const key=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),Buffer.from(s.key,'hex')]),format:'der',type:'spki'});need(verify(null,message,key,Buffer.from(s.signature,'hex')),'INVALID_REVIEW_SIGNATURE');seen.add(s.key);}
+ semantic(x,c);
+ return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:5,transactionCount:40,expectedReverts:22});
+}
