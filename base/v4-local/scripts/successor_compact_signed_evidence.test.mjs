@@ -54,3 +54,9 @@ test('re-signed holder accounting and supply tampering rejected',()=>{
  assert.throws(tamper(j=>{j[4][4].holderState.after.reserveBalances[0]--;}),/COMPACT_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[4][3].holderState.after.allowance=200;}),/COMPACT_SEMANTIC_MISMATCH/);
 });
+
+test('re-signed destination and calldata substitutions rejected even when expected transaction is edited',()=>{
+ assert.throws(tamper(j=>{const r=j[3][10];r.transaction.to=j[0].guard;r.expectedTransaction.to=j[0].guard;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const r=j[4][1];r.transaction.from=j[4][0].transaction.from;r.expectedTransaction.from=r.transaction.from;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const r=j[4][1],other=j[4][5];r.transaction.input=other.transaction.input;r.expectedTransaction.data=other.transaction.input;r.inputKeccak=other.inputKeccak;r.inputBytes=other.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
