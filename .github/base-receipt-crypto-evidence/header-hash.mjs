@@ -447,3 +447,30 @@ export function inspectReportedBaseStaticDenimProtocolDeposits(header,l1InfoRaw,
   authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
   walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Every header in this bounded diagnostic must carry both protocol proofs.
+// Origin transitions and derivation are deliberately not authenticated here.
+export function inspectReportedBaseStaticDenimProtocolAncestry(entries,endpoint){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({entries,endpoint});
+ const ancestry=inspectReportedBaseStaticDenimAncestry(s.entries,s.endpoint);
+ let first,last;
+ for(const e of s.entries){
+  const r=inspectReportedBaseStaticDenimProtocolDeposits(e.header,e.l1InfoRaw,e.l1InfoProof,e.rawTransaction,e.proof);
+  if(!first)first=r;
+  last=r;
+ }
+ if(first.computedHeaderHash!==ancestry.reportedAncestryStartHash||
+    last.computedHeaderHash!==ancestry.reportedAncestryEndpointHash)fail();
+ return Object.freeze({...ancestry,reportedStaticDenimProtocolAncestryMatches:true,
+  reportedProtocolHeaderCount:s.entries.length,
+  reportedStartL1OriginHash:first.reportedL1OriginHash,
+  reportedEndpointL1OriginHash:last.reportedL1OriginHash,
+  reportedEndpointL1OriginNumber:last.reportedL1OriginNumber,
+  reportedEndpointL1SequenceNumber:last.reportedL1SequenceNumber,
+  l1OriginAuthenticated:false,l1InfoExecutionVerified:false,l1DerivationVerified:false,
+  l1OriginTransitionsVerified:false,effectiveForkActivationVerified:false,headerForkVerified:false,
+  baseTimeExecutionVerified:false,receiptHeaderAuthenticated:false,transactionInclusionProofVerified:false,
+  receiptInclusionProofVerified:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
