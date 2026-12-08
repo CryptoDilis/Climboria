@@ -331,3 +331,60 @@ for(const [name,mutate] of [
 test("output candidate rejects proof for a different account address",()=>{
  assert.throws(()=>outputInspect(outputFixture(()=>{},"0x4200000000000000000000000000000000000017")),/Invalid receipt trie proof/);
 });
+
+import {inspectReportedBaseSignedOutput} from "./header-hash.mjs";
+// Fixed independent Python RLP / OpenSSL Keccak vector for the synthetic signed
+// three-descendant fixture. Not real Base execution-client or L1 evidence.
+const outputVector=Object.freeze({
+ baseHash:"0xc2611a830c66167ce0a68342a91d2fd3d3a1eda4665dded8be999aa219894776",
+ endpointHash:"0x0a05920a62daa998af2974e25fb3383ebde2f0bba84de35e60677849f8aeb4cf",
+ stateRoot:"0x12287f4fabd8612fb661ddf8a2af974ba31b669404501abdfadc0c112f2c0bba",
+ accountRlp:"0xf8440180a0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ accountProof:["0xf86aa120542220b0147f4cc0e0156d993334777d699c312c2fe454f8b3fa338ed309f4a0b846f8440180a0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+ outputRoot:"0x5cb2d7023858473872407df67f910465ce3bdf9f67d481149a7b21fc8d7ef6e9"
+});
+function signedOutputFixture(){
+ const x=signedChainFixture(),last=x.descendants.at(-1),b=last.header;
+ b.stateRoot=outputVector.stateRoot;resealDescendant(last);
+ x.f.evidence.finalizedBlock={number:b.number,hash:b.hash};
+ x.output={version:h("0"),blockNumber:b.number,blockHash:b.hash,stateRoot:b.stateRoot,
+  messagePasserStorageRoot:h("a"),outputRoot:outputVector.outputRoot,
+  accountRlp:outputVector.accountRlp,accountProof:[...outputVector.accountProof]};
+ return x;
+}
+const signedOutput=x=>inspectReportedBaseSignedOutput(x.f.expected,x.f.evidence,"20-field",x.raw,x.tp,x.rp,x.descendants,x.output);
+test("signed output composition matches independently generated synthetic commitments",()=>{
+ const x=signedOutputFixture();
+ assert.equal(x.f.evidence.canonicalBlock.hash,outputVector.baseHash);
+ assert.equal(x.f.evidence.finalizedBlock.hash,outputVector.endpointHash);
+ const r=signedOutput(x);
+ for(const flag of ["reportedSignedOutputMatches","reportedSignedAncestryMatches","reportedSignedCommitmentsMatch","reportedHeaderAncestryMatches","reportedOutputRootMatches","reportedMessagePasserAccountPathMatches","rawTransactionSignatureValid","rawTransactionSenderMatches","reportedTransactionTriePathMatches","reportedReceiptTriePathMatches"])assert.equal(r[flag],true);
+ assert.equal(r.computedOutputRoot,outputVector.outputRoot);
+ assert.equal(r.reportedOutputBlockHash,outputVector.endpointHash);
+ assert.equal(r.recoveredSender,signedSender);
+ for(const flag of ["outputRootVersionVerified","l1OutputCommitmentAuthenticated","messagePasserDeploymentVerified","authenticatedCheckpointVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","providerIndependenceVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("separately consistent output cannot substitute a different chain",()=>{
+ const x=signedOutputFixture(),other=outputFixture();
+ assert.equal(outputInspect(other).reportedOutputRootMatches,true);
+ x.descendants=other.descendants;x.f.evidence.finalizedBlock=other.f.evidence.finalizedBlock;x.output=other.output;
+ assert.throws(()=>signedOutput(x),/Invalid reported Base header/);
+});
+test("reported output cannot override recovered signer",()=>{
+ const x=signedOutputFixture(),e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=a("8");
+ assert.equal(outputInspect(x).reportedOutputRootMatches,true);
+ assert.throws(()=>signedOutput(x),/Invalid receipt trie proof/);
+});
+for(const [name,mutate] of [
+ ["missing account path",x=>x.output.accountProof=[]],
+ ["different state root",x=>x.output.stateRoot=h("f")],
+ ["different output hash",x=>x.output.outputRoot=h("f")],
+ ["receipt proof replaced",x=>x.rp=x.tp],
+ ["transaction proof replaced",x=>x.tp=x.rp],
+ ["missing descendant",x=>x.descendants.pop()],
+ ["raw bytes altered",x=>x.raw=x.raw.slice(0,-2)+"31"]
+])test("signed output rejects "+name,()=>{
+ const x=signedOutputFixture();mutate(x);assert.throws(()=>signedOutput(x),/Invalid (receipt trie proof|reported Base header)/);
+});
