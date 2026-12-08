@@ -36,8 +36,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin,atomicInventoryRespawn});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin,atomicInventoryRespawn,atomicInventoryDeath});
  return {storage,create,clock,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -57,14 +57,14 @@ test('durable hit commit completes before acknowledgement or observable snapshot
  assert.equal((await snapshot).snapshot.health,495);
  assert.equal(room.reviewedForProduction,false);
 });
-async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false,resolveDeath=null,resolveRespawn=null}={}){
+async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false,resolveDeath=null,resolveRespawn=null,targetBackpack=[]}={}){
  const f=fixture(),weapon={id:'registered_baseball_bat',item:'baseball-bat',quantity:1,enhancementLevel:15,
   ...(durability===undefined?{}:{durability})};
  const room='preview-personal-storage-fixture',owners=new Map([[A,X],[B,Y]]);
  const registered=createPrivatePersonalStorage({roomId:room,storage:f.storage,
   resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
   resolveTransfer:()=>null,resolveCombatWear,resolveDeath,resolveRespawn,clock:f.clock,
-  resolveSeed:intent=>intent==='initialize_registered_target'?{intent,roomId:room,accountId:Y,verified:true,backpack:[]}:{intent,roomId:room,accountId:X,verified:true,backpack:[weapon]},
+  resolveSeed:intent=>intent==='initialize_registered_target'?{intent,roomId:room,accountId:Y,verified:true,backpack:targetBackpack}:{intent,roomId:room,accountId:X,verified:true,backpack:[weapon]},
   resolveItem:id=>id===weapon.item?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
  assert.equal((await registered.initialize('initialize_registered_weapon')).ok,true);
  assert.equal((await registered.setEquipment(A,{slot:'main-hand',index:0,revision:0})).ok,true);
@@ -698,4 +698,53 @@ test('opt-in atomic respawn commits actual inventory unlock and HP restoration o
  assert.equal((await final.join({sessionId:B,accountId:Y})).snapshot.health,500);
  assert.deepEqual((await final.tick()).respawned,[]);
  assert.equal((await f.registered.inspect(B)).revision,after.revision);
+});
+
+
+test('atomic lethal damage commits actual inventory drop and bound death ID, then respawns once',async()=>{
+ const targetItem={id:'target_carried_bat_001',item:'baseball-bat',quantity:1};
+ let approveDeath=false,approvedDeathId=null,approveRespawn=false;
+ const f=await registeredWeaponFixture({enrollTarget:true,targetBackpack:[targetItem],
+  resolveDeath:(id,room,context)=>{
+   if(!approveDeath||!context||context.accountId!==Y)return null;
+   return {roomId:room,deathId:id,accountId:Y,actorType:'player',registered:true,verified:true,
+    ...context.transition,selectedStackIds:[targetItem.id]};
+  },
+  resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===approvedDeathId})
+ });
+ const room=f.create(f.registered,false,true,0,true,true,true,true);
+ await joinTwo(room);
+ for(let i=0;i<6;i++){
+  f.at(40000+i*950);
+  assert.ok((await room.tick()).ok);
+  assert.equal((await room.attack(A,B)).health,500-83.25*(i+1));
+ }
+ const deathAt=40000+6*950;
+ f.at(deathAt);
+ assert.ok((await room.tick()).ok);
+ assert.equal((await room.attack(A,B)).reason,'room-quarantined');
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[targetItem]);
+ assert.equal((await f.registered.inspect(B)).revision,0);
+ const fresh=f.create(f.registered,false,true,1,true,true,true,true);
+ await joinTwo(fresh);
+ assert.equal((await fresh.readSnapshot(B)).snapshot.health,.5);
+ approveDeath=true;
+ const killed=await fresh.attack(A,B);
+ assert.equal(killed.ok,true);assert.equal(killed.downed,true);
+ const dead=await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B));
+ assert.match(dead.deathId,/^death_[0-9a-f-]{36}$/);
+ assert.equal(dead.deathAtMs,deathAt);
+ assert.equal(dead.revision,1);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ assert.equal((await fresh.readSnapshot(B)).snapshot.health,0);
+ assert.equal((await fresh.attack(A,B)).ok,false);
+ approvedDeathId=dead.deathId;approveRespawn=true;
+ const takeover=f.create(f.registered,false,true,2,true,true,true,true);
+ assert.equal((await takeover.join({sessionId:B,accountId:Y})).snapshot.health,0);
+ f.at(deathAt+5000);
+ assert.deepEqual((await takeover.tick()).respawned,[B]);
+ assert.equal((await takeover.readSnapshot(B)).snapshot.health,500);
+ assert.equal((await f.registered.inspect(B)).revision,2);
+ assert.deepEqual((await takeover.tick()).respawned,[]);
+ assert.equal((await f.registered.inspect(B)).revision,2);
 });
