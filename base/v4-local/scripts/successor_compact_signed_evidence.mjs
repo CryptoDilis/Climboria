@@ -2,9 +2,9 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
 import {keccak256} from './local_evidence_keccak.mjs';
-export const FILES=Object.freeze(['compact-bootstrap-execution.json','compact-bootstrap-receipts.json','compact-genesis-receipts.json','compact-binding-receipts.json','compact-holder-receipts.json']);
-const FIELDS=['schema','checkout','chainId','releaseStatus','report','bootstrap','genesis','binding','holder'];
-const DOMAIN='CLIMB_V4_LOCAL_COMPACT_EXECUTION_EVIDENCE_V1';
+export const FILES=Object.freeze(['compact-bootstrap-execution.json','compact-bootstrap-receipts.json','compact-genesis-receipts.json','compact-binding-receipts.json','compact-holder-receipts.json','compact-rotation-execution.json','compact-rotation-receipts.json']);
+const FIELDS=['schema','checkout','chainId','releaseStatus','report','bootstrap','genesis','binding','holder','rotationReport','rotationReceipts'];
+const DOMAIN='CLIMB_V4_LOCAL_COMPACT_EXECUTION_EVIDENCE_V2';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const hex=(x,n)=>typeof x==='string'&&x.length===n*2&&/^[0-9a-f]+$/.test(x)&&!/^0+$/.test(x);
 const addr=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/.test(x)&&BigInt(x)>65535n;
@@ -16,15 +16,15 @@ const codeHash=x=>{need(typeof x==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(x));ret
 const selector=s=>codeHash('0x'+Buffer.from(s,'ascii').toString('hex')).slice(0,10);
 const call=(sig,...args)=>selector(sig)+args.map(v=>word(BigInt(v)).slice(2)).join('');
 const lower=v=>typeof v==='string'?v.toLowerCase():v;
-const copy=files=>snapshotArray(files,5,5,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
+const copy=files=>snapshotArray(files,7,7,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
 function snapshot(doc){
  const x=snapshotStrings(doc,FIELDS);
- need(x.schema==='climb-v4-local-compact-signed-evidence-v1'&&hex(x.checkout,20)&&x.chainId==='31337'&&x.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&FIELDS.slice(4).every(k=>hex(x[k],32)),'INVALID_LOCAL_DOMAIN');
+ need(x.schema==='climb-v4-local-compact-signed-evidence-v2'&&hex(x.checkout,20)&&x.chainId==='31337'&&x.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&FIELDS.slice(4).every(k=>hex(x[k],32)),'INVALID_LOCAL_DOMAIN');
  return x;
 }
 export function evidenceBytes(doc){const x=snapshot(doc);return Buffer.from(DOMAIN+'\0'+JSON.stringify(FIELDS.map(k=>x[k])),'ascii');}
 export function evidenceId(doc){return sha(evidenceBytes(doc));}
-export function makeEvidence(checkout,files){const c=copy(files);return snapshot({schema:'climb-v4-local-compact-signed-evidence-v1',checkout,chainId:'31337',releaseStatus:'TESTNET_NO_GO_MAINNET_NO_GO',...Object.fromEntries(FIELDS.slice(4).map((k,i)=>[k,sha(c[i])]))});}
+export function makeEvidence(checkout,files){const c=copy(files);return snapshot({schema:'climb-v4-local-compact-signed-evidence-v2',checkout,chainId:'31337',releaseStatus:'TESTNET_NO_GO_MAINNET_NO_GO',...Object.fromEntries(FIELDS.slice(4).map((k,i)=>[k,sha(c[i])]))});}
 const labels=[
  ['compact-safe-singleton','compact-witness-factory','compact-epoch-verifier','compact-stage-verifier','compact-bootstrap-factory','reject-compact-missing-owner','reject-compact-swapped-owners','reject-compact-altered-initcode','compact-atomic-bootstrap','reject-compact-bootstrap-replay'],
  ['compact-genesis-V4ModularStakeFactoryLocal','compact-genesis-V4ModularDistributionFactoryLocal','compact-genesis-V4SpecializedGovernanceFactoryExperiment','compact-genesis-V4ModularBurnAwareLegacyFactoryLocal','compact-genesis-stage','compact-genesis-construction','reject-compact-genesis-wrong-finalization','compact-genesis-finalization','reject-compact-genesis-deploy-replay','reject-compact-genesis-finalize-replay'],
@@ -33,7 +33,7 @@ const labels=[
 const allocations=[106666666560000,71111111040000,53333333280000,35555555520000,177777777600000,159999999840000,106666666560000,88888888800000,59111111052000,17777777760000,8888888880000];
 const roles=['registry','principal','milestone','dao','attestation'];
 function semantic(x,c){
- const [b,br,gr,ar,hr]=c.map(v=>JSON.parse(v.toString('utf8')));
+ const [b,br,gr,ar,hr,rotation,rr]=c.map(v=>JSON.parse(v.toString('utf8')));
  const g=b.genesisExecution,a=b.bindingExecution,h=b.holderExecution;
  const reports=[b,g,a,h],groups=[br,gr,ar,hr];
  const scopes=['LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING','LOCAL_SYNTHETIC_CONSTRUCTION_AND_FINALIZATION_ONLY','LOCAL_SYNTHETIC_BINDING_AND_READ_ONLY_MOVEMENT_CHECKS','LOCAL_SYNTHETIC_HOLDER_MOVEMENT_ONLY'];
@@ -137,7 +137,99 @@ function semantic(x,c){
   last=after;
  }
  need(h.initialSupply===initial&&h.finalSupply===initial-100&&h.burnedBaseUnits===100&&h.reserveBalancesUnchanged===true&&h.syntheticMarketingImpersonation===true&&h.safeNonce===1&&equal(h.finalState,last));
+ // Rotation must continue the same fixture after the signed holder phase.
+ verifyRotation(x,b,g,h,br,hr,rotation,rr);
+
 }
+
+const rotationLabels=['reject-compact-rotation-marketing','reject-compact-rotation-reviewer',
+ 'reject-compact-rotation-witness','compact-rotation-nominate','reject-compact-rotation-early',
+ 'compact-rotation-invalidate','reject-compact-rotation-stale-consent','reject-compact-rotation-wrong-consent',
+ 'compact-rotation-execute','reject-compact-rotation-former-owner-quorum','reject-compact-rotation-stale-epoch',
+ 'compact-rotation-fresh-quorum'];
+const rawWord=(data,i)=>{const s=data.slice(10+64*i,74+64*i);need(/^[0-9a-f]{64}$/.test(s));return '0x'+s;};
+const asAddress=w=>{need(/^0x0{24}[0-9a-f]{40}$/.test(w));return '0x'+w.slice(-40);};
+function dynamicBytes(data,index){
+ const offset=Number(BigInt(rawWord(data,index)));
+ need(Number.isSafeInteger(offset)&&offset>=0&&offset%32===0&&offset*2+74<=data.length);
+ const start=10+offset*2,length=Number(BigInt('0x'+data.slice(start,start+64)));
+ need(Number.isSafeInteger(length)&&length>=0&&start+64+Math.ceil(length/32)*64<=data.length);
+ const end=start+64+length*2,padEnd=start+64+Math.ceil(length/32)*64;
+ need(/^0*$/.test(data.slice(end,padEnd)));
+ return {offset,length,data:'0x'+data.slice(start+64,end),padEnd};
+}
+function verifyRotation(x,b,g,h,br,hr,r,rows){
+ need(r?.schema==='climb-v4-local-compact-rotation-execution-v1'&&r.scope==='LOCAL_SYNTHETIC_POSTBINDING_ROTATION_ONLY'&&
+  r.authorization===false&&r.releaseStatus===x.releaseStatus&&r.receiptsSha256===x.rotationReceipts&&
+  r.transactionCount===12&&r.expectedReverts===8&&r.initialEpoch===1&&r.finalEpoch===2&&
+  r.initialSafeNonce===1&&r.finalSafeNonce===5&&r.replacementConsentVerified===true&&
+  r.reserveBalancesUnchanged===true&&r.legacyReserveInactive===true&&Array.isArray(rows)&&rows.length===12);
+ const zero=word(0),empty='0x'+'0'.repeat(320),marketing='0x0000000000000000000000000000000000100001';
+ // Anchor initial owner order and excluded roles to the successful bootstrap input.
+ const boot=br[8].transaction.input,owners=Array.from({length:5},(_,i)=>asAddress(rawWord(boot,2+i)));
+ need(owners.every(addr)&&new Set(owners).size===5);
+ const initcode=dynamicBytes(boot,7).data,suffix='0x00000000'+initcode.slice(-896);
+ const reviewer=asAddress(rawWord(suffix,2)),witness=asAddress(rawWord(suffix,5));
+ const old=[...owners].sort()[0],index=owners.indexOf(old),previous=index===0?'0x'+'0'.repeat(39)+'1':owners[index-1];
+ const ownerEncoding=xs=>'0x'+word(32).slice(2)+word(5).slice(2)+xs.map(a=>word(BigInt(a)).slice(2)).join('');
+ const initial=r.initialState,holder=h.finalState;
+ need(initial&&initial.nonce===1&&initial.epoch===1&&initial.serial===0&&initial.pending===empty&&
+  initial.owners===ownerEncoding(owners)&&initial.oldOwner===word(1)&&initial.newOwner===zero&&equal(initial.contexts,[0,0]));
+ const fixed={threshold:word(3),active:zero,token:word(BigInt(g.token)),enabled:word(1),supply:holder.supply,
+  burned:holder.burned,holderBalances:holder.balances,reserveBalances:holder.reserveBalances,legacyActive:zero,legacyPaid:zero};
+ const checkState=s=>need(s&&Object.entries(fixed).every(([k,v])=>equal(s[k],v)));
+ checkState(initial);
+ const exec=selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)');
+ const nom='scheduleRotation(uint256,address,address,address,uint256,uint256)',invalidate='invalidateAuthorization(uint256,uint256)';
+ const relayer=lower(br[8].transaction.from);
+ let last=initial,prev=hr[7].block,replacement,prefix,pending,ready,expiry;
+ for(let i=0;i<rows.length;i++){
+  const t=rows[i],tx=t.transaction,rc=t.receipt,block=t.block,e=t.expectedTransaction,rejected=rotationLabels[i].startsWith('reject-');
+  need(t.label===rotationLabels[i]&&rc.status===(rejected?'0x0':'0x1')&&t.submittedHash===rc.transactionHash&&t.submittedHash===tx.hash&&
+   rc.blockHash===block.hash&&tx.blockHash===block.hash&&rc.blockNumber===block.number&&tx.blockNumber===block.number&&
+   block.transactions.includes(t.submittedHash)&&block.parentHash===prev.hash&&BigInt(block.number)===BigInt(prev.number)+1n);
+  const stamp=Number(BigInt(block.timestamp)),previousTime=Number(BigInt(prev.timestamp));
+  need(stamp===(i===5?ready:previousTime+1)&&stamp>previousTime&&stamp<=previousTime+9*86400);
+  need(e&&lower(tx.from)===relayer&&lower(e.from)===relayer&&lower(tx.to)===b.wallet&&lower(e.to)===b.wallet&&
+   tx.input===e.data&&BigInt(tx.nonce)===BigInt(e.nonce)&&BigInt(tx.value)===0n&&BigInt(e.value)===0n&&
+   BigInt(tx.gas)===28000000n&&BigInt(e.gas)===28000000n&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&
+   t.inputKeccak===codeHash(tx.input)&&t.inputBytes===(tx.input.length-2)/2);
+  if(rejected)need(rc.contractAddress===null&&rc.logs.length===0);
+  need(tx.input.startsWith(exec)&&[1,3,4,5,6,7,8].every(k=>rawWord(tx.input,k)===zero));
+  const swap=[4,6,7,8].includes(i),target=swap?b.wallet:b.guard;
+  need(asAddress(rawWord(tx.input,0))===target);
+  const data=dynamicBytes(tx.input,2),sigs=dynamicBytes(tx.input,9);
+  need(data.offset===320&&sigs.offset===320+32+Math.ceil(data.length/32)*32&&sigs.length===195&&sigs.padEnd===tx.input.length);
+  for(let j=0;j<3;j++)need(['1b','1c'].includes(sigs.data.slice(2+130*j+128,2+130*j+130)));
+  const {before,after}=t.rotationState;
+  need(equal(before,last));checkState(before);checkState(after);
+  let expected=before;
+  if(i<=3){
+   const candidate=i===0?marketing:i===1?reviewer:i===2?witness:asAddress(rawWord(data.data,3));
+   need(data.data===call(nom,1,previous,old,candidate,previousTime,previousTime+3600));
+   if(i===3){
+    replacement=candidate;need(addr(replacement)&&!owners.includes(replacement)&&![marketing,reviewer,witness,b.wallet,b.guard,g.token].includes(replacement));
+    prefix=call('swapOwner(address,address,address)',previous,old,replacement)+word(1).slice(2);
+    ready=stamp+2*86400;expiry=ready+7*86400;
+    pending=codeHash(prefix)+word(BigInt(old)).slice(2)+word(BigInt(replacement)).slice(2)+word(ready).slice(2)+word(expiry).slice(2);
+    expected={...before,nonce:2,serial:1,contexts:[1,1],pending};
+   }
+  }else if(swap){
+   need(data.length===261&&data.data.startsWith(prefix));
+   const from=Number(BigInt('0x'+data.data.slice(266,330))),until=Number(BigInt('0x'+data.data.slice(330,394)));
+   need(until===from+3600&&from===(i===6?ready:previousTime)&&from<=stamp&&stamp<until&&until<=expiry&&
+    ['1b','1c'].includes(data.data.slice(-2))&&(i===4?stamp<ready:stamp>=ready));
+   if(i===8)expected={...before,nonce:4,epoch:2,pending:empty,owners:ownerEncoding(owners.map(a=>a===old?replacement:a)),oldOwner:zero,newOwner:word(1)};
+  }else{
+   const epoch=i===5||i===10?1:2;
+   need(data.data===call(invalidate,epoch,before.nonce));
+   if(i===5||i===11)expected={...before,nonce:before.nonce+1};
+  }
+  need(equal(after,expected));last=after;prev=block;
+ }
+ need(equal(r.finalState,last)&&last.nonce===5&&last.epoch===2&&last.pending===empty);
+}
+
 export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  const x=snapshot(doc),message=evidenceBytes(x),id=sha(message);
  need(hex(expectedId,32)&&id===expectedId,'EXTERNAL_EVIDENCE_MISMATCH');
@@ -147,5 +239,5 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  const sigs=snapshotArray(rows,3,3,r=>snapshotStrings(r,['key','signature'])),seen=new Set();
  for(const s of sigs){need(keys.includes(s.key)&&!seen.has(s.key)&&hex(s.signature,64),'INVALID_REVIEW_SIGNATURE');strictEd25519Signature(Buffer.from(s.signature,'hex'));const key=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),Buffer.from(s.key,'hex')]),format:'der',type:'spki'});need(verify(null,message,key,Buffer.from(s.signature,'hex')),'INVALID_REVIEW_SIGNATURE');seen.add(s.key);}
  semantic(x,c);
- return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:5,transactionCount:40,expectedReverts:22});
+ return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:7,transactionCount:52,expectedReverts:30});
 }
