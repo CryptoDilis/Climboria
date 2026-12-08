@@ -527,7 +527,7 @@ export function createPrivatePersonalStorage({
           !idOk(intentId) || !int(revision,0,Number.MAX_SAFE_INTEGER-1)) return deny('invalid-death-loot-intent');
       const account = owner(session);
       if (!account || (expected!==null && (expected.accountId!==account || !pointOk(expected.position) ||
-          !Number.isFinite(expected.health) || expected.health<=0))) return deny('storage-owner-unverified');
+          !Number.isFinite(expected.health) || expected.health<=0 || !timeOk(expected.observedAtMs)))) return deny('storage-owner-unverified');
       const drop = await tx.get(dropKey(deathId));
       const timestamp = clock();
       if (drop?.version !== 1 || drop.id !== deathId || drop.status !== 'open' ||
@@ -540,7 +540,7 @@ export function createPrivatePersonalStorage({
       }
       const verified = () => {
         const now = clock(), actor = resolveDeathClaim(session, intentId, ROOM, expected);
-        if(expected!==null && (actor?.health!==expected.health ||
+        if(expected!==null && (actor?.health!==expected.health || actor.observedAtMs!==expected.observedAtMs ||
            !['x','y','z'].every(axis=>actor?.position?.[axis]===expected.position[axis]))) return false;
         return owner(session) === account && timeOk(now) && now >= timestamp && now < drop.expiresAtMs &&
           actor?.roomId === ROOM && actor.serverId === session && actor.accountId === account &&
