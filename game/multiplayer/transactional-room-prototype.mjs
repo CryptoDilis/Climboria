@@ -17,8 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof atomicLootClaim!=='boolean'||(atomicLootClaim&&(!atomicInventoryDeath||typeof personalStorage?.claimDeathDropInTransaction!=='function'))||
     typeof atomicInventoryDeath!=='boolean'||(atomicInventoryDeath&&(!atomicInventoryRespawn||!requireRegisteredTarget||typeof personalStorage?.dropOnDeathInTransaction!=='function'))||
     typeof atomicInventoryRespawn!=='boolean'||(atomicInventoryRespawn&&(!requireInventoryLifecycleOnJoin||!roomFencing||typeof personalStorage?.respawnAfterDeathInTransaction!=='function'))||
     typeof requireInventoryLifecycleOnJoin!=='boolean'||(requireInventoryLifecycleOnJoin&&typeof personalStorage?.lifecycleSnapshotInTransaction!=='function')||
@@ -254,6 +255,37 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return {ok:true};
   });
  }
+ // Trusted authenticated caller supplies only intent identity and revision;
+ // position/health are taken from the serialized, durable room checkpoint.
+ function claimDeathLoot(sessionId,deathId,intentId,revision){
+  return enqueue(async()=>{
+   if(!atomicLootClaim)return deny('loot-claim-disabled');
+   const accountId=sessions.get(sessionId);
+   if(!accountId||!idOk(deathId)||!idOk(intentId)||!Number.isSafeInteger(revision)||revision<0||
+      revision>=Number.MAX_SAFE_INTEGER)return deny('invalid-loot-claim');
+   const local=snapshot(sessionId);
+   if(!local||local.downed||local.health<=0)return deny('inactive-fighter');
+   const settled=await store.runAccountEffect(accountId,epoch,revisions.get(accountId),async(tx,checkpoint)=>{
+    const health=checkpoint.version===1?checkpoint.hp:checkpoint.hpHundredths/100;
+    const position=checkpoint.movement.position;
+    if(health!==local.health||checkpoint.downedAt!==null||
+       !['x','y','z'].every(axis=>position[axis]===local.position[axis]))throw Error('Stale local loot claimant');
+    const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+    if(!matchesInventoryLifecycle(state,accountId,checkpoint))throw Error('Loot claimant lifecycle changed');
+    if(state.revision!==revision)return deny('storage-revision-changed');
+    const expected=Object.freeze({accountId,health,position:Object.freeze({...position})});
+    const result=await personalStorage.claimDeathDropInTransaction(tx,sessionId,deathId,intentId,revision,expected);
+    if(result?.ok){
+     const final=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+     if(!matchesInventoryLifecycle(final,accountId,checkpoint)||final.revision!==revision+1)
+      throw Error('Loot claimant authorization changed');
+    }
+    return result;
+   });
+   if(!settled.ok)return fail();
+   return settled.result;
+  },{fencedRead:true});
+ }
  function readSnapshot(sessionId){
   return enqueue(async()=>{
    const accountId=sessions.get(sessionId);
@@ -274,5 +306,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,reviewedForProduction:false});
 }
