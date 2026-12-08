@@ -232,3 +232,53 @@ test('read-only final guard validates unchanged rows and rolls back changed rows
  assert.equal((await store.saveBatch(rows,{epoch,skipUnchanged:true,validateFinal:true})).reason,'invalid-checkpoint-batch');
  assert.equal((await store.saveBatch(rows,{epoch,skipUnchanged:true,effect:async()=>true,validateFinal:async()=>true})).reason,'invalid-checkpoint-batch');
 });
+
+test('account-fenced checkpoint batches and effects reject missing, wrong and transferred grants',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,requireAccountFence:true});
+ const {epoch}=await store.acquireFence(0);
+ const owner={roomId,roomEpoch:epoch,sessionId:'session_1111111111111111'};
+ const a=(await fence.acquire(A,owner)).grant;
+ const b=(await fence.acquire(B,{...owner,sessionId:'session_2222222222222222'})).grant;
+ const initial=[A,B].map(accountId=>({accountId,expectedRevision:0,checkpoint:checkpoint(accountId)}));
+ assert.equal((await store.load(A,epoch)).reason,'account-fence-lost');
+ for(const accountGrants of [null,[a],[a,a],[a,{...b,roomEpoch:epoch+1}],[a,{...b,roomId:'wrong'}]]){
+  assert.equal((await store.saveBatch(initial,{epoch,accountGrants})).reason,'account-fence-lost');
+ }
+ assert.equal((await store.load(A,epoch,{accountGrant:a})).revision,0);
+ assert.ok((await store.saveBatch(initial,{epoch,accountGrants:[a,b]})).ok);
+ const next=initial.map(row=>({...row,expectedRevision:1}));
+ assert.deepEqual((await store.saveBatch(next,{epoch,accountGrants:[a,b],skipUnchanged:true})).revisions,{[A]:1,[B]:1});
+ assert.ok((await fence.transfer(b,{roomId:'other-arena',roomEpoch:1,sessionId:b.sessionId})).ok);
+ const mixed=[{...next[0],checkpoint:{...next[0].checkpoint,hp:490}},next[1]];
+ assert.equal((await store.saveBatch(mixed,{epoch,accountGrants:[a,b],skipUnchanged:true})).reason,'account-fence-lost');
+ assert.equal((await store.load(A,epoch,{accountGrant:a})).checkpoint.hp,495);
+ assert.equal((await store.load(B,epoch,{accountGrant:b})).reason,'account-fence-lost');
+ let effects=0;
+ const effect=async()=>{effects++;return {ok:true}};
+ assert.equal((await store.runAccountEffect(B,epoch,1,effect,{accountGrant:b})).reason,'account-fence-lost');
+ assert.equal((await store.runAccountEffect(A,epoch,1,effect)).reason,'account-fence-lost');
+ assert.equal(effects,0);
+ assert.ok((await store.runAccountEffect(A,epoch,1,effect,{accountGrant:a})).ok);
+ assert.equal(effects,1);
+ await store.acquireFence(epoch);
+ assert.equal((await store.load(A,epoch+1,{accountGrant:a})).reason,'account-fence-lost');
+});
+test('account fence final check rolls back effects and checkpoints if ownership changes within transaction',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,requireAccountFence:true});
+ const {epoch}=await store.acquireFence(0);
+ const a=(await fence.acquire(A,{roomId,roomEpoch:epoch,sessionId:'session_1111111111111111'})).grant;
+ const initial={accountId:A,expectedRevision:0,checkpoint:checkpoint()};
+ assert.ok((await store.saveBatch([initial],{epoch,accountGrants:[a]})).ok);
+ const corrupt=async tx=>{
+  await tx.put('game:account-fence:v1:'+A,{version:1,accountId:A,generation:a.generation+1,owner:null});
+  return true;
+ };
+ assert.equal((await store.saveBatch([{...initial,expectedRevision:1,checkpoint:{...checkpoint(),hp:490}}],{epoch,accountGrants:[a],effect:corrupt})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(A,epoch,{accountGrant:a})).checkpoint.hp,495);
+ assert.equal((await store.runAccountEffect(A,epoch,1,async tx=>{await corrupt(tx);return {ok:true}},{accountGrant:a})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(A,epoch,{accountGrant:a})).revision,1);
+});
