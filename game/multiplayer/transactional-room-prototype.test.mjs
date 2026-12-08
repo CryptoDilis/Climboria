@@ -508,7 +508,7 @@ test('inventory admission rejects missing ownership and mismatched death state',
  const f=await registeredWeaponFixture();
  const missing=f.create(f.registered,false,false,undefined,false,true);
  assert.equal((await missing.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
- const inconsistent={...f.registered,lifecycleSnapshotInTransaction:async()=>({accountId:X,revision:1,deathId:'death_mismatch_0001'})};
+ const inconsistent={...f.registered,lifecycleSnapshotInTransaction:async()=>({accountId:X,revision:1,deathId:'death_mismatch_0001',deathAtMs:40000})};
  const room=f.create(inconsistent,false,false,undefined,false,true);
  assert.equal((await room.join({sessionId:A,accountId:X})).reason,'room-quarantined');
  const recovered=f.create(f.registered,false,false,undefined,false,true);
@@ -538,4 +538,29 @@ test('inventory admission rejects downed HP with an alive inventory after takeov
  const fresh=f.create(f.registered,false,true,1,true,true);
  assert.equal((await fresh.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
  assert.equal((await first.readSnapshot(B)).reason,'room-quarantined');
+});
+
+
+test('downed HP admission requires the same durable inventory death timestamp',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const first=f.create(null,false,true,0);
+ await joinTwo(first);
+ for(let i=0;i<100;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ const downedAt=40000+99*950;
+ const projection=deathAtMs=>({...f.registered,lifecycleSnapshotInTransaction:async()=>({
+  accountId:Y,revision:1,deathId:'death_fixture_target_001',deathAtMs
+ })});
+ const wrong=f.create(projection(downedAt-1),false,true,1,true,true);
+ assert.equal((await wrong.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ const missing=f.create(projection(undefined),false,true,2,true,true);
+ assert.equal((await missing.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ const matching=f.create(projection(downedAt),false,true,3,true,true);
+ const result=await matching.join({sessionId:B,accountId:Y});
+ assert.equal(result.ok,true);
+ assert.equal(result.snapshot.health,0);
+ assert.equal(result.snapshot.respawnAtMs,downedAt+5000);
 });
