@@ -128,7 +128,10 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         report["holderExecution"]=execute_holders(node,report,report["genesisExecution"],report["bindingExecution"],directory)
         # Separate evidence until the postbinding receipt verifier is qualified.
         from successor_compact_rotation_execution import run as execute_rotation
-        execute_rotation(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],directory)
+        rotation=execute_rotation(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],directory)
+        # Keep policy qualification separate from the frozen signed compact V2 package.
+        from successor_compact_governance_execution import run as execute_governance
+        execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
