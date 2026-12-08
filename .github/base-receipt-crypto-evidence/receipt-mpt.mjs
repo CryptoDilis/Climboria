@@ -196,3 +196,35 @@ export function inspectReportedMessagePasserAccount(stateRoot,accountRlp,proof){
   reportedMessagePasserCodeHash:"0x"+codeHash.toString("hex"),
   messagePasserDeploymentVerified:false,authenticatedCheckpointVerified:false,executable:false});
 }
+
+// Generic nonzero storage inclusion under a caller-reported state root.
+// No deployment, proxy implementation, slot semantics, or L1 finality is inferred.
+export function inspectReportedAccountStorageProof(expected,evidence){
+ const s=structuredClone({expected,evidence}),e=s.expected,p=s.evidence;
+ if(!e||!p||typeof e!=="object"||typeof p!=="object"||Array.isArray(e)||Array.isArray(p))fail();
+ const root=hex(e.stateRoot,32),address=hex(e.address,20),code=hex(e.codeHash,32),slot=hex(e.slot,32);
+ if(root.length!==32||address.length!==20||code.length!==32||slot.length!==32||
+    root.equals(Buffer.alloc(32))||address.equals(Buffer.alloc(20))||code.equals(Buffer.alloc(32))||
+    code.equals(hash(Buffer.alloc(0))))fail();
+ if(typeof e.value!=="string"||!/^0x[1-9a-f][0-9a-f]{0,63}$/.test(e.value))fail();
+ let scalar=e.value.slice(2);if(scalar.length%2)scalar="0"+scalar;
+ const bytes=Buffer.from(scalar,"hex");
+ const encodedValue=bytes.length===1&&bytes[0]<128?bytes:Buffer.concat([Buffer.from([128+bytes.length]),bytes]);
+ const fields=decode(hex(p.accountRlp,160)).children;
+ if(!fields||fields.length!==4)fail();
+ for(const i of [0,1]){
+  const b=fields[i].bytes;
+  if(!b||b.length>(i===0?8:32)||(b.length&&b[0]===0))fail();
+ }
+ const storageRoot=fields[2].bytes,codeHash=fields[3].bytes;
+ if(storageRoot?.length!==32||storageRoot.equals(Buffer.alloc(32))||!codeHash?.equals(code))fail();
+ const hx=b=>"0x"+b.toString("hex");
+ verifyPath(e.stateRoot,hx(hash(address)),p.accountRlp,p.accountProof);
+ verifyPath(hx(storageRoot),hx(hash(slot)),hx(encodedValue),p.storageProof);
+ return Object.freeze({reportedAccountPathMatches:true,reportedStoragePathMatches:true,
+  reportedStateRoot:e.stateRoot,reportedAccountAddress:e.address,reportedAccountCodeHash:e.codeHash,
+  reportedStorageRoot:hx(storageRoot),reportedStorageSlot:e.slot,reportedStorageValue:e.value,
+  accountDeploymentVerified:false,storageSlotSemanticsVerified:false,l1StateRootAuthenticated:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
