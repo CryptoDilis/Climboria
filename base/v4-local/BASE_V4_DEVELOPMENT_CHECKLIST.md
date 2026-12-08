@@ -457,3 +457,28 @@ Latest previous head d50067f7a1914351a656bb9ceb5a3fc7fdd39f84 / CI 48019396057 j
 
 ### Hardened local evidence qualification verified — 2026-12-09 PHT
 Exact head `6f55fa2b5ca073ebdbcce320077bbe7afe3c7ba5`, checkout `9364d6fffcb5067730da15d61130cf3a1447bbe2`, [CI 48107368984](https://github.com/CryptoDilis/Climboria/actions/runs/48107368984), job 147622662954 SUCCESS. Actual logs: 479 Foundry across 54 suites, 27 V6 +20 V3 +8 distribution +8 legacy signed cases =63, zero failures/skips in these suites. All 219 local receipts counted, 96 expected reverts; four extra legacy read-only observations not receipts. All four downloaded ZIP archive digests matched GitHub metadata and CRC checks passed (16190327133, 16189483885, 16189303434, 16189259574). Separately reconstructed four evidence messages, verified all 29 file hashes and all 12 Ed25519 signatures against bundled synthetic public keys. No independent reviewer identity or public inclusion inferred. Review packet freeze commit `4525ba1c8101fd9a6268e8ac17d704dcf224f73e` records exact archive digests, evidence IDs and reviewer focus. Recounted the explicit consolidated A–D checklist directly: 40 checked and 12 unchecked = 40/52 (76.92%); historical 57/89 (64.04%) remains unreconciled with a source-row crosswalk, no historical count promotion. Next: identify exact historical 89-row source, crosswalk without deleting or marking unresolved rows complete, seek independent adversarial review of frozen candidate, qualify production custody/economics/source/provider/network and explicit authorization. Documentation commits do not alter qualified code, but any newer checkout requires its own evidence. No merge, public deployment, real funds, canonical contract/pin change or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+
+### Checklist provenance reconciliation and independent review gate — 2026-12-09 PHT
+Latest documentation head `c7dca6b3d7f0464f399c736ef97e9a72c2c93525` [CI 48110852594](https://github.com/CryptoDilis/Climboria/actions/runs/48110852594), job 147635148453 SUCCESS; job-step summaries confirm local genesis, compiler-size experiment and all four signed evidence gates passed. Exact hardened review freeze remains 6f55fa2 / CI 48107368984 with previously downloaded and verified archive inventory. PR #1370 open/draft, mergeable, not merged; review list empty at inspection. No independent review approval claimed.
+
+**Source-row accounting:** Inspected exact branch tree (not truncated), root README, Base coordination README, V4 README, V3 ten-AI checklist, release gates, production specification, and 120 commits in the consolidated checklist's path history (two pages). Earliest committed consolidated checklist `dec022a9e400efb270be852136400d5626fa3473` dated 2026-12-01 has 12 checked and 15 unchecked rows (27). Its original A/B/C/D counts are 5/7, 4/8, 3/7, 0/5. Current explicit A–D rows are 5/7, 28/31, 7/9, 0/5 =40/52. The earlier prebinding/bootstrap row and two pending mock-liquidity rows were subsequently addressed in expanded local verification rows; do not equate those grouped changes to closure of individual historical master requirements. The historical 57/89 tally remains an unreconciled earlier reported metric; original full 89-row source not located in the inspected material or retrieved prior context. Do not fabricate missing rows, infer 32 open row identities, discard this historical tally, or report 76.92% as overall production readiness.
+
+**Traceable current open groups and next evidence (no promotion):**
+
+| ID | Current source row | Required closure evidence |
+|---|---|---|
+| A6 | Production vesting/calendar/beneficiaries, programs, marketing, governance | Owner-approved exact terms, eligible roles/beneficiaries, conflict review, frozen production manifest |
+| A7 | Fee burning policy | Explicit approved decision and compatible fee accounting; no automatic deduction introduced |
+| B29 | Actual migration source and claims | Authenticated cutoff, finalized source history, entitlements, destination control, claims/appeal record |
+| B30 | Independent custody and recovery | Distinct accountable human roles, key control/recovery drills, conflict and journal evidence |
+| B31 | Independent final candidate review | Exact frozen checkout and artifact reproduction, findings, remediation/re-review, separate network decisions |
+| C6 | Actual liquidity custody architecture | Provider-specific reviewed adapter, independently verified lock/re-lock, bounded approvals and fee/range policy |
+| C7 | Actual funding and liquidity policy | Approved provider/pool, quote asset/funding, slippage, tranche and renewal terms; no LP created |
+| D1 | Production qualification | Chain-specific manifest, bytecode, constraints, plan, custody/monitoring and review |
+| D2 | Authorization, DEX, funding | Verified DEX readiness, actual approved funding and explicit owner decision; preserve CP-only gameplay |
+| D3 | Sepolia | Separate GO and verified deployment, only after prerequisites |
+| D4 | Mainnet | Separate GO and verified deployment, only after prerequisites |
+| D5 | Metadata and transparency | Actual finalized CA and official metadata/logo/transparency after release |
+
+IDs are labels for current grouped requirements, not recovered historical IDs. Liquidity IDs denote the two open rows at positions six and seven in section C (two subsequent checked rows retained). Next obtain original 89-item source if available, perform explicit row-level crosswalk without resetting any gates; obtain independent review of frozen candidate and actual production qualification evidence. No public deployment, real funds, merge, canonical source/pin changes or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
