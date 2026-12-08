@@ -278,3 +278,52 @@ export function inspectReportedBaseJovianSignedOutput(expected,evidence,profile,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,
   providerIndependenceVerified:false,executionReady:false,executable:false});
 }
+
+// Static configuration snapshot only; runtime activation overrides are not verified.
+// Pinned Base ChainConfig::MAINNET and DenimTimestampSchedule.
+const MAINNET_GENESIS_TIME=1686789347n,BERYL_START=1782410400n,COBALT_START=1790791200n,DENIM_START=1793901600n;
+const DENIM_FIRST_HEIGHT=(DENIM_START-MAINNET_GENESIS_TIME+1n)/2n;
+const DENIM_FIRST_MILLIS=(MAINNET_GENESIS_TIME+DENIM_FIRST_HEIGHT*2n)*1000n;
+export function describePinnedBaseTimestamp(blockNumber){
+ quantity(blockNumber,8);
+ const height=BigInt(blockNumber);
+ const subsecond=height>=DENIM_FIRST_HEIGHT;
+ const millis=subsecond?DENIM_FIRST_MILLIS+(height-DENIM_FIRST_HEIGHT)*200n:(MAINNET_GENESIS_TIME+height*2n)*1000n;
+ // Reject overflow instead of modeling saturated arithmetic as a meaningful timestamp.
+ if(millis>0xffffffffffffffffn)fail();
+ return Object.freeze({blockNumber,staticExpectedTimestamp:"0x"+(millis/1000n).toString(16),
+  staticExpectedMillisPart:Number(millis%1000n),staticDenimHeight:"0x"+DENIM_FIRST_HEIGHT.toString(16),
+  staticSubsecondSchedule:subsecond,sourceCommit:"8ab2a3f18bfb969da43708b889d528a5669c39a5",
+  effectiveForkActivationVerified:false,headerForkVerified:false,authenticatedCheckpointVerified:false,
+  executionReady:false,executable:false});
+}
+// Strict selected header rules under the pinned static schedule, through Cobalt only.
+// Denim needs a separate metadata-aware ancestry verifier: same-second blocks are valid.
+export function inspectReportedBaseStaticPreDenimSignedOutput(expected,evidence,profile,rawTransaction,transactionProof,receiptProof,descendants,output){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,descendants,output});
+ const signed=inspectReportedBaseSignedOutput(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof,s.descendants,s.output);
+ const entries=[{layout:profile,header:s.evidence.canonicalBlock},...s.descendants];
+ let endpointFork;
+ for(const {layout,header} of entries){
+  const schedule=describePinnedBaseTimestamp(header.number),timestamp=BigInt(header.timestamp);
+  if(schedule.staticSubsecondSchedule||schedule.staticExpectedTimestamp!==header.timestamp||
+     timestamp<ISTHMUS_START||layout!=="21-field"||header.requestsHash!==EMPTY_EXECUTION_REQUESTS_HASH||
+     header.excessBlobGas!=="0x0"||header.blockAccessListHash!=null||header.slotNumber!=null)fail();
+  const jovian=timestamp>=JOVIAN_START;
+  const extra=data(header.extraData,jovian?17:9);
+  if(extra[0]!==Number(jovian)||extra.readUInt32BE(1)===0||extra.readUInt32BE(5)===0||
+     (!jovian&&header.blobGasUsed!=="0x0"))fail();
+  endpointFork=timestamp>=COBALT_START?"cobalt":timestamp>=BERYL_START?"beryl":timestamp>=AZUL_START?"azul":jovian?"jovian":"isthmus";
+ }
+ const endpoint=entries.at(-1).header;
+ if(endpoint.withdrawalsRoot!==signed.reportedMessagePasserStorageRoot)fail();
+ return Object.freeze({...signed,reportedStaticPreDenimSelectedRulesMatch:true,
+  reportedStaticTimestampScheduleMatches:true,reportedEndpointWithdrawalsRootMatchesAccount:true,
+  staticEndpointForkLabel:endpointFork,sourceCommit:"8ab2a3f18bfb969da43708b889d528a5669c39a5",
+  effectiveForkActivationVerified:false,daFootprintVerified:false,baseFeeTransitionVerified:false,
+  headerForkVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
