@@ -777,3 +777,24 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.equal((await f.registered.inspect(B)).revision,2);
  assert.equal((await f.registered.inspect(A)).backpack.stacks.filter(stack=>stack.id===targetItem.id).length,1);
 });
+
+
+test('protected fenced idle ticks avoid writes but still quarantine on inventory ownership revocation',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const room=f.create(f.registered,false,true,0,true,true,true,true,true);
+ await joinTwo(room);
+ const before=f.storage.writeCount();
+ for(let i=1;i<=10;i++){
+  f.at(40000+i*100);
+  assert.ok((await room.tick()).ok);
+ }
+ assert.equal(f.storage.writeCount(),before);
+ f.owners.delete(B);
+ f.at(41100);
+ assert.equal((await room.tick()).reason,'room-quarantined');
+ assert.equal(f.storage.writeCount(),before);
+ f.owners.set(B,Y);
+ const recovered=f.create(f.registered,false,true,1,true,true,true,true,true);
+ await joinTwo(recovered);
+ assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
+});
