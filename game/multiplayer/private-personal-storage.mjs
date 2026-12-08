@@ -419,8 +419,15 @@ export function createPrivatePersonalStorage({
     });
   }
 
-  function deathProof(deathId) {
-    const proof = resolveDeath?.(deathId, ROOM);
+  function deathProof(deathId, expected = null) {
+    // Private composed callers can supply authoritative transition facts to
+    // the existing trusted proof resolver. Never source them from a packet.
+    const context = expected?.transition ? Object.freeze({
+      accountId: expected.accountId, revision: expected.revision,
+      transition: Object.freeze({ atMs: expected.transition.atMs, cause: expected.transition.cause,
+        position: Object.freeze({ ...expected.transition.position }) })
+    }) : undefined;
+    const proof = resolveDeath?.(deathId, ROOM, context);
     if (proof?.roomId !== ROOM || proof.deathId !== deathId || proof.verified !== true ||
         proof.actorType !== 'player' || proof.registered !== true || !idOk(proof.accountId) || !DEATH_CAUSES.has(proof.cause) ||
         !pointOk(proof.position) || !timeOk(proof.atMs) || !Array.isArray(proof.selectedStackIds) ||
@@ -442,7 +449,7 @@ export function createPrivatePersonalStorage({
   // the entire outer transaction on denial or error; never expose to clients.
   async function dropOnDeathInTransaction(tx, deathId, expected = null) {
       if (unavailable || !idOk(deathId)) return deny('invalid-death-loot-intent');
-      const proof = deathProof(deathId);
+      const proof = deathProof(deathId, expected);
       const timestamp = clock();
       if (!proof || !timeOk(timestamp) || proof.atMs > timestamp ||
           !timeOk(proof.atMs + DEATH_RECOVERY_MS)) return deny('death-loot-proof-denied');
@@ -479,7 +486,7 @@ export function createPrivatePersonalStorage({
         backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
       await tx.put(dropKey(deathId), drop);
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
-      if (JSON.stringify(deathProof(deathId)) !== JSON.stringify(proof)) throw Error('Death proof changed');
+      if (JSON.stringify(deathProof(deathId, expected)) !== JSON.stringify(proof)) throw Error('Death proof changed');
       return { ok: true, deathId, status, expiresAtMs, droppedStacks: dropped.length };
   }
 
