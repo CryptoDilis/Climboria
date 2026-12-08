@@ -36,9 +36,9 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin});
- return {storage,create,at:n=>{now=n}};
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin,atomicInventoryRespawn});
+ return {storage,create,clock,at:n=>{now=n}};
 }
 async function joinTwo(room){
  assert.ok((await room.join({sessionId:A,accountId:X})).ok);
@@ -57,13 +57,13 @@ test('durable hit commit completes before acknowledgement or observable snapshot
  assert.equal((await snapshot).snapshot.health,495);
  assert.equal(room.reviewedForProduction,false);
 });
-async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false}={}){
+async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false,resolveDeath=null,resolveRespawn=null}={}){
  const f=fixture(),weapon={id:'registered_baseball_bat',item:'baseball-bat',quantity:1,enhancementLevel:15,
   ...(durability===undefined?{}:{durability})};
  const room='preview-personal-storage-fixture',owners=new Map([[A,X],[B,Y]]);
  const registered=createPrivatePersonalStorage({roomId:room,storage:f.storage,
   resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
-  resolveTransfer:()=>null,resolveCombatWear,
+  resolveTransfer:()=>null,resolveCombatWear,resolveDeath,resolveRespawn,clock:f.clock,
   resolveSeed:intent=>intent==='initialize_registered_target'?{intent,roomId:room,accountId:Y,verified:true,backpack:[]}:{intent,roomId:room,accountId:X,verified:true,backpack:[weapon]},
   resolveItem:id=>id===weapon.item?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
  assert.equal((await registered.initialize('initialize_registered_weapon')).ok,true);
@@ -659,4 +659,43 @@ test('bound downed identity rejects same-timestamp replacement on read and takeo
  deathId=original;
  const recovered=f.create(projection,false,true,3,true,true);
  assert.equal((await recovered.join({sessionId:B,accountId:Y})).snapshot.health,0);
+});
+
+
+test('opt-in atomic respawn commits actual inventory unlock and HP restoration once after takeover',async()=>{
+ const deathId='death_atomic_respawn_001',downedAt=40000+99*950;
+ let approved=false;
+ const f=await registeredWeaponFixture({enrollTarget:true,
+  resolveDeath:id=>({roomId:'preview-personal-storage-fixture',deathId:id,accountId:Y,
+   actorType:'player',registered:true,verified:true,cause:'pvp',position:{x:200,y:0,z:20},atMs:downedAt,selectedStackIds:[]}),
+  resolveRespawn:id=>({roomId:'preview-personal-storage-fixture',deathId:id,accountId:Y,verified:approved})
+ });
+ const first=f.create(null,false,true,0);
+ await joinTwo(first);
+ for(let i=0;i<100;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ assert.ok((await f.registered.dropOnDeath(deathId)).ok);
+ const downed=f.create(f.registered,false,true,1,true,true,true);
+ assert.equal((await downed.join({sessionId:B,accountId:Y})).snapshot.health,0);
+ f.at(downedAt+5000);
+ assert.equal((await downed.tick()).reason,'room-quarantined');
+ const before=await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B));
+ assert.equal(before.deathId,deathId);
+ approved=true;
+ const recovered=f.create(f.registered,false,true,2,true,true,true);
+ assert.equal((await recovered.join({sessionId:B,accountId:Y})).snapshot.health,0);
+ assert.deepEqual((await recovered.tick()).respawned,[B]);
+ assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
+ const after=await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B));
+ assert.equal(after.deathId,null);
+ assert.equal(after.revision,before.revision+1);
+ assert.deepEqual((await recovered.tick()).respawned,[]);
+ assert.equal((await f.registered.inspect(B)).revision,after.revision);
+ const final=f.create(f.registered,false,true,3,true,true,true);
+ assert.equal((await final.join({sessionId:B,accountId:Y})).snapshot.health,500);
+ assert.deepEqual((await final.tick()).respawned,[]);
+ assert.equal((await f.registered.inspect(B)).revision,after.revision);
 });
