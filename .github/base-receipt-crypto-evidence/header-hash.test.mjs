@@ -388,3 +388,47 @@ for(const [name,mutate] of [
 ])test("signed output rejects "+name,()=>{
  const x=signedOutputFixture();mutate(x);assert.throws(()=>signedOutput(x),/Invalid (receipt trie proof|reported Base header)/);
 });
+
+import {inspectReportedAccountStorageProof} from "./receipt-mpt.mjs";
+function storageFixture(value="0x80",accountMutate=()=>{},keyAddress=a("3"),keySlot=h("4")){
+ const address=a("3"),slot=h("4"),codeHash=h("b");
+ const storageNode=encode([Buffer.concat([Buffer.from([0x20]),digest(rawBytes(keySlot))]),encode(qbytes(BigInt(value)))]);
+ const storageRoot=digest(storageNode);
+ const fields=[qbytes(1),qbytes(0),storageRoot,rawBytes(codeHash)];accountMutate(fields);
+ const account=encode(fields);
+ const accountNode=encode([Buffer.concat([Buffer.from([0x20]),digest(rawBytes(keyAddress))]),account]);
+ return {expected:{stateRoot:rawHex(digest(accountNode)),address,slot,codeHash,value},
+ evidence:{accountRlp:rawHex(account),accountProof:[rawHex(accountNode)],storageProof:[rawHex(storageNode)]}};
+}
+const storageInspect=x=>inspectReportedAccountStorageProof(x.expected,x.evidence);
+for(const value of ["0x1","0x7f","0x80","0x"+"ff".repeat(32)])test("reported nonzero storage inclusion "+value,()=>{
+ const x=storageFixture(value),r=storageInspect(x);
+ assert.equal(r.reportedAccountPathMatches,true);assert.equal(r.reportedStoragePathMatches,true);
+ assert.equal(r.reportedStorageValue,value);assert.equal(r.reportedStorageSlot,x.expected.slot);
+ for(const flag of ["accountDeploymentVerified","storageSlotSemanticsVerified","l1StateRootAuthenticated","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["different state root",x=>x.expected.stateRoot=h("f")],
+ ["different account",x=>x.expected.address=a("4")],
+ ["different code hash",x=>x.expected.codeHash=h("f")],
+ ["different slot",x=>x.expected.slot=h("5")],
+ ["different value",x=>x.expected.value="0x81"],
+ ["zero value unsupported",x=>x.expected.value="0x0"],
+ ["leading zero",x=>x.expected.value="0x080"],
+ ["value overflow",x=>x.expected.value="0x1"+"00".repeat(32)],
+ ["short slot",x=>x.expected.slot="0x04"],
+ ["missing account proof",x=>x.evidence.accountProof=[]],
+ ["missing storage proof",x=>x.evidence.storageProof=[]],
+ ["extra storage proof",x=>x.evidence.storageProof.push(x.evidence.storageProof[0])],
+ ["swapped proofs",x=>{[x.evidence.accountProof,x.evidence.storageProof]=[x.evidence.storageProof,x.evidence.accountProof];}]
+])test("reported storage rejects "+name,()=>{const x=storageFixture();mutate(x);assert.throws(()=>storageInspect(x),/Invalid receipt trie proof/);});
+test("reported storage rejects account with invalid nonce under matching root",()=>{
+ assert.throws(()=>storageInspect(storageFixture("0x80",f=>f[0]=Buffer.from([0]))),/Invalid receipt trie proof/);
+});
+test("reported storage rejects unrelated account path under matching root",()=>{
+ assert.throws(()=>storageInspect(storageFixture("0x80",()=>{},a("4"))),/Invalid receipt trie proof/);
+});
+test("reported storage rejects unrelated slot under matching storage root",()=>{
+ assert.throws(()=>storageInspect(storageFixture("0x80",()=>{},a("3"),h("5"))),/Invalid receipt trie proof/);
+});
