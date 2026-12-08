@@ -681,3 +681,61 @@ for(const [name,mutate] of [
  ["over limit",x=>x.entries=Array(130).fill(x.entries[0])],
  ["individually valid unlinked header",x=>{const y=denimFixture(1);x.entries[1]={header:y.b,rawTransaction:y.raw,proof:y.proof};}]
 ])test("Denim ancestry rejects "+name,()=>{const x=denimChain();mutate(x);assert.throws(()=>denimAncestry(x),/Invalid (receipt trie proof|reported Base header)/);});
+
+import {inspectReportedBaseStaticDenimSignedOutput} from "./header-hash.mjs";
+function denimSignedOutputFixture(count=6){
+ const x=signedFixture(),e=x.f.evidence,b=e.canonicalBlock;
+ const entries=[];
+ const first=denimFixture(0);
+ const metadata=rawBytes(first.raw);
+ const txLeaf=encode([Buffer.from([0x30]),rawBytes(x.raw)]);
+ const metadataLeaf=encode([Buffer.from([0x31]),metadata]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(txLeaf);branch[0]=digest(metadataLeaf);
+ const root=encode(branch);
+ b.number=first.b.number;b.timestamp=first.b.timestamp;b.requestsHash=emptyRequests;b.extraData=first.b.extraData;
+ b.transactionsRoot=rawHex(digest(root));
+ b.transactions.push(rawHex(digest(metadata)));
+ e.transaction.blockNumber=e.receipt.blockNumber=b.number;
+ b.stateRoot=outputVector.stateRoot;b.withdrawalsRoot=h("a");reseal(x.f);
+ x.tp=[rawHex(root),rawHex(txLeaf)];
+ entries.push({header:b,rawTransaction:first.raw,proof:[rawHex(root),rawHex(metadataLeaf)]});
+ for(let i=1;i<count;i++){
+  const y=denimFixture(i,(_,header)=>{
+   header.parentHash=entries[i-1].header.hash;
+   header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  });
+  entries.push({header:y.b,rawTransaction:y.raw,proof:y.proof});
+ }
+ const last=entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ x.entries=entries;
+ x.output={version:h("0"),blockNumber:last.number,blockHash:last.hash,stateRoot:last.stateRoot,
+  messagePasserStorageRoot:h("a"),accountRlp:outputVector.accountRlp,accountProof:[...outputVector.accountProof],
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))};
+ return x;
+}
+const denimSignedOutput=x=>inspectReportedBaseStaticDenimSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const count of [1,6])test("Denim signed output binds metadata and receipt across "+count+" headers",()=>{
+ const x=denimSignedOutputFixture(count),r=denimSignedOutput(x);
+ for(const flag of ["reportedStaticDenimSignedOutputMatches","reportedStaticDenimAncestryMatches","reportedSignedCommitmentsMatch","reportedOutputRootMatches","reportedMessagePasserAccountPathMatches","reportedEndpointWithdrawalsRootMatchesAccount"])assert.equal(r[flag],true);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ assert.equal(r.reportedAncestryDistance,count-1);
+ for(const flag of ["effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing metadata proof",x=>x.entries[0].proof=[]],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["missing transaction proof",x=>x.tp=[]],
+ ["missing endpoint account proof",x=>x.output.accountProof=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["wrong output block",x=>x.output.blockHash=h("f")],
+ ["wrong output version",x=>x.output.version=h("1")],
+ ["wrong storage root",x=>x.output.messagePasserStorageRoot=h("f")],
+ ["different reported endpoint",x=>x.f.evidence.finalizedBlock.hash=h("f")],
+ ["missing intermediate",x=>x.entries.splice(2,1)],
+ ["unrelated valid metadata chain",x=>{const y=denimChain();x.entries=y.entries;x.f.evidence.finalizedBlock=y.endpoint;}]
+])test("Denim signed output rejects "+name,()=>{
+ const x=denimSignedOutputFixture();mutate(x);assert.throws(()=>denimSignedOutput(x),/Invalid (receipt trie proof|reported Base header)/);
+});
