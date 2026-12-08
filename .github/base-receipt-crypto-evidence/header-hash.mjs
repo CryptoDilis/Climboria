@@ -1,7 +1,7 @@
 // Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
 import {keccak_256} from "@noble/hashes/sha3";
 import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
-import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature} from "./receipt-mpt.mjs";
+import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature,inspectReportedMessagePasserAccount} from "./receipt-mpt.mjs";
 function fail(){throw Error("Invalid reported Base header");}
 function data(value,width,exact=true){
  if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
@@ -154,4 +154,31 @@ export function inspectReportedBaseSignedAncestry(expected,evidence,profile,rawT
   transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,
   providerIndependenceVerified:false,executionReady:false,executable:false});
+}
+
+// Candidate v0 output commitment, not an authenticated L1 output proposal.
+// Bind the account path to the endpoint header, not the earlier receipt header.
+export function inspectReportedBaseOutputRoot(expected,evidence,profile,descendants,output){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,descendants,output});
+ const ancestry=inspectReportedBaseHeaderAncestry(s.expected,s.evidence,profile,s.descendants);
+ const endpoint=s.descendants.length?s.descendants.at(-1).header:s.evidence.canonicalBlock;
+ const o=s.output;
+ if(!o||typeof o!=="object"||Array.isArray(o)||o.version!=="0x"+"00".repeat(32)||
+    o.blockNumber!==endpoint.number||o.blockHash!==ancestry.reportedAncestryEndpointHash||
+    o.stateRoot!==endpoint.stateRoot)fail();
+ const account=inspectReportedMessagePasserAccount(endpoint.stateRoot,o.accountRlp,o.accountProof);
+ if(account.reportedMessagePasserStorageRoot!==o.messagePasserStorageRoot)fail();
+ const preimage=Buffer.concat([data(o.version,32),data(endpoint.stateRoot,32),
+  data(account.reportedMessagePasserStorageRoot,32),data(endpoint.hash,32)]);
+ const computed="0x"+Buffer.from(keccak_256(preimage)).toString("hex");
+ if(computed!==o.outputRoot)fail();
+ return Object.freeze({...ancestry,...account,reportedOutputRootMatches:true,
+  computedOutputRoot:computed,reportedOutputBlockHash:endpoint.hash,
+  reportedOutputBlockNumber:endpoint.number,reportedOutputStateRoot:endpoint.stateRoot,
+  outputRootVersionVerified:false,l1OutputCommitmentAuthenticated:false,
+  messagePasserDeploymentVerified:false,authenticatedCheckpointVerified:false,
+  headerForkVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
