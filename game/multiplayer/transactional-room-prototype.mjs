@@ -17,8 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof atomicInventoryDeath!=='boolean'||(atomicInventoryDeath&&(!atomicInventoryRespawn||!requireRegisteredTarget||typeof personalStorage?.dropOnDeathInTransaction!=='function'))||
     typeof atomicInventoryRespawn!=='boolean'||(atomicInventoryRespawn&&(!requireInventoryLifecycleOnJoin||!roomFencing||typeof personalStorage?.respawnAfterDeathInTransaction!=='function'))||
     typeof requireInventoryLifecycleOnJoin!=='boolean'||(requireInventoryLifecycleOnJoin&&typeof personalStorage?.lifecycleSnapshotInTransaction!=='function')||
     typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
@@ -60,7 +61,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   if(!batch.length)return true;
   // A protected active account must not publish a checkpoint that disagrees
   // with its final durable inventory lifecycle, including after any wear effect.
-  // Until death/respawn effects are wired, mismatched transitions roll back.
+  // Missing or denied lifecycle effects roll back mismatched transitions.
   const guarded=requireInventoryLifecycleOnJoin?batch.filter(row=>active.has(row.accountId)):[];
   if(guarded.length){
    const priorEffect=checks?.effect;
@@ -157,7 +158,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   return enqueue(async()=>{
    const actor=sessions.get(sessionId),target=sessions.get(targetId);
    if(!actor||!target||actor===target)return deny('unknown-or-same-session');
-   let checks;
+   let checks,lethalTargetState;
    if(personalStorage){
     const load=async tx=>{
      const snapshot=await personalStorage.combatWeaponSnapshotInTransaction(tx,sessionId);
@@ -173,6 +174,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     }));
     if(!current)return deny('unverified-weapon-damage');
     if(requireRegisteredTarget&&!targetState)return deny('unverified-combat-target');
+    lethalTargetState=targetState;
     const verifyTarget=async tx=>!requireRegisteredTarget||(await targetLoad(tx))?.revision===targetState.revision;
     weaponDamage={sessionId,value:current.damageHundredths};
     const verify=async tx=>{
@@ -186,6 +188,25 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }
    let result;
    try{result=lifecycle.attack(sessionId,targetId)}finally{weaponDamage=null}
+   if(atomicInventoryDeath&&result.ok&&result.downed){
+    const checkpoint=lifecycle.exportAccountCheckpoint(target);
+    if(!checkpoint||checkpoint.downedAt===null||!lethalTargetState||deathIds.has(target))return fail();
+    const deathId='death_'+globalThis.crypto.randomUUID();
+    if(!idOk(deathId))return fail();
+    const transition=Object.freeze({atMs:checkpoint.downedAt,cause:'pvp',
+     position:Object.freeze({...checkpoint.movement.position})});
+    deathIds.set(target,deathId);
+    const priorEffect=checks?.effect;
+    checks={...checks,effect:async tx=>{
+     if(priorEffect&&await priorEffect(tx)!==true)return false;
+     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,targetId);
+     if(!matchesInventoryLifecycle(state,target,{downedAt:null})||state.revision!==lethalTargetState.revision)return false;
+     const applied=await personalStorage.dropOnDeathInTransaction(tx,deathId,{accountId:target,revision:state.revision,transition});
+     if(!applied?.ok||applied.deathId!==deathId)return false;
+     const final=await personalStorage.lifecycleSnapshotInTransaction(tx,targetId);
+     return matchesInventoryLifecycle(final,target,{...checkpoint,deathId})&&final.revision===state.revision+1;
+    }};
+   }
    // Failed attempts may update the server attempt throttle. Save both
    // account states as one batch even on denial, before returning anything.
    if(!await persist([actor,target],result.ok?checks:undefined))return fail();
