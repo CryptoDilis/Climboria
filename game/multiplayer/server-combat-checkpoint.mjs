@@ -171,16 +171,17 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    return {ok:true,result};
   })}catch{return invalid('checkpoint-storage-unavailable')}
  }
- // Isolated FIRST-arrival handoff candidate, never a live gateway route.
+ // Isolated first-arrival and explicitly enabled reciprocal return candidate.
  // Trusted coordinator must quiesce the source, prove inventory-free eligibility
  // and validate destination terrain/capacity using the read-only verifier.
  // Both room fences and all account state must share this transaction store.
- // Existing destination rows (including tombstones) deny return visits.
- async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff}={}){
+ // Reciprocal return requires the exact retirement generation from the
+ // current source room; multi-hop and post-recovery returns remain denied.
+ async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff,allowReciprocalReturn=false}={}){
   const now=clock(),grant=copyGrant(accountGrant);
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
-  if(!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
+  if(typeof allowReciprocalReturn!=='boolean'||!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
      !Number.isSafeInteger(expectedRevision)||expectedRevision<1||expectedRevision>=Number.MAX_SAFE_INTEGER||
      !next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
      !validEpoch(next.roomEpoch)||!idOk(next.sessionId)||!point(spawn)||!tick(now)||typeof verifyHandoff!=='function')
@@ -194,22 +195,33 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    if(!prior.ok)return prior;
    if(!prior.checkpoint||prior.revision!==expectedRevision)return invalid('checkpoint-revision-conflict');
    if(prior.checkpoint.downedAt!==null)return invalid('downed-handoff-disabled');
-   if(await tx.get(destinationKey)!==undefined)return invalid('destination-checkpoint-exists');
+   const destinationRaw=await tx.get(destinationKey);
+   let destinationRevision=1;
+   if(destinationRaw!==undefined){
+    if(!allowReciprocalReturn)return invalid('destination-checkpoint-exists');
+    // Only the exact source-generated tombstone is eligible. Never overwrite
+    // an active, malformed, unrelated or older retired checkpoint.
+    if(!destinationRaw||Object.keys(destinationRaw).sort().join(',')!=='generation,revision,transferredTo'||
+       destinationRaw.transferredTo!==roomId||destinationRaw.generation!==grant.generation||
+       !Number.isSafeInteger(destinationRaw.revision)||destinationRaw.revision<2||
+       destinationRaw.revision>=Number.MAX_SAFE_INTEGER)return invalid('destination-retirement-conflict');
+    destinationRevision=destinationRaw.revision+1;
+   }
    const migrated=decodeCombatCheckpoint({...prior.checkpoint,roomId:next.roomId,savedAtMs:now,
     movement:{...prior.checkpoint.movement,roomId:next.roomId,position:spawn}},{accountId,roomId:next.roomId,nowMs:now});
    if(!migrated)return invalid('invalid-destination-checkpoint');
    // Callback is trusted and read-only; pass copies, not mutable commit inputs.
    if(await verifyHandoff(tx,structuredClone({source:prior.checkpoint,destination:migrated,
-     sourceGrant:grant,destinationOwner:next,expectedRevision}))!==true)throw Error('Handoff eligibility denied');
+     sourceGrant:grant,destinationOwner:next,expectedRevision,destinationRevision}))!==true)throw Error('Handoff eligibility denied');
    if(!await verifyFence(tx,grant.roomEpoch)||await tx.get(destinationFence)!==next.roomEpoch||
       JSON.stringify(await tx.get(key(accountId)))!==JSON.stringify(sourceRaw)||
-      await tx.get(destinationKey)!==undefined)throw Error('Handoff state changed');
+      JSON.stringify(await tx.get(destinationKey))!==JSON.stringify(destinationRaw))throw Error('Handoff state changed');
    const moved=await accountFence.transferInTransaction(tx,grant,next);
    if(!moved.ok)throw Error('Handoff ownership changed');
-   await tx.put(destinationKey,{revision:1,checkpoint:migrated});
+   await tx.put(destinationKey,{revision:destinationRevision,checkpoint:migrated});
    // A retired source row must never decode as a playable checkpoint.
    await tx.put(key(accountId),{revision:expectedRevision+1,transferredTo:next.roomId,generation:moved.grant.generation});
-   return {ok:true,grant:moved.grant,revision:1};
+   return {ok:true,grant:moved.grant,revision:destinationRevision};
   })}catch{return invalid('handoff-unavailable')}
  }
  return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect,handoff});
