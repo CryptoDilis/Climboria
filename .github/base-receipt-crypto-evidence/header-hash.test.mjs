@@ -647,3 +647,37 @@ for(const [name,mutate] of [
  ["wrong typed envelope",x=>x.raw="0x02"+x.raw.slice(4)]
 ])test("Denim metadata rejects "+name,()=>{const x=denimFixture(1);mutate(x);assert.throws(()=>denimInspect(x),/Invalid (receipt trie proof|reported Base header)/);});
 test("Denim metadata rejects resealed off-schedule timestamp",()=>assert.throws(()=>denimInspect(denimFixture(1,(_,b)=>b.timestamp=quantityHex(BigInt(b.timestamp)+1n))),/Invalid reported Base header/));
+
+import {inspectReportedBaseStaticDenimAncestry} from "./header-hash.mjs";
+function denimChain(offset=0,count=6){
+ const entries=[];
+ for(let i=0;i<count;i++){
+  const x=denimFixture(offset+i,(_,b)=>{if(i)b.parentHash=entries[i-1].header.hash;});
+  entries.push({header:x.b,rawTransaction:x.raw,proof:x.proof});
+ }
+ const b=entries.at(-1).header;
+ return {entries,endpoint:{hash:b.hash,number:b.number}};
+}
+const denimAncestry=x=>inspectReportedBaseStaticDenimAncestry(x.entries,x.endpoint);
+test("Denim ancestry accepts same-second blocks and second rollover",()=>{
+ const x=denimChain(),r=denimAncestry(x);
+ assert.equal(r.reportedStaticDenimAncestryMatches,true);
+ assert.equal(r.reportedAncestryDistance,5);
+ assert.equal(r.reportedAncestryStartHash,x.entries[0].header.hash);
+ assert.equal(r.reportedAncestryEndpointHash,x.endpoint.hash);
+ for(const flag of ["effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("Denim ancestry accepts zero-distance reported endpoint",()=>assert.equal(denimAncestry(denimChain(2,1)).reportedAncestryDistance,0));
+for(const [name,mutate] of [
+ ["missing intermediate",x=>x.entries.splice(1,1)],
+ ["reordered headers",x=>[x.entries[1],x.entries[2]]=[x.entries[2],x.entries[1]]],
+ ["missing metadata proof",x=>x.entries[2].proof=[]],
+ ["substituted metadata",x=>x.entries[2].rawTransaction=x.entries[1].rawTransaction],
+ ["wrong endpoint hash",x=>x.endpoint.hash=h("f")],
+ ["wrong endpoint height",x=>x.endpoint.number=x.entries[0].header.number],
+ ["sparse entries",x=>delete x.entries[1]],
+ ["empty entries",x=>x.entries=[]],
+ ["over limit",x=>x.entries=Array(130).fill(x.entries[0])],
+ ["individually valid unlinked header",x=>{const y=denimFixture(1);x.entries[1]={header:y.b,rawTransaction:y.raw,proof:y.proof};}]
+])test("Denim ancestry rejects "+name,()=>{const x=denimChain();mutate(x);assert.throws(()=>denimAncestry(x),/Invalid (receipt trie proof|reported Base header)/);});
