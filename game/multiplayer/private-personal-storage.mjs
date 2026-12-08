@@ -289,13 +289,15 @@ export function createPrivatePersonalStorage({
     if (!account) return null;
     const record = await tx.get(PREFIX + 'account:' + account);
     if (!validateRecord(record, account)) return null;
+    let deathAtMs = null;
     if (record.deadBy !== undefined) {
       const drop = await tx.get(dropKey(record.deadBy));
       if (drop?.version !== 1 || drop.id !== record.deadBy || drop.owner !== account ||
           !record.deathHistory || drop.openedAtMs !== record.deathHistory.entries[0]?.atMs) return null;
+      deathAtMs = drop.openedAtMs;
     }
     if (owner(session) !== account) return null;
-    return Object.freeze({accountId:account, revision:record.revision, deathId:record.deadBy ?? null});
+    return Object.freeze({accountId:account, revision:record.revision, deathId:record.deadBy ?? null, deathAtMs});
   }
 
   async function combatTargetSnapshotInTransaction(tx, session) {
