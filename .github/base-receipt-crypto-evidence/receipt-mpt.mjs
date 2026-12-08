@@ -228,3 +228,32 @@ export function inspectReportedAccountStorageProof(expected,evidence){
   l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Source-pinned BaseTime deposit envelope and trie index 1, not execution proof.
+// base/base@8ab2a3f18bfb969da43708b889d528a5669c39a5
+export function inspectReportedBaseTimeDeposit(transactionsRoot,blockNumber,millisPart,rawTransaction,proof){
+ const root=hex(transactionsRoot,32);
+ if(root.length!==32||root.equals(Buffer.alloc(32))||
+    typeof blockNumber!=="string"||!/^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/.test(blockNumber)||
+    ![0,200,400,600,800].includes(millisPart))fail();
+ const raw=hex(rawTransaction,512);
+ if(raw[0]!==0x7e)fail();
+ const fields=decode(raw.subarray(1)).children;
+ if(!fields||fields.length!==8||fields.some(x=>!x.bytes))fail();
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(BigInt(blockNumber),24);
+ const domain=Buffer.alloc(32);domain[31]=3;
+ const source=hash(Buffer.concat([domain,hash(word)]));
+ const sender=hex("0xdeaddeaddeaddeaddeaddeaddeaddeaddead0001",20);
+ const recipient=hex("0x4200000000000000000000000000000000000030",20);
+ const calldata=Buffer.alloc(36);Buffer.from("86bdf394","hex").copy(calldata);calldata.writeUInt16BE(millisPart,34);
+ const expected=[source,sender,recipient,Buffer.alloc(0),Buffer.alloc(0),Buffer.from("0f4240","hex"),Buffer.alloc(0),calldata];
+ if(fields.some((x,i)=>!x.bytes.equals(expected[i])))fail();
+ verifyPath(transactionsRoot,"0x01",rawTransaction,proof);
+ return Object.freeze({reportedBaseTimeDepositPathMatches:true,reportedBaseTimeDepositEnvelopeMatches:true,
+  reportedBaseTimeTransactionHash:"0x"+hash(raw).toString("hex"),reportedBaseTimeSourceHash:"0x"+source.toString("hex"),
+  reportedBaseTimeMillisPart:millisPart,reportedBaseTimeTransactionIndex:"0x1",
+  reportedTransactionsRoot:transactionsRoot,blockNumber,
+  effectiveForkActivationVerified:false,baseTimeExecutionVerified:false,transactionInclusionProofVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,authenticatedCheckpointVerified:false,
+  executionReady:false,executable:false});
+}
