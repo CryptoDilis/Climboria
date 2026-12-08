@@ -133,7 +133,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         from successor_compact_governance_execution import run as execute_governance
         governance=execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
         from successor_compact_staking_execution import run as execute_staking
-        execute_staking(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
+        staking=execute_staking(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
+        from successor_compact_vesting_execution import run as execute_vesting
+        execute_vesting(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,staking,directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
