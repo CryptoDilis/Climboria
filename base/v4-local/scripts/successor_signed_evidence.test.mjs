@@ -323,3 +323,25 @@ test('unanimous re-signing cannot replace combined Keccak runtime identities',()
  c.reserveRuntimeKeccak[5]='0x'+'b'.repeat(64);
  assert.throws(seal(),/COMBINED_GOVERNANCE_EVIDENCE_MISMATCH/);
 });
+
+test('re-signed independent V6 histories reject inconsistent receipt identities',()=>{
+ function reject(index,mutate){
+  const changed=files.map(x=>Buffer.from(x));
+  const p=JSON.parse(changed[6]),rs=JSON.parse(changed[index]);
+  mutate(rs);changed[index]=Buffer.from(JSON.stringify(rs));
+  const report=[p.isolatedBootstrapReceipts,p.isolatedBootstrapReceipts.reproduction,
+   p.isolatedBootstrapReceipts.negativeExecution,p.splitProvenanceExperiment,p.combinedGovernanceExperiment][index-7];
+  report.receiptsSha256=createHash('sha256').update(changed[index]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(p));
+  const d=makeEvidence(checkout,changed);
+  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/FRESH_RECEIPT_IDENTITY_MISMATCH/);
+ }
+ for(const index of [7,8,9,10,11]){
+  reject(index,rs=>{rs[0].block.transactions.push('0x'+'a'.repeat(64));});
+  reject(index,rs=>{rs[0].transaction.transactionIndex=rs[0].receipt.transactionIndex='0x1';});
+ }
+ reject(9,rs=>{rs[4].transaction.nonce=rs[4].expectedTransaction.nonce='0x1';});
+ reject(10,rs=>{rs[1].transaction.nonce=rs[1].expectedTransaction.nonce=rs[0].transaction.nonce;});
+ reject(11,rs=>{const a=rs[1],h=rs[0].submittedHash;a.submittedHash=a.transaction.hash=a.receipt.transactionHash=a.block.transactions[0]=h;});
+ reject(11,rs=>{const a=rs[1],h=rs[0].block.hash;a.block.hash=a.transaction.blockHash=a.receipt.blockHash=h;rs[2].block.parentHash=h;});
+});
