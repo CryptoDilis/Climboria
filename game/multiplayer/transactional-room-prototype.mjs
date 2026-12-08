@@ -65,9 +65,9 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   // Missing or denied lifecycle effects roll back mismatched transitions.
   const guarded=requireInventoryLifecycleOnJoin?batch.filter(row=>active.has(row.accountId)):[];
   if(guarded.length){
-   const priorEffect=checks?.effect;
-   checks={...checks,effect:async tx=>{
-    if(priorEffect&&await priorEffect(tx)!==true)return false;
+   const priorValidation=checks?.validateFinal;
+   checks={...checks,validateFinal:async tx=>{
+    if(priorValidation&&await priorValidation(tx)!==true)return false;
     for(const row of guarded){
      const sessionId=active.get(row.accountId);
      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
@@ -75,9 +75,9 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     }
     return true;
    }};
-   // Existing skip-unchanged policy forbids effect callbacks. Retain full
-   // validation and writes in this private opt-in mode pending cost review.
-   skipUnchanged=false;
+   // Read-only final validation runs even for unchanged rows. Mutating
+   // lifecycle effects and authorization callbacks still require full writes.
+   if(checks.effect||checks.verify)skipUnchanged=false;
   }
   const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
   if(!saved.ok||batch.some(row=>{
