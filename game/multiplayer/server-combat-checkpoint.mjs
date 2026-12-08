@@ -19,6 +19,9 @@ export function decodeCombatCheckpoint(raw,{accountId,roomId,nowMs}={}){
  if(!timestamp(raw.downedAt)||!timestamp(raw.lastAttack)||!timestamp(raw.lastAttempt)||
     (health===0)!==(raw.downedAt!==null)||
     (raw.lastAttack!==null&&(raw.lastAttempt===null||raw.lastAttack>raw.lastAttempt)))return null;
+ // Optional server-private identity for a bound downed lifecycle. Legacy
+ // checkpoints without it remain readable; alive checkpoints cannot carry it.
+ if(Object.hasOwn(raw,'deathId')&&(health!==0||!idOk(raw.deathId)))return null;
  const m=raw.movement;
  if(!m||m.roomId!==roomId||!point(m.position)||
     !Number.isSafeInteger(m.stamina)||m.stamina<0||m.stamina>200000||
@@ -27,6 +30,7 @@ export function decodeCombatCheckpoint(raw,{accountId,roomId,nowMs}={}){
  // Copy only allowed fields; no prototype or extra payload survives.
  return {version:raw.version,accountId,roomId,savedAtMs:raw.savedAtMs,
   ...(raw.version===1?{hp:raw.hp}:{hpHundredths:health}),downedAt:raw.downedAt,
+  ...(Object.hasOwn(raw,'deathId')?{deathId:raw.deathId}:{}),
   lastAttack:raw.lastAttack,lastAttempt:raw.lastAttempt,movement:{roomId,
    position:{x:m.position.x,y:m.position.y,z:m.position.z},stamina:m.stamina,
    exhausted:m.exhausted,downed:m.downed}};
@@ -104,6 +108,10 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
      if(prior.revision!==change.revision)return invalid('checkpoint-revision-conflict');
      if(prior.checkpoint&&change.checkpoint.savedAtMs<prior.checkpoint.savedAtMs)
       return invalid('checkpoint-time-rollback');
+     if(prior.checkpoint?.deathId&&change.checkpoint.downedAt!==null&&
+        (change.checkpoint.deathId!==prior.checkpoint.deathId||
+         change.checkpoint.downedAt!==prior.checkpoint.downedAt))
+      return invalid('checkpoint-death-identity-conflict');
      // Both checkpoints are canonical decoded values. Only save time may differ.
      if(skipUnchanged&&prior.checkpoint){
       const {savedAtMs:oldTime,...oldState}=prior.checkpoint;
