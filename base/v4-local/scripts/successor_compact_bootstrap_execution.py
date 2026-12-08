@@ -132,6 +132,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         # Keep policy qualification separate from the frozen signed compact V2 package.
         from successor_compact_governance_execution import run as execute_governance
         governance=execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
+        # Independent legacy activation/claim branch, restored before staking.
+        from successor_compact_legacy_execution import run as execute_legacy
+        execute_legacy(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
         from successor_compact_staking_execution import run as execute_staking
         staking=execute_staking(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
         # Independent snapshot branch, restored before the frozen V3 vesting sequence.
