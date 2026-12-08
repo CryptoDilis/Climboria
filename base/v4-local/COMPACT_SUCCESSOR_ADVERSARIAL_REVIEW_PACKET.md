@@ -95,3 +95,19 @@ All four archives were actually downloaded, SHA-256 recomputed over ZIP bytes an
 Separate Python inspection reconstructed the four signed messages and matched the bundled expected evidence IDs, verified all 29 referenced file digests and 12 Ed25519 signatures against three distinct bundled synthetic keys per package. Evidence IDs: V6 `df7693d926ec705a82eafa87b52d7ec6ab1c015108431d100fe7c568986febfb`; V3 `16d3ec3ccbbb62a2f1ab28f9e0dc3781f2056ca6902fa24652593919f8ee3b58`; legacy `6179d1a256060dcaedd79819486dbf31efb4169f343a6fb342e0822a59298d05`; distribution `a2312a6a906398765aebd2123e13ce21398deb994813bd97a24ee9e6a61b3b1a`. This separate inspection verified bytes/signatures, not a rerun of semantic execution or public chain inclusion. Synthetic keys and bundled trust IDs do not constitute independent reviewer approval. All four results explicitly deny authorization.
 
 Review exact verifier changes since the previous freeze: per-history transaction/block uniqueness, singleton membership, zero indices, continuous per-sender nonces including mined reverts, snapshot anchors and recomputed Ethereum Keccak over V6 exact inputs. Challenge metadata and signature trust assumptions independently. Actual independent adversarial review, production custody/economics, real source/destination eligibility, network constraints, DEX/provider/funding and release authorization remain open. TESTNET_NO_GO / MAINNET_NO_GO.
+
+
+## SR-01 verified evidence freeze — 2026-12-09 PHT
+
+Supersedes earlier freeze counts, not historical records or release blockers. Exact verified code head `53ede66bfa4197b8242648f53be54a86266a2b9b`, [CI 48133618668](https://github.com/CryptoDilis/Climboria/actions/runs/48133618668), job 147716103336 SUCCESS; actual checkout `8814aab36e1aef02f6b51d2e1cb59aa8d88da4a4` from job logs. 479 Foundry across 54 suites; 28 V6 +20 V3 +8 distribution +8 legacy =64 signed evidence cases, zero failures/skips in these suites. SR-01 regression passed; local ancillary runtime identity remediation verified. Maintainer review is not independent assurance.
+
+All four ZIP archives downloaded, SHA-256 matched GitHub metadata and CRC checks passed:
+
+| Archive | ID | Entries | SHA-256 |
+|---|---:|---:|---|
+| Successor provenance | 16202645261 | 26 | d9bf8c869301924e23b409558b6671ce59dd3ba2628832327cae010206810926 |
+| Reproducible artifacts | 16202545895 | 6 | f1c9f2939942f13191fb4d35578d1798c6db607b92942239a6792d390fdd8b00 |
+| Combined governance | 16202031428 | 43 | 41fccbdfbe3fe08a5efbc1c440b1e89d8e321f6e16c78b50dafcede4950d906e |
+| Genesis tests | 16199784988 | 1 | 800f309a61d2526024985d9ac2d510562e7002b89c994e100613b81a3d9c05bd |
+
+Parsed 219 receipts (123 successes /96 expected reverts) across 72 earlier, 107 compact linear, 19 legacy snapshot and 21 distribution snapshot records. Duplicate combined-governance export counted once; four read-only observations excluded. Archived verification result IDs: V6 `7468773681b02b1413dbf185fd692a9aaf3f06edddeb8577794343c3a9ce6018`, V3 `b2c97e0aa75c4318d2936dafc053988d855cbe5a24ce06161b8b758e33a9d794`, legacy `51e69632149f472166e17b62816e4f1f32f5e7c5e20be7e0e0b36a0fa8ec4b0a`, distribution `4d97b0388c2e641d20dde01ba35f98001dc68e65e133d99c6b29779e137a6888`. All report authorization false. Archive inspection is not a separate signature verification or semantic replay of these new packages; CI used synthetic review keys only. Require independent review, actual custody, production terms, network, provider, eligibility and authorization evidence. No public release or asset movement. TESTNET_NO_GO / MAINNET_NO_GO.
