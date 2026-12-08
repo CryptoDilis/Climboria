@@ -71,6 +71,11 @@ function semantic(x,c,v3){
   budgets:[abi(0,caps[0]),abi(0,caps[1]),abi(3111111108000,caps[2])],
   proposals:Array(6).fill('0x'+'0'.repeat(9*64)),registry:Array(5).fill(abi(0,0)),proposalEvidence:Array(6).fill(z)};
  need(equal(last,r.initialState));
+ // The distribution snapshot starts immediately after the last staking relayer transaction.
+ const anchorTx=sr[sr.length-1].transaction;
+ need(lower(anchorTx.from)===relayer);
+ let nextRelayerNonce=BigInt(anchorTx.nonce)+1n;
+ const seenTx=new Set([anchorTx.hash]),seenBlock=new Set([anchor.hash]);
  let prev=anchor,i=0,denied=0;
  const now=()=>stamp(prev);
  const exec=selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)');
@@ -85,6 +90,12 @@ function semantic(x,c,v3){
    tx.input===e.data&&BigInt(tx.nonce)===BigInt(e.nonce)&&BigInt(tx.value)===0n&&BigInt(e.value)===0n&&
    BigInt(tx.gas)===28000000n&&BigInt(e.gas)===28000000n&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&
    row.inputKeccak===hash(tx.input)&&row.inputBytes===(tx.input.length-2)/2);
+  need(BigInt(tx.nonce)===nextRelayerNonce&&Array.isArray(block.transactions)&&
+   block.transactions.length===1&&block.transactions[0]===row.submittedHash&&
+   BigInt(tx.transactionIndex)===0n&&BigInt(rc.transactionIndex)===0n&&
+   /^0x[0-9a-f]{64}$/.test(row.submittedHash)&&/^0x[0-9a-f]{64}$/.test(block.hash)&&
+   !seenTx.has(row.submittedHash)&&!seenBlock.has(block.hash));
+  nextRelayerNonce++;seenTx.add(row.submittedHash);seenBlock.add(block.hash);
   if(safe){
    need(tx.input.startsWith(exec)&&raw(tx.input,0)===word(guard)&&[1,3,4,5,6,7,8].every(k=>raw(tx.input,k)===z));
    const inner=dynamic(tx.input,2),sigs=dynamic(tx.input,9);
