@@ -174,3 +174,49 @@ for(const [name,mutate] of [
 ])test("signed composition rejects "+name,()=>{
  const x=signedFixture();mutate(x);assert.throws(()=>signed(x),/Invalid (receipt trie proof|reported Base header)/);
 });
+
+import {inspectReportedBaseHeaderAncestry} from "./header-hash.mjs";
+function chainFixture(){
+ const f=fixture(),descendants=[];
+ let previous=f.evidence.canonicalBlock;
+ for(let i=1;i<=3;i++){
+  const b={...previous,parentHash:previous.hash,number:"0x"+(16+i).toString(16),
+   timestamp:"0x"+(BigInt(previous.timestamp)+2n).toString(16)};
+  const temp=fixture();temp.evidence.canonicalBlock=b;reseal(temp);
+  descendants.push({layout:"20-field",header:b});previous=b;
+ }
+ f.evidence.finalizedBlock={number:previous.number,hash:previous.hash};
+ return {f,descendants};
+}
+const ancestry=x=>inspectReportedBaseHeaderAncestry(x.f.expected,x.f.evidence,"20-field",x.descendants);
+test("contiguous reconstructed header chain reaches reported endpoint only",()=>{
+ const x=chainFixture(),r=ancestry(x);
+ assert.equal(r.reportedHeaderAncestryMatches,true);
+ assert.equal(r.reportedAncestryDistance,3);
+ assert.equal(r.reportedAncestryEndpointHash,x.f.evidence.finalizedBlock.hash);
+ for(const flag of ["headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","transactionInclusionProofVerified","receiptInclusionProofVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("same-height endpoint requires no descendants",()=>{
+ const f=fixture();f.evidence.finalizedBlock={number:f.evidence.canonicalBlock.number,hash:f.evidence.canonicalBlock.hash};
+ assert.equal(ancestry({f,descendants:[]}).reportedAncestryDistance,0);
+});
+function resealDescendant(entry){
+ const temp=fixture();temp.evidence.canonicalBlock=entry.header;reseal(temp);
+}
+for(const [name,mutate] of [
+ ["missing descendant",x=>x.descendants.pop()],
+ ["extra descendant",x=>x.descendants.push(x.descendants[2])],
+ ["reordered descendants",x=>x.descendants.reverse()],
+ ["sparse descendants",x=>delete x.descendants[1]],
+ ["oversized ancestry",x=>x.descendants=Array(129).fill(x.descendants[0])],
+ ["wrong reported endpoint hash",x=>x.f.evidence.finalizedBlock.hash=h("f")],
+ ["wrong reported endpoint height",x=>x.f.evidence.finalizedBlock.number="0x14"],
+ ["mutated root",x=>x.descendants[0].header.stateRoot=h("f")],
+ ["resealed unrelated parent",x=>{x.descendants[0].header.parentHash=h("f");resealDescendant(x.descendants[0]);}],
+ ["resealed skipped height",x=>{x.descendants[0].header.number="0x12";resealDescendant(x.descendants[0]);}],
+ ["resealed nonincreasing time",x=>{x.descendants[0].header.timestamp=x.f.evidence.canonicalBlock.timestamp;resealDescendant(x.descendants[0]);}],
+ ["unsupported layout",x=>x.descendants[0].layout="auto"]
+])test("reported ancestry rejects "+name,()=>{
+ const x=chainFixture();mutate(x);assert.throws(()=>ancestry(x),/Invalid reported Base header/);
+});
