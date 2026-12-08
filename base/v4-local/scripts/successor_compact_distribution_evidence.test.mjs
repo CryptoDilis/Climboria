@@ -64,3 +64,12 @@ test('re-signed receipt rejects substituted payload even with matching fingerpri
  assert.throws(tamper(j=>{const a=j[1].find(r=>r.label==='compact-distribution-execute-0'),b=j[1].find(r=>r.label==='reject-compact-distribution-cross-pool-evidence');
  a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
 });
+
+test('re-signed distribution receipt identities require continuous relayer nonces and singleton blocks',()=>{
+ assert.throws(tamper(j=>{const a=j[1][0];a.transaction.nonce=a.expectedTransaction.nonce='0x'+(BigInt(a.transaction.nonce)+1n).toString(16);}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const a=j[1][6];a.transaction.nonce=a.expectedTransaction.nonce=j[1][5].transaction.nonce;}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[1][6].block.transactions.push('0x'+'a'.repeat(64));}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[1][6].transaction.transactionIndex=j[1][6].receipt.transactionIndex='0x1';}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const a=j[1][6],h=j[1][5].submittedHash;a.submittedHash=a.transaction.hash=a.receipt.transactionHash=a.block.transactions[0]=h;}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const a=j[1][6],h=j[1][5].block.hash;a.block.hash=a.transaction.blockHash=a.receipt.blockHash=h;j[1][7].block.parentHash=h;}),/DISTRIBUTION_SEMANTIC_MISMATCH/);
+});
