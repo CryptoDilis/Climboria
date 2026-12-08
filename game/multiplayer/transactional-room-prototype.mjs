@@ -17,8 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof atomicInventoryRespawn!=='boolean'||(atomicInventoryRespawn&&(!requireInventoryLifecycleOnJoin||!roomFencing||typeof personalStorage?.respawnAfterDeathInTransaction!=='function'))||
     typeof requireInventoryLifecycleOnJoin!=='boolean'||(requireInventoryLifecycleOnJoin&&typeof personalStorage?.lifecycleSnapshotInTransaction!=='function')||
     typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
@@ -193,9 +194,33 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  }
  function tick(){
   return enqueue(async()=>{
+   const downed=new Map();
+   if(atomicInventoryRespawn){
+    for(const [accountId,sessionId] of active){
+     const checkpoint=boundCheckpoint(accountId);
+     if(!checkpoint)return fail();
+     if(checkpoint.downedAt!==null)downed.set(sessionId,checkpoint);
+    }
+   }
    const result=lifecycle.tick();
    if(!result.ok)return fail();
-   if(!await persist([...active.keys()],undefined,{skipUnchanged:roomFencing}))return fail();
+   let checks;
+   if(atomicInventoryRespawn&&result.respawned.length){
+    checks={effect:async tx=>{
+     for(const sessionId of result.respawned){
+      const accountId=sessions.get(sessionId),prior=downed.get(sessionId);
+      if(!prior||!idOk(prior.deathId)||prior.accountId!==accountId)return false;
+      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+      if(!matchesInventoryLifecycle(state,accountId,prior))return false;
+      const applied=await personalStorage.respawnAfterDeathInTransaction(tx,prior.deathId,{accountId,revision:state.revision});
+      if(!applied?.ok||applied.revision!==state.revision+1)return false;
+      const final=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+      if(!matchesInventoryLifecycle(final,accountId,{downedAt:null})||final.revision!==applied.revision)return false;
+     }
+     return true;
+    }};
+   }
+   if(!await persist([...active.keys()],checks,{skipUnchanged:roomFencing}))return fail();
    return {ok:true,respawned:result.respawned};
   });
  }
