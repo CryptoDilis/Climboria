@@ -265,6 +265,13 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
       revision>=Number.MAX_SAFE_INTEGER)return deny('invalid-loot-claim');
    const local=snapshot(sessionId);
    if(!local||local.downed||local.health<=0)return deny('inactive-fighter');
+   const trusted=movement.trustedSnapshot(sessionId,roomId);
+   if(!trusted)return deny('loot-claim-position-unverified');
+   const sameTrustedPosition=()=>{
+    const current=movement.trustedSnapshot(sessionId,roomId);
+    return current&&current.observedAtMs===trusted.observedAtMs&&
+     ['x','y','z'].every(axis=>current.position[axis]===trusted.position[axis]);
+   };
    const settled=await store.runAccountEffect(accountId,epoch,revisions.get(accountId),async(tx,checkpoint)=>{
     const health=checkpoint.version===1?checkpoint.hp:checkpoint.hpHundredths/100;
     const position=checkpoint.movement.position;
@@ -273,11 +280,13 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
     if(!matchesInventoryLifecycle(state,accountId,checkpoint))throw Error('Loot claimant lifecycle changed');
     if(state.revision!==revision)return deny('storage-revision-changed');
-    const expected=Object.freeze({accountId,health,position:Object.freeze({...position})});
+    if(!sameTrustedPosition())return deny('loot-claim-position-unverified');
+    const expected=Object.freeze({accountId,health,observedAtMs:trusted.observedAtMs,
+     position:Object.freeze({...position})});
     const result=await personalStorage.claimDeathDropInTransaction(tx,sessionId,deathId,intentId,revision,expected);
     if(result?.ok){
      const final=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
-     if(!matchesInventoryLifecycle(final,accountId,checkpoint)||final.revision!==revision+1)
+     if(!sameTrustedPosition()||!matchesInventoryLifecycle(final,accountId,checkpoint)||final.revision!==revision+1)
       throw Error('Loot claimant authorization changed');
     }
     return result;
