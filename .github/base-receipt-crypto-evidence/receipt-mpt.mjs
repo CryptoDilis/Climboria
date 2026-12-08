@@ -257,3 +257,35 @@ export function inspectReportedBaseTimeDeposit(transactionsRoot,blockNumber,mill
   receiptHeaderAuthenticated:false,receiptFinalityVerified:false,authenticatedCheckpointVerified:false,
   executionReady:false,executable:false});
 }
+
+// Narrow source-pinned Jovian-format L1-info deposit at index zero.
+// This proves consistency with a reported root, not Ethereum L1 origin validity.
+// base/base@8ab2a3f18bfb969da43708b889d528a5669c39a5
+export function inspectReportedJovianL1InfoDeposit(transactionsRoot,rawTransaction,proof){
+ const root=hex(transactionsRoot,32),raw=hex(rawTransaction,512);
+ if(root.length!==32||root.equals(Buffer.alloc(32))||raw[0]!==0x7e)fail();
+ const fields=decode(raw.subarray(1)).children;
+ if(!fields||fields.length!==8||fields.some(x=>!x.bytes))fail();
+ const calldata=fields[7].bytes;
+ if(calldata.length!==178||!calldata.subarray(0,4).equals(Buffer.from("3db6be2b","hex")))fail();
+ const originHash=calldata.subarray(100,132),sequence=calldata.readBigUInt64BE(12);
+ if(originHash.equals(Buffer.alloc(32)))fail();
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(sequence,24);
+ const domain=Buffer.alloc(32);domain[31]=1;
+ const source=hash(Buffer.concat([domain,hash(Buffer.concat([originHash,word]))]));
+ const expected=[source,hex("0xdeaddeaddeaddeaddeaddeaddeaddead0001",20),
+  hex("0x4200000000000000000000000000000000000015",20),Buffer.alloc(0),Buffer.alloc(0),
+  Buffer.from("0f4240","hex"),Buffer.alloc(0),calldata];
+ if(fields.some((x,i)=>!x.bytes.equals(expected[i])))fail();
+ verifyPath(transactionsRoot,"0x80",rawTransaction,proof);
+ const hx=b=>"0x"+b.toString("hex"),q=n=>"0x"+n.toString(16);
+ return Object.freeze({reportedL1InfoDepositPathMatches:true,reportedL1InfoDepositEnvelopeMatches:true,
+  reportedL1InfoTransactionIndex:"0x0",reportedL1InfoTransactionHash:hx(hash(raw)),reportedL1InfoSourceHash:hx(source),
+  reportedL1OriginHash:hx(originHash),reportedL1OriginNumber:q(calldata.readBigUInt64BE(28)),
+  reportedL1OriginTimestamp:q(calldata.readBigUInt64BE(20)),reportedL1SequenceNumber:q(sequence),
+  reportedTransactionsRoot:transactionsRoot,
+  l1OriginAuthenticated:false,l1InfoExecutionVerified:false,l1DerivationVerified:false,
+  effectiveForkActivationVerified:false,transactionInclusionProofVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,authenticatedCheckpointVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
