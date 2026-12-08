@@ -132,5 +132,22 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
  }
- return Object.freeze({load,saveBatch,acquireFence,checkFence});
+ // Trusted server-only effect scoped to an existing fenced account revision.
+ // The effect owns its denial semantics (e.g. marking expired loot); throws
+ // abort all staged writes. No HP mutation or new checkpoint is performed.
+ async function runAccountEffect(accountId,epoch,expectedRevision,effect){
+  const now=clock();
+  if(!idOk(accountId)||!validEpoch(epoch)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+     !tick(now)||typeof effect!=='function')return invalid('invalid-checkpoint-request');
+  try{return await storage.transaction(async tx=>{
+   if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
+   const stored=read(await tx.get(key(accountId)),accountId,now);
+   if(!stored.ok)return stored;
+   if(!stored.checkpoint||stored.revision!==expectedRevision)return invalid('checkpoint-revision-conflict');
+   const result=await effect(tx,stored.checkpoint);
+   if(!result||typeof result.ok!=='boolean')throw Error('Invalid trusted account effect');
+   return {ok:true,result};
+  })}catch{return invalid('checkpoint-storage-unavailable')}
+ }
+ return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect});
 }
