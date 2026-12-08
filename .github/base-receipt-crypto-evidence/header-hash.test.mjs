@@ -275,3 +275,59 @@ for(const [name,mutate] of [
 ])test("signed ancestry rejects "+name,()=>{
  const x=signedChainFixture();mutate(x);assert.throws(()=>signedAncestry(x),/Invalid (receipt trie proof|reported Base header)/);
 });
+
+import {inspectReportedBaseOutputRoot} from "./header-hash.mjs";
+function outputFixture(accountMutate=()=>{},address="0x4200000000000000000000000000000000000016"){
+ const x=chainFixture(),last=x.descendants.at(-1),b=last.header;
+ const fields=[qbytes(1),qbytes(0),rawBytes(h("a")),rawBytes(h("b"))];
+ accountMutate(fields);
+ const account=encode(fields);
+ const key=Buffer.concat([Buffer.from([0x20]),digest(rawBytes(address))]);
+ const node=encode([key,account]);
+ b.stateRoot=rawHex(digest(node));resealDescendant(last);
+ x.f.evidence.finalizedBlock={number:b.number,hash:b.hash};
+ const version=h("0"),storageRoot=h("a");
+ const outputRoot=rawHex(digest(Buffer.concat([rawBytes(version),rawBytes(b.stateRoot),rawBytes(storageRoot),rawBytes(b.hash)])));
+ return {...x,output:{version,blockNumber:b.number,blockHash:b.hash,stateRoot:b.stateRoot,
+  messagePasserStorageRoot:storageRoot,outputRoot,accountRlp:rawHex(account),accountProof:[rawHex(node)]}};
+}
+const outputInspect=x=>inspectReportedBaseOutputRoot(x.f.expected,x.f.evidence,"20-field",x.descendants,x.output);
+test("candidate v0 output root binds endpoint state and fixed message passer account",()=>{
+ const x=outputFixture(),r=outputInspect(x);
+ assert.equal(r.reportedOutputRootMatches,true);
+ assert.equal(r.reportedMessagePasserAccountPathMatches,true);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ assert.equal(r.reportedOutputStateRoot,x.output.stateRoot);
+ assert.equal(r.reportedOutputBlockHash,x.output.blockHash);
+ assert.equal(r.reportedMessagePasserStorageRoot,h("a"));
+ assert.equal(r.reportedMessagePasserCodeHash,h("b"));
+ for(const flag of ["outputRootVersionVerified","l1OutputCommitmentAuthenticated","messagePasserDeploymentVerified","authenticatedCheckpointVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["nonzero version",x=>x.output.version=h("1")],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["wrong block hash",x=>x.output.blockHash=h("f")],
+ ["wrong block height",x=>x.output.blockNumber="0x12"],
+ ["receipt-block state root substitution",x=>x.output.stateRoot=x.f.evidence.canonicalBlock.stateRoot],
+ ["wrong message passer storage root",x=>x.output.messagePasserStorageRoot=h("f")],
+ ["missing account proof",x=>x.output.accountProof=[]],
+ ["extra proof node",x=>x.output.accountProof.push(x.output.accountProof[0])],
+ ["altered account encoding",x=>x.output.accountRlp=x.output.accountRlp.slice(0,-2)+"ff"],
+ ["wrong endpoint ancestry",x=>x.descendants.pop()]
+])test("output candidate rejects "+name,()=>{
+ const x=outputFixture();mutate(x);assert.throws(()=>outputInspect(x),/Invalid (receipt trie proof|reported Base header)/);
+});
+for(const [name,mutate] of [
+ ["noncanonical nonce",f=>f[0]=Buffer.from([0])],
+ ["oversized nonce",f=>f[0]=Buffer.alloc(9,1)],
+ ["noncanonical balance",f=>f[1]=Buffer.from([0])],
+ ["invalid storage root width",f=>f[2]=Buffer.alloc(31,1)],
+ ["empty account code hash",f=>f[3]=digest(Buffer.alloc(0))],
+ ["missing account field",f=>f.pop()]
+])test("output candidate rejects account "+name+" under matching state root",()=>{
+ assert.throws(()=>outputInspect(outputFixture(mutate)),/Invalid receipt trie proof/);
+});
+test("output candidate rejects proof for a different account address",()=>{
+ assert.throws(()=>outputInspect(outputFixture(()=>{},"0x4200000000000000000000000000000000000017")),/Invalid receipt trie proof/);
+});
