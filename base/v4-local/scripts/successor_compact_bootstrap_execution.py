@@ -134,6 +134,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         governance=execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
         from successor_compact_staking_execution import run as execute_staking
         staking=execute_staking(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
+        # Independent snapshot branch, restored before the frozen V3 vesting sequence.
+        from successor_compact_distribution_execution import run as execute_distribution
+        execute_distribution(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,staking,directory)
         from successor_compact_vesting_execution import run as execute_vesting
         execute_vesting(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,staking,directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
