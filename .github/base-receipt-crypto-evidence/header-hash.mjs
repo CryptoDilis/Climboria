@@ -376,3 +376,35 @@ export function inspectReportedBaseStaticDenimAncestry(entries,endpoint){
   authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
   walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Compose signed receipt commitments with Denim metadata ancestry and the
+// endpoint account proof. All roots remain caller-reported, not authenticated.
+export function inspectReportedBaseStaticDenimSignedOutput(expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output});
+ const signed=inspectReportedBaseSignedCommitments(s.expected,s.evidence,"21-field",s.rawTransaction,s.transactionProof,s.receiptProof);
+ const ancestry=inspectReportedBaseStaticDenimAncestry(s.entries,s.evidence.finalizedBlock);
+ const start=s.entries[0].header,endpoint=s.entries.at(-1).header,o=s.output;
+ if(ancestry.reportedAncestryStartHash!==signed.computedHeaderHash||
+    start.number!==signed.blockNumber||start.transactionsRoot!==signed.reportedTransactionsRoot||
+    start.receiptsRoot!==signed.reportedReceiptsRoot||start.stateRoot!==signed.reportedStateRoot||
+    ancestry.reportedAncestryEndpointHash!==signed.reportedFinalizedBlockHash||
+    endpoint.number!==signed.reportedFinalizedBlockNumber||
+    !o||typeof o!=="object"||Array.isArray(o)||o.version!=="0x"+"00".repeat(32)||
+    o.blockNumber!==endpoint.number||o.blockHash!==endpoint.hash||o.stateRoot!==endpoint.stateRoot)fail();
+ const account=inspectReportedMessagePasserAccount(endpoint.stateRoot,o.accountRlp,o.accountProof);
+ if(account.reportedMessagePasserStorageRoot!==o.messagePasserStorageRoot||
+    endpoint.withdrawalsRoot!==account.reportedMessagePasserStorageRoot)fail();
+ const computed="0x"+Buffer.from(keccak_256(Buffer.concat([data(o.version,32),
+  data(endpoint.stateRoot,32),data(account.reportedMessagePasserStorageRoot,32),data(endpoint.hash,32)]))).toString("hex");
+ if(computed!==o.outputRoot)fail();
+ return Object.freeze({...signed,...ancestry,...account,
+  reportedStaticDenimSignedOutputMatches:true,reportedOutputRootMatches:true,
+  computedOutputRoot:computed,reportedOutputBlockHash:endpoint.hash,reportedOutputBlockNumber:endpoint.number,
+  reportedOutputStateRoot:endpoint.stateRoot,reportedEndpointWithdrawalsRootMatchesAccount:true,
+  effectiveForkActivationVerified:false,baseTimeExecutionVerified:false,daFootprintVerified:false,baseFeeTransitionVerified:false,
+  outputRootVersionVerified:false,l1OutputCommitmentAuthenticated:false,messagePasserDeploymentVerified:false,
+  authenticatedCheckpointVerified:false,headerForkVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,providerIndependenceVerified:false,executionReady:false,executable:false});
+}
