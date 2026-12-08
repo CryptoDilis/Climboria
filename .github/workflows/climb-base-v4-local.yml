@@ -133,6 +133,14 @@ jobs:
           grep -Fx '# pass 7' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
           grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
+      - name: Authenticate isolated compact legacy branch
+        run: |
+          set -euo pipefail
+          export V4_COMPACT_EVIDENCE_DIR="$RUNNER_TEMP/v4-combined-governance-experiment"
+          node --test --test-reporter=tap scripts/successor_compact_legacy_evidence.test.mjs | tee "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# pass 7' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
       - uses: actions/upload-artifact@v4
         with:
           name: v4-local-successor-provenance-experiment
