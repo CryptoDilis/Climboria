@@ -2,7 +2,7 @@
 // No chain inclusion, human custody or production authorization is implied.
 export function verifyPolicyEvidence(x,c,H){
  const {need,equal,word,codeHash,call,lower,rawWord,asAddress,dynamicBytes}=H;
- const [b,br,gr,ar,hr,rotation,rr,g,gov,staking,sr]=c.map(v=>JSON.parse(v.toString('utf8')));
+ const [b,br,gr,ar,hr,rotation,rr,g,gov,staking,sr,vesting,vr]=c.map(v=>JSON.parse(v.toString('utf8')));
  const genesis=b.genesisExecution,a=b.bindingExecution,asset=genesis.token,reserves=genesis.reserveAddresses;
  const {milestone,dao,registry,principal}=a.ancillaryAddresses;
  const deployer=lower(br[0].transaction.from),relayer=lower(br[8].transaction.from);
@@ -154,4 +154,47 @@ export function verifyPolicyEvidence(x,c,H){
  });
  ss('reject-compact-staking-claim-replay',relayer,reserves[0],call('claim(uint256)',1),false);
  need(jumps===5);S.finish(staking);
+ phase(vesting,vr,'vesting','LOCAL_SYNTHETIC_FIXED_BENEFICIARY_VESTING_ONLY',10,4,'vestingReceipts');
+ const beneficiaries=['0x0000000000000000000000000000000000100007','0x0000000000000000000000000000000000100008'];
+ const allocations=[88888888800000,17777777760000],ids=[7,9],cliff=start+360*86400,duration=1080*86400,end=cliff+duration;
+ need(vesting.start===start&&vesting.cliff===cliff&&vesting.end===end&&vesting.readOnlyCurveChecks===16&&
+  equal(vesting.fixedBeneficiaries,beneficiaries)&&vesting.teamReleasedBaseUnits===allocations[0]&&
+  vesting.advisorReleasedBaseUnits===allocations[1]&&vesting.safeNonce===12&&vesting.permissionlessTriggerOnly===true&&vesting.legacyReserveInactive===true);
+ const sf=S.last();
+ let vs={nonce:sf.nonce,supply:sf.supply,burned:sf.burned,holders:sf.holders,reserves:sf.reserves,beneficiaries:[0,0],released:[0,0]};
+ need(equal(vesting.initialState,vs));
+ const cases=[
+  ['reject-compact-vesting-advisor-before-cliff',1,cliff-1,relayer],
+  ['reject-compact-vesting-team-at-cliff',0,cliff,deployer],
+  ['compact-vesting-team-first-second',0,cliff+1,relayer],
+  ['compact-vesting-advisor-first-release',1,cliff+2,deployer],
+  ['compact-vesting-team-half',0,cliff+duration/2,relayer],
+  ['compact-vesting-advisor-half',1,cliff+duration/2+1,deployer],
+  ['compact-vesting-team-full',0,end,relayer],
+  ['compact-vesting-advisor-full',1,end+1,deployer],
+  ['reject-compact-vesting-team-full-replay',0,end+2,relayer],
+  ['reject-compact-vesting-advisor-full-replay',1,end+3,deployer]];
+ let failures=0;
+ for(let i=0;i<cases.length;i++){
+  const [label,j,t,sender]=cases[i],row=vr[i],tx=row.transaction,rc=row.receipt,block=row.block,e=row.expectedTransaction;
+  // Exact integer arithmetic; allocation * elapsed exceeds JS safe integer range.
+  const cumulative=Number(BigInt(allocations[j])*BigInt(Math.min(duration,Math.max(0,t-cliff)))/BigInt(duration));
+  const amount=cumulative-vs.released[j],ok=amount>0;
+  need(amount>=0&&row.label===label&&rc.status===(ok?'0x1':'0x0')&&row.submittedHash===rc.transactionHash&&
+   row.submittedHash===tx.hash&&rc.blockHash===block.hash&&tx.blockHash===block.hash&&rc.blockNumber===block.number&&tx.blockNumber===block.number&&
+   block.transactions.includes(row.submittedHash)&&block.parentHash===prev.hash&&BigInt(block.number)===BigInt(prev.number)+1n&&
+   date(block)===t&&t>date(prev)&&t<=date(prev)+duration&&
+   equal(row.localVestingClock,{previousTimestamp:date(prev),nextTimestamp:t,syntheticOnly:true}));
+  need(lower(tx.from)===sender&&lower(e.from)===sender&&lower(tx.to)===reserves[ids[j]]&&lower(e.to)===lower(tx.to)&&
+   tx.input===call('release()')&&tx.input===e.data&&BigInt(tx.nonce)===BigInt(e.nonce)&&
+   BigInt(tx.value)===0n&&BigInt(e.value)===0n&&BigInt(tx.gas)===28000000n&&BigInt(e.gas)===28000000n&&
+   BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&row.inputKeccak===codeHash(tx.input)&&row.inputBytes===4);
+  if(!ok){failures++;need(rc.contractAddress===null&&rc.logs.length===0);}
+  const expected=JSON.parse(JSON.stringify(vs));
+  expected.released[j]+=amount;expected.reserves[ids[j]]-=amount;expected.beneficiaries[j]+=amount;
+  need(row.vestingState.reserveId===ids[j]&&row.vestingState.amount===amount&&equal(row.vestingState.before,vs)&&
+   equal(row.vestingState.after,expected)&&sum(expected.holders)+sum(expected.reserves)+sum(expected.beneficiaries)===expected.supply);
+  vs=expected;prev=block;
+ }
+ need(failures===4&&equal(vs,vesting.finalState)&&equal(vs.released,allocations)&&equal(vs.beneficiaries,allocations)&&vs.reserves[7]===0&&vs.reserves[9]===0);
 }
