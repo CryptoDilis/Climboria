@@ -98,3 +98,36 @@ export function inspectReportedBaseSignedCommitments(expected,evidence,profile,r
   receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,
   executionReady:false,executable:false});
 }
+
+// Bounded contiguous ancestry to the REPORTED finalized endpoint, not proof
+// that the endpoint is finalized. Each descendant has an explicit layout.
+export function inspectReportedBaseHeaderAncestry(expected,evidence,profile,descendants){
+ const MAX_DESCENDANTS=128;
+ if(!Array.isArray(descendants)||descendants.length>MAX_DESCENDANTS)fail();
+ const s=structuredClone({expected,evidence,descendants});
+ const base=inspectReportedBaseHeader(s.expected,s.evidence,profile);
+ const target=s.evidence.finalizedBlock;
+ const distance=BigInt(target.number)-BigInt(base.blockNumber);
+ if(distance!==BigInt(s.descendants.length))fail();
+ let previous=s.evidence.canonicalBlock;
+ let previousHash=base.computedHeaderHash,previousLayout=profile;
+ for(let i=0;i<s.descendants.length;i++){
+  if(!Object.hasOwn(s.descendants,i))fail();
+  const entry=s.descendants[i];
+  if(!entry||typeof entry!=="object"||Array.isArray(entry)||!entry.header||
+     typeof entry.header!=="object"||Array.isArray(entry.header))fail();
+  const b=entry.header;
+  const computed=headerHash(b,entry.layout);
+  if(computed!==b.hash||b.parentHash!==previousHash||
+     BigInt(b.number)!==BigInt(previous.number)+1n||
+     BigInt(b.timestamp)<=BigInt(previous.timestamp)||
+     (previousLayout==="21-field"&&entry.layout==="20-field"))fail();
+  previous=b;previousHash=computed;previousLayout=entry.layout;
+ }
+ if(previousHash!==target.hash||previous.number!==target.number)fail();
+ return Object.freeze({...base,reportedHeaderAncestryMatches:true,
+  reportedAncestryDistance:s.descendants.length,reportedAncestryEndpointHash:previousHash,
+  headerForkVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  executionReady:false,executable:false});
+}
