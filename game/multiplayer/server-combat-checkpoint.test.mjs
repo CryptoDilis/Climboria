@@ -170,3 +170,21 @@ test('optimized checkpoint batches validate unchanged rows before any changed ro
  assert.equal(puts,after);
  assert.equal((await store.load(A,takeover.epoch)).revision,1);
 });
+
+
+test('trusted fenced checkpoint read validator fails closed without changing durable state',async()=>{
+ const storage=fakeStorage(),store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const {epoch}=await store.acquireFence(0);
+ assert.ok((await store.saveBatch([{accountId:A,expectedRevision:0,checkpoint:checkpoint()}],{epoch})).ok);
+ let calls=0;
+ const verify=async(tx,saved,revision)=>{calls++;assert.equal(typeof tx.get,'function');assert.deepEqual(saved,checkpoint());assert.equal(revision,1);return true};
+ assert.equal((await store.load(A,epoch,{verify})).checkpoint.hp,495);
+ assert.equal(calls,1);
+ assert.equal((await store.load(A,epoch,{verify:async()=>false})).reason,'checkpoint-authorization-changed');
+ assert.equal((await store.load(A,epoch,{verify:async()=>{throw Error('unavailable')}})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(A,epoch,{verify:true})).reason,'invalid-checkpoint-request');
+ await store.acquireFence(epoch);
+ assert.equal((await store.load(A,epoch,{verify})).reason,'room-fence-lost');
+ assert.equal(calls,1);
+ assert.equal((await store.load(A,epoch+1)).revision,1);
+});
