@@ -14,7 +14,8 @@ permissions:
 jobs:
   genesis:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Full compiler reproduction and all signed local evidence gates must finish.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: base/v4-local
