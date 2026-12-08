@@ -531,15 +531,15 @@ test('trusted lifecycle snapshot survives session replacement, death and respawn
  f.seed('initialize_alpha',A,[stone,rope]);
  assert.equal(await read(alice),null);
  assert.ok((await inventory.initialize('initialize_alpha')).ok);
- assert.deepEqual(await read(alice),{accountId:A,revision:0,deathId:null});
+ assert.deepEqual(await read(alice),{accountId:A,revision:0,deathId:null,deathAtMs:null});
  assert.ok((await inventory.dropOnDeath(f.deathId)).ok);
  f.owners.delete(alice); f.owners.set(bob,A);
  assert.equal(await read(alice),null);
- assert.deepEqual(await read(bob),{accountId:A,revision:1,deathId:f.deathId});
+ assert.deepEqual(await read(bob),{accountId:A,revision:1,deathId:f.deathId,deathAtMs:5000});
  assert.equal(await storage.transaction(tx=>f.make().combatTargetSnapshotInTransaction(tx,bob)),null);
  f.spawn(true);
  assert.ok((await f.make().respawnAfterDeath(f.deathId)).ok);
- assert.deepEqual(await read(bob),{accountId:A,revision:2,deathId:null});
+ assert.deepEqual(await read(bob),{accountId:A,revision:2,deathId:null,deathAtMs:null});
 });
 
 test('trusted lifecycle snapshot denies changed session ownership during read',async()=>{

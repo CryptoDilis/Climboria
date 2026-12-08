@@ -170,3 +170,40 @@ test('optimized checkpoint batches validate unchanged rows before any changed ro
  assert.equal(puts,after);
  assert.equal((await store.load(A,takeover.epoch)).revision,1);
 });
+
+
+test('trusted fenced checkpoint read validator fails closed without changing durable state',async()=>{
+ const storage=fakeStorage(),store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const {epoch}=await store.acquireFence(0);
+ assert.ok((await store.saveBatch([{accountId:A,expectedRevision:0,checkpoint:checkpoint()}],{epoch})).ok);
+ let calls=0;
+ const verify=async(tx,saved,revision)=>{calls++;assert.equal(typeof tx.get,'function');assert.deepEqual(saved,checkpoint());assert.equal(revision,1);return true};
+ assert.equal((await store.load(A,epoch,{verify})).checkpoint.hp,495);
+ assert.equal(calls,1);
+ assert.equal((await store.load(A,epoch,{verify:async()=>false})).reason,'checkpoint-authorization-changed');
+ assert.equal((await store.load(A,epoch,{verify:async()=>{throw Error('unavailable')}})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(A,epoch,{verify:true})).reason,'invalid-checkpoint-request');
+ await store.acquireFence(epoch);
+ assert.equal((await store.load(A,epoch,{verify})).reason,'room-fence-lost');
+ assert.equal(calls,1);
+ assert.equal((await store.load(A,epoch+1)).revision,1);
+});
+
+
+test('bound death identity survives codec and cannot be replaced while downed',async()=>{
+ const dead={...checkpoint(),hp:0,downedAt:39000,deathId:'death_bound_fixture_001',
+  movement:{...checkpoint().movement,downed:true}};
+ assert.deepEqual(decode(dead),dead);
+ assert.equal(decode({...checkpoint(),deathId:dead.deathId}),null);
+ assert.equal(decode({...dead,deathId:'short'}),null);
+ const store=createCombatCheckpointStore({storage:fakeStorage(),roomId,clock:()=>nowMs});
+ const save=(expectedRevision,raw)=>store.saveBatch([{accountId:A,expectedRevision,checkpoint:raw}]);
+ assert.ok((await save(0,dead)).ok);
+ const {deathId,...unbound}=dead;
+ for(const candidate of [unbound,{...dead,deathId:'death_bound_fixture_002'},{...dead,downedAt:39001}]){
+  assert.equal((await save(1,candidate)).reason,'checkpoint-death-identity-conflict');
+ }
+ assert.deepEqual((await store.load(A)).checkpoint,dead);
+ assert.ok((await save(1,checkpoint())).ok);
+ assert.equal((await store.load(A)).checkpoint.deathId,undefined);
+});

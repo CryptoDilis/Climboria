@@ -27,7 +27,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  const lifecycle=new ServerHpLifecycle({movement,roomId,clock,collision,
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
  const store=createCombatCheckpointStore({storage,roomId,clock});
- const sessions=new Map(),active=new Map(),revisions=new Map();
+ const sessions=new Map(),active=new Map(),revisions=new Map(),deathIds=new Map();
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
  function fail(){quarantined=true;return deny('room-quarantined')}
@@ -44,25 +44,59 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   }).finally(()=>{pending--});
   tail=task.then(()=>{},()=>{});return task;
  }
+ function boundCheckpoint(accountId){
+  const checkpoint=lifecycle.exportAccountCheckpoint(accountId);
+  const deathId=deathIds.get(accountId);
+  return checkpoint&&checkpoint.downedAt!==null&&deathId?{...checkpoint,deathId}:checkpoint;
+ }
  async function persist(accounts,checks,{skipUnchanged=false}={}){
   const batch=[];
   for(const accountId of new Set(accounts)){
-   const checkpoint=lifecycle.exportAccountCheckpoint(accountId),revision=revisions.get(accountId);
+   const checkpoint=boundCheckpoint(accountId),revision=revisions.get(accountId);
    if(!checkpoint||!Number.isSafeInteger(revision))return false;
    batch.push({accountId,expectedRevision:revision,checkpoint});
   }
   if(!batch.length)return true;
+  // A protected active account must not publish a checkpoint that disagrees
+  // with its final durable inventory lifecycle, including after any wear effect.
+  // Until death/respawn effects are wired, mismatched transitions roll back.
+  const guarded=requireInventoryLifecycleOnJoin?batch.filter(row=>active.has(row.accountId)):[];
+  if(guarded.length){
+   const priorEffect=checks?.effect;
+   checks={...checks,effect:async tx=>{
+    if(priorEffect&&await priorEffect(tx)!==true)return false;
+    for(const row of guarded){
+     const sessionId=active.get(row.accountId);
+     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+     if(!matchesInventoryLifecycle(state,row.accountId,row.checkpoint))return false;
+    }
+    return true;
+   }};
+   // Existing skip-unchanged policy forbids effect callbacks. Retain full
+   // validation and writes in this private opt-in mode pending cost review.
+   skipUnchanged=false;
+  }
   const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
   if(!saved.ok||batch.some(row=>{
    const revision=saved.revisions?.[row.accountId];
    return revision!==row.expectedRevision+1&&!(skipUnchanged&&revision===row.expectedRevision);
   }))return false;
-  for(const row of batch)revisions.set(row.accountId,saved.revisions[row.accountId]);
+  for(const row of batch){
+   revisions.set(row.accountId,saved.revisions[row.accountId]);
+   if(row.checkpoint.downedAt===null)deathIds.delete(row.accountId);
+  }
   return true;
  }
  function snapshot(id){
   const health=lifecycle.snapshot(id),position=movement.snapshot(id,roomId);
   return health&&position?{...position,...health}:null;
+ }
+ function matchesInventoryLifecycle(state,accountId,checkpoint,{allowLegacy=false}={}){
+  return !!checkpoint&&state?.accountId===accountId&&Number.isSafeInteger(state.revision)&&state.revision>=0&&
+   (state.deathId===null||idOk(state.deathId))&&
+   (state.deathId!==null)===(checkpoint.downedAt!==null)&&state.deathAtMs===checkpoint.downedAt&&
+   (checkpoint.downedAt===null||state.deathId===checkpoint.deathId||
+    (allowLegacy&&checkpoint.deathId===undefined));
  }
  function join(identity){
   const sessionId=identity?.sessionId,accountId=identity?.accountId;
@@ -75,7 +109,14 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     if(!acquired.ok)return fail();
     epoch=acquired.epoch;
    }
-   const stored=await store.load(accountId,epoch);
+   let observed=null;
+   const verifyAdmission=requireInventoryLifecycleOnJoin?async(tx,checkpoint)=>{
+    const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+    if(!matchesInventoryLifecycle(state,accountId,checkpoint??{downedAt:null},{allowLegacy:true}))return false;
+    observed={revision:state.revision,deathId:state.deathId};
+    return true;
+   }:null;
+   const stored=await store.load(accountId,epoch,{verify:verifyAdmission});
    if(!stored.ok)return fail();
    if(revisions.has(accountId)){
     if(stored.revision!==revisions.get(accountId))return fail();
@@ -85,22 +126,20 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }
    const joined=lifecycle.join({sessionId,accountId});
    if(!joined.ok)return joined;
-   // Admission only: compare durable inventory death status against the HP
+   // Opt-in admission and snapshot guard: compare durable inventory death status against the HP
    // checkpoint within the checkpoint commit transaction, including recheck
    // after writes. Actual death/respawn orchestration is not enabled here.
    let checks;
    if(requireInventoryLifecycleOnJoin){
-    const checkpoint=lifecycle.exportAccountCheckpoint(accountId);
+    if(!observed)return fail();
+    if(observed.deathId!==null)deathIds.set(accountId,observed.deathId);
+    else deathIds.delete(accountId);
+    const checkpoint=boundCheckpoint(accountId);
     if(!checkpoint)return fail();
-    let observed=null;
     checks={verify:async tx=>{
      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
-     if(state?.accountId!==accountId||!Number.isSafeInteger(state.revision)||state.revision<0||
-        (state.deathId!==null&&!idOk(state.deathId))||
-        (state.deathId!==null)!==(checkpoint.downedAt!==null))return false;
-     if(observed)return state.revision===observed.revision&&state.deathId===observed.deathId;
-     observed={revision:state.revision,deathId:state.deathId};
-     return true;
+     return matchesInventoryLifecycle(state,accountId,checkpoint)&&
+      state.revision===observed.revision&&state.deathId===observed.deathId;
     }};
    }
    if(!await persist([accountId],checks))return fail();
@@ -179,7 +218,11 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    // A competing instance may have advanced this account since our last write.
    // Validate the durable revision before publishing a private snapshot. This
    // is a point-in-time check, not a distributed room lease or production fencing.
-   const stored=await store.load(accountId,epoch);
+   const verify=requireInventoryLifecycleOnJoin?async(tx,checkpoint,revision)=>{
+    if(!checkpoint||revision!==revisions.get(accountId))return false;
+    return matchesInventoryLifecycle(await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId),accountId,checkpoint);
+   }:null;
+   const stored=await store.load(accountId,epoch,{verify});
    if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
    const current=snapshot(sessionId);
    return current?{ok:true,snapshot:current}:fail();
