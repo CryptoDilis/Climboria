@@ -113,7 +113,7 @@ jobs:
           set -euo pipefail
           V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
             node --test --test-reporter=tap scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
-          grep -Fx '# pass 26' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# pass 27' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# fail 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
       - name: Authenticate compact execution companion evidence
