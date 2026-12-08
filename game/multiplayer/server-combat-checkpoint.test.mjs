@@ -282,3 +282,65 @@ test('account fence final check rolls back effects and checkpoints if ownership 
  assert.equal((await store.runAccountEffect(A,epoch,1,async tx=>{await corrupt(tx);return {ok:true}},{accountGrant:a})).reason,'checkpoint-storage-unavailable');
  assert.equal((await store.load(A,epoch,{accountGrant:a})).revision,1);
 });
+
+async function handoffFixture(failPut=()=>false){
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage({failPut}),fence=createCrossRoomAccountFence({storage});
+ const source=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,requireAccountFence:true});
+ const targetRoom='other-arena';
+ const target=createCombatCheckpointStore({storage,roomId:targetRoom,clock:()=>nowMs,requireAccountFence:true});
+ const {epoch}=await source.acquireFence(0);
+ const targetEpoch=(await target.acquireFence(0)).epoch;
+ const grant=(await fence.acquire(A,{roomId,roomEpoch:epoch,sessionId:'session_1111111111111111'})).grant;
+ const initial={accountId:A,expectedRevision:0,checkpoint:checkpoint()};
+ assert.ok((await source.saveBatch([initial],{epoch,accountGrants:[grant]})).ok);
+ const request={accountGrant:grant,expectedRevision:1,
+  destination:{roomId:targetRoom,roomEpoch:targetEpoch,sessionId:'session_2222222222222222'},
+  position:{x:210,y:0,z:30},verifyHandoff:async()=>true};
+ return {storage,fence,source,target,grant,initial,epoch,targetEpoch,request};
+}
+test('atomic first-arrival handoff preserves durable combat state and revokes source grants',async()=>{
+ const {source,target,grant,initial,epoch,targetEpoch,request}=await handoffFixture();
+ const results=await Promise.all([source.handoff(request),source.handoff(request)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ const moved=results.find(r=>r.ok);
+ assert.equal(moved.grant.generation,grant.generation+1);
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).reason,'account-fence-lost');
+ assert.equal((await source.saveBatch([{...initial,expectedRevision:1}],{epoch,accountGrants:[grant]})).reason,'account-fence-lost');
+ const loaded=await target.load(A,targetEpoch,{accountGrant:moved.grant});
+ assert.equal(loaded.revision,1);
+ assert.equal(loaded.checkpoint.hp,initial.checkpoint.hp);
+ assert.equal(loaded.checkpoint.lastAttempt,initial.checkpoint.lastAttempt);
+ assert.equal(loaded.checkpoint.movement.stamina,initial.checkpoint.movement.stamina);
+ assert.deepEqual(loaded.checkpoint.movement.position,request.position);
+ const back=await target.handoff({...request,accountGrant:moved.grant,destination:{roomId,roomEpoch:epoch,sessionId:grant.sessionId}});
+ assert.equal(back.reason,'destination-checkpoint-exists');
+});
+test('atomic handoff rejects stale revisions, epochs, denied eligibility and invalid positions',async()=>{
+ const {source,grant,epoch,request}=await handoffFixture();
+ assert.equal((await source.handoff({...request,expectedRevision:2})).reason,'checkpoint-revision-conflict');
+ assert.equal((await source.handoff({...request,destination:{...request.destination,roomEpoch:2}})).reason,'room-fence-lost');
+ assert.equal((await source.handoff({...request,position:{x:NaN,y:0,z:0}})).reason,'invalid-handoff');
+ assert.equal((await source.handoff({...request,verifyHandoff:async()=>false})).reason,'handoff-unavailable');
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).revision,1);
+});
+test('handoff source tombstone failure rolls back destination and ownership atomically',async()=>{
+ let fail=false;
+ const {source,target,grant,epoch,targetEpoch,request,storage,fence}=await handoffFixture((key,value)=>fail&&key==='game:combat:v1:'+encodeURIComponent(roomId)+':'+A&&!!value.transferredTo);
+ fail=true;
+ assert.equal((await source.handoff(request)).reason,'handoff-unavailable');
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).revision,1);
+ assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),true);
+ assert.equal(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(request.destination.roomId)+':'+A)),undefined);
+ fail=false;
+ const moved=await source.handoff(request);
+ assert.ok(moved.ok);
+ assert.equal((await target.load(A,targetEpoch,{accountGrant:moved.grant})).revision,1);
+});
+test('downed checkpoint cannot migrate through first-arrival handoff',async()=>{
+ const {source,grant,initial,epoch,request}=await handoffFixture();
+ const dead={...initial.checkpoint,hp:0,downedAt:nowMs,movement:{...initial.checkpoint.movement,downed:true}};
+ assert.ok((await source.saveBatch([{accountId:A,expectedRevision:1,checkpoint:dead}],{epoch,accountGrants:[grant]})).ok);
+ assert.equal((await source.handoff({...request,expectedRevision:2})).reason,'downed-handoff-disabled');
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).checkpoint.hp,0);
+});
