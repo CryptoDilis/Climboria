@@ -589,3 +589,61 @@ for(const [name,timestamp,mutate] of [
  assert.equal(legacyOutput(x).reportedSignedOutputMatches,true);
  assert.throws(()=>staticInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedBaseStaticDenimHeader} from "./header-hash.mjs";
+function denimFixture(offset=0,mutate=()=>{},position=1){
+ const f=fixture("21-field"),b=f.evidence.canonicalBlock;
+ const height=denimHeight+offset,schedule=describePinnedBaseTimestamp(quantityHex(height));
+ b.number=quantityHex(height);b.timestamp=schedule.staticExpectedTimestamp;
+ b.requestsHash=emptyRequests;b.extraData="0x0100000008000000080000000000000101";
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(BigInt(height),24);
+ const domain=Buffer.alloc(32);domain[31]=3;
+ const source=digest(Buffer.concat([domain,digest(word)]));
+ const calldata=Buffer.alloc(36);rawBytes("0x86bdf394").copy(calldata);calldata.writeUInt16BE(schedule.staticExpectedMillisPart,34);
+ const fields=[source,rawBytes("0xdeaddeaddeaddeaddeaddeaddeaddeaddead0001"),
+ rawBytes("0x4200000000000000000000000000000000000030"),qbytes(0),qbytes(0),qbytes(1000000),qbytes(0),calldata];
+ mutate(fields,b);
+ const raw=Buffer.concat([Buffer.from([0x7e]),encode(fields)]);
+ // Two synthetic transaction leaves at indices 0 and 1, with exact trie paths.
+ // The other transaction is opaque synthetic bytes, not execution evidence.
+ const leaf=encode([Buffer.from([position===1?0x31:0x30]),raw]);
+ const other=encode([Buffer.from([position===1?0x30:0x31]),Buffer.alloc(40,42)]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[position===1?0:8]=digest(leaf);branch[position===1?8:0]=digest(other);
+ const root=encode(branch);b.transactionsRoot=rawHex(digest(root));reseal(f);
+ return {b,raw:rawHex(raw),proof:[rawHex(root),rawHex(leaf)]};
+}
+const denimInspect=x=>inspectReportedBaseStaticDenimHeader(x.b,x.raw,x.proof);
+for(const [offset,part] of [[0,0],[1,200],[2,400],[3,600],[4,800],[5,0]])test("static Denim metadata matches slot "+offset,()=>{
+ const x=denimFixture(offset),r=denimInspect(x);
+ assert.equal(r.reportedStaticDenimMetadataMatches,true);
+ assert.equal(r.reportedBaseTimeDepositPathMatches,true);
+ assert.equal(r.reportedBaseTimeMillisPart,part);
+ assert.equal(r.reportedBaseTimeTransactionIndex,"0x1");
+ assert.equal(r.computedHeaderHash,x.b.hash);
+ for(const flag of ["effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["source hash",f=>f[0]=Buffer.alloc(32,1)],
+ ["sender",f=>f[1]=Buffer.alloc(20,1)],
+ ["recipient",f=>f[2]=Buffer.alloc(20,1)],
+ ["mint",f=>f[3]=qbytes(1)],
+ ["noncanonical zero",f=>f[4]=Buffer.from([0])],
+ ["value",f=>f[4]=qbytes(1)],
+ ["gas",f=>f[5]=qbytes(999999)],
+ ["system flag",f=>f[6]=qbytes(1)],
+ ["selector",f=>f[7][0]^=1],
+ ["padding",f=>f[7][4]=1],
+ ["wrong slot",f=>f[7].writeUInt16BE(400,34)],
+ ["unaligned millis",f=>f[7].writeUInt16BE(201,34)],
+ ["extra field",f=>f.push(Buffer.alloc(0))]
+])test("Denim metadata rejects resealed invalid "+name,()=>assert.throws(()=>denimInspect(denimFixture(1,mutate)),/Invalid receipt trie proof/));
+test("Denim metadata at index zero cannot substitute index one",()=>assert.throws(()=>denimInspect(denimFixture(1,()=>{},0)),/Invalid receipt trie proof/));
+for(const [name,mutate] of [
+ ["missing proof",x=>x.proof=[]],
+ ["extra proof",x=>x.proof.push(x.proof[1])],
+ ["wrong header hash",x=>x.b.hash=h("f")],
+ ["wrong typed envelope",x=>x.raw="0x02"+x.raw.slice(4)]
+])test("Denim metadata rejects "+name,()=>{const x=denimFixture(1);mutate(x);assert.throws(()=>denimInspect(x),/Invalid (receipt trie proof|reported Base header)/);});
+test("Denim metadata rejects resealed off-schedule timestamp",()=>assert.throws(()=>denimInspect(denimFixture(1,(_,b)=>b.timestamp=quantityHex(BigInt(b.timestamp)+1n))),/Invalid reported Base header/));
