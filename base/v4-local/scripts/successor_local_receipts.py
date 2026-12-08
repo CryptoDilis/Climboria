@@ -144,7 +144,7 @@ class LocalNode:
                 e.error.get("code")==3 and e.error.get("data")==expected,"unexpected protected getter revert")
             return expected
         raise ValueError("protected getter unexpectedly returned")
-    def send(self,label,sender,data,target=None,expected_status="0x1"):
+    def send(self,label,sender,data,target=None,expected_status="0x1",next_timestamp=None):
         require(expected_status in ("0x0","0x1"),"invalid expected status")
         self.check()
         n=self.nonce(sender)
@@ -152,7 +152,9 @@ class LocalNode:
             "nonce":hex(n),"value":"0x0"}
         if target is not None: tx["to"]=target
         # Fix each transaction's next-block timestamp independently of host time.
-        timestamp=int(self.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)+1
+        previous_timestamp=int(self.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)
+        timestamp=previous_timestamp+1 if next_timestamp is None else next_timestamp
+        require(type(timestamp) is int and previous_timestamp<timestamp<=previous_timestamp+9*86400,"invalid local timestamp advance")
         self.rpc("evm_setNextBlockTimestamp",[timestamp])
         h=self.rpc("eth_sendTransaction",[tx])
         # Save the submission before reading a possibly still-pending receipt.
