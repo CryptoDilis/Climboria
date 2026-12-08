@@ -19,17 +19,17 @@ function tamper(fn){
  const r=json[0];
  for(const [i,report] of [[1,r],[2,r.genesisExecution],[3,r.bindingExecution],[4,r.holderExecution]])report.receiptsSha256=sha(changed[i]);
  changed[0]=Buffer.from(JSON.stringify(r));
- for(const i of [5,7,9]){json[i].receiptsSha256=sha(changed[i+1]);changed[i]=Buffer.from(JSON.stringify(json[i]));}
+ for(const i of [5,7,9,11]){json[i].receiptsSha256=sha(changed[i+1]);changed[i]=Buffer.from(JSON.stringify(json[i]));}
  const d=makeEvidence(checkout,changed);
  return ()=>check(d,signatures(d),evidenceId(d),keys,changed);
 }
-test('exact compact CI evidence authenticates all 97 receipts only',()=>{
- const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,97);assert.equal(result.expectedReverts,54);
- assert.equal(result.fileCount,11);assert.equal(result.evidenceId,id);
+test('exact compact CI evidence authenticates all 107 receipts only',()=>{
+ const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,107);assert.equal(result.expectedReverts,58);
+ assert.equal(result.fileCount,13);assert.equal(result.evidenceId,id);
  for(const [name,value] of [['compact-signed-evidence.json',doc],['compact-signed-evidence-signatures.json',rows],['compact-synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys}],['compact-signed-evidence-verification.json',result]])
   writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
 });
-test('every file is hash bound',()=>{for(let i=0;i<11;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
+test('every file is hash bound',()=>{for(let i=0;i<13;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
 test('external id and signer independence enforced',()=>{
  assert.throws(()=>check(doc,rows,'a'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
  assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
@@ -106,4 +106,15 @@ test('re-signed staking evidence rejects wrong cohort, cap, liability or payout'
 });
 test('re-signed staking receipt rejects substituted calldata despite matching hash fields',()=>{
  assert.throws(tamper(j=>{const a=j[10].find(r=>r.label==='compact-staking-claim-0'),b=j[10].find(r=>r.label==='compact-staking-withdraw-0');a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+
+test('re-signed vesting evidence rejects clock and curve substitutions',()=>{
+ assert.throws(tamper(j=>{j[11].cliff++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[12][4].localVestingClock.nextTimestamp++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[12][2].vestingState.amount++;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed vesting evidence rejects recipient or reserve substitutions',()=>{
+ assert.throws(tamper(j=>{j[11].fixedBeneficiaries.reverse();}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[12][7].transaction.to=j[12][6].transaction.to;j[12][7].expectedTransaction.to=j[12][7].transaction.to;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[11].finalState.beneficiaries.reverse();}),/COMPACT_SEMANTIC_MISMATCH/);
 });
