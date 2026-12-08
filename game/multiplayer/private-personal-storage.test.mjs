@@ -467,3 +467,59 @@ test('catch receipt survives session replacement and denies cross-session replay
   f.owners.delete(alice);f.owners.set(bob,A);f.allow(id,{sessionId:bob});
   assert.equal((await f.make().settleFishingCatch(bob,id)).reason,'fishing-completion-replay');
 });
+
+test('composed death and respawn enforce expected identity and revision and roll back with outer transaction',async()=>{
+ const f=deathFixture(),inventory=f.make(),storage=f.options.storage;
+ f.seed('initialize_alpha',A,[stone,rope]);
+ assert.ok((await inventory.initialize('initialize_alpha')).ok);
+ assert.equal((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,{accountId:B,revision:0}))).reason,'death-loot-state-denied');
+ assert.equal((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,{accountId:A,revision:1}))).reason,'death-loot-state-denied');
+ await assert.rejects(storage.transaction(async tx=>{
+  assert.ok((await inventory.dropOnDeathInTransaction(tx,f.deathId,{accountId:A,revision:0})).ok);
+  await tx.put('test:hp-checkpoint',0);
+  throw Error('outer checkpoint failure');
+ }),/outer checkpoint failure/);
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[stone,rope]);
+ assert.equal(await storage.transaction(tx=>tx.get('test:hp-checkpoint')),undefined);
+ assert.ok((await storage.transaction(async tx=>{
+  const result=await inventory.dropOnDeathInTransaction(tx,f.deathId,{accountId:A,revision:0});
+  if(!result.ok)throw Error(result.reason);
+  await tx.put('test:hp-checkpoint',0);
+  return result;
+ })).ok);
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[rope]);
+ f.spawn(true);
+ assert.equal((await storage.transaction(tx=>inventory.respawnAfterDeathInTransaction(tx,f.deathId,{accountId:A,revision:0}))).reason,'death-respawn-denied');
+ await assert.rejects(storage.transaction(async tx=>{
+  assert.ok((await inventory.respawnAfterDeathInTransaction(tx,f.deathId,{accountId:A,revision:1})).ok);
+  await tx.put('test:hp-checkpoint',500);
+  throw Error('outer respawn failure');
+ }),/outer respawn failure/);
+ assert.equal(await storage.transaction(tx=>tx.get('test:hp-checkpoint')),0);
+ assert.equal((await inventory.inspect(alice)).revision,1);
+ assert.ok((await storage.transaction(async tx=>{
+  const result=await inventory.respawnAfterDeathInTransaction(tx,f.deathId,{accountId:A,revision:1});
+  if(!result.ok)throw Error(result.reason);
+  await tx.put('test:hp-checkpoint',500);
+  return result;
+ })).ok);
+ assert.equal(await storage.transaction(tx=>tx.get('test:hp-checkpoint')),500);
+ assert.equal((await inventory.inspect(alice)).revision,2);
+ assert.equal((await inventory.respawnAfterDeath(f.deathId)).reason,'death-respawn-denied');
+});
+
+test('composed death rejects a proof for a different lethal transition',async()=>{
+ const f=deathFixture(),inventory=f.make(),storage=f.options.storage;
+ f.seed('initialize_alpha',A,[stone,rope]);
+ assert.ok((await inventory.initialize('initialize_alpha')).ok);
+ const transition={atMs:5000,cause:'drowning',position:{x:20,y:0,z:40}};
+ const expected={accountId:A,revision:0,transition};
+ for(const bad of [null,{...transition,atMs:4999},{...transition,cause:'fall'},
+  {...transition,position:{x:21,y:0,z:40}},{...transition,position:null}]){
+  assert.equal((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,{...expected,transition:bad}))).reason,'death-loot-transition-mismatch');
+ }
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[stone,rope]);
+ assert.equal((await inventory.inspect(alice)).revision,0);
+ assert.ok((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,expected))).ok);
+ assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[rope]);
+});
