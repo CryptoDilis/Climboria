@@ -683,23 +683,47 @@ for(const [name,mutate] of [
 ])test("Denim ancestry rejects "+name,()=>{const x=denimChain();mutate(x);assert.throws(()=>denimAncestry(x),/Invalid (receipt trie proof|reported Base header)/);});
 
 import {inspectReportedBaseStaticDenimSignedOutput} from "./header-hash.mjs";
-function denimSignedOutputFixture(count=6){
+function denimSignedOutputFixture(count=6,userIndex=2){
  const x=signedFixture(),e=x.f.evidence,b=e.canonicalBlock;
  const entries=[];
  const first=denimFixture(0);
- const metadata=rawBytes(first.raw);
- const txLeaf=encode([Buffer.from([0x30]),rawBytes(x.raw)]);
- const metadataLeaf=encode([Buffer.from([0x31]),metadata]);
+ const metadata=rawBytes(first.raw),raw=rawBytes(x.raw);
+ // Index 0 is opaque synthetic protocol bytes, not validated L1-info execution.
+ // Index 1 is BaseTime; index 2 is the signed user transaction.
  const branch=Array.from({length:17},()=>Buffer.alloc(0));
- branch[8]=digest(txLeaf);branch[0]=digest(metadataLeaf);
- const root=encode(branch);
+ let txProof,metadataProof;
+ if(userIndex===0){
+  const txLeaf=encode([Buffer.from([0x30]),raw]);
+  const metadataLeaf=encode([Buffer.from([0x31]),metadata]);
+  branch[8]=digest(txLeaf);branch[0]=digest(metadataLeaf);
+  const root=encode(branch);
+  txProof=[rawHex(root),rawHex(txLeaf)];metadataProof=[rawHex(root),rawHex(metadataLeaf)];
+  b.transactions=[rawHex(digest(raw)),rawHex(digest(metadata))];
+ }else{
+  const protocol=Buffer.alloc(40,42);
+  const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+  const txLeaf=encode([Buffer.from([0x20]),raw]);
+  const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+  const inner=Array.from({length:17},()=>Buffer.alloc(0));
+  inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+  const node=encode(inner);
+  branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+  const root=encode(branch);
+  txProof=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+  metadataProof=[rawHex(root),rawHex(node),rawHex(metadataLeaf)];
+  b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(raw))];
+  // Rebuild the synthetic receipt trie at the matching user index.
+  const receiptValue=Buffer.concat([Buffer.from([2]),encode([qbytes(1),qbytes(21000),Buffer.alloc(256),[]])]);
+  const receiptNode=encode([Buffer.from([0x20,0x02]),receiptValue]);
+  b.receiptsRoot=rawHex(digest(receiptNode));x.rp=[rawHex(receiptNode)];
+ }
  b.number=first.b.number;b.timestamp=first.b.timestamp;b.requestsHash=emptyRequests;b.extraData=first.b.extraData;
- b.transactionsRoot=rawHex(digest(root));
- b.transactions.push(rawHex(digest(metadata)));
+ b.transactionsRoot=rawHex(digest(rawBytes(txProof[0])));
+ e.transaction.transactionIndex=e.receipt.transactionIndex=quantityHex(userIndex);
  e.transaction.blockNumber=e.receipt.blockNumber=b.number;
  b.stateRoot=outputVector.stateRoot;b.withdrawalsRoot=h("a");reseal(x.f);
- x.tp=[rawHex(root),rawHex(txLeaf)];
- entries.push({header:b,rawTransaction:first.raw,proof:[rawHex(root),rawHex(metadataLeaf)]});
+ x.tp=txProof;
+ entries.push({header:b,rawTransaction:first.raw,proof:metadataProof});
  for(let i=1;i<count;i++){
   const y=denimFixture(i,(_,header)=>{
    header.parentHash=entries[i-1].header.hash;
@@ -771,4 +795,11 @@ test("Denim fixture import rejects malformed JSON and oversized input",()=>{
  assert.throws(()=>inspectReportedDenimFixtureJson("{"));
  assert.throws(()=>inspectReportedDenimFixtureJson(" ".repeat(8*1024*1024+1)));
  assert.throws(()=>inspectReportedDenimFixtureJson(null));
+});
+
+test("Denim signed output rejects otherwise consistent user transaction at reserved index zero",()=>{
+ const x=denimSignedOutputFixture(1,0);
+ assert.equal(inspectReportedBaseSignedCommitments(x.f.expected,x.f.evidence,"21-field",x.raw,x.tp,x.rp).reportedSignedCommitmentsMatch,true);
+ assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.f.evidence.finalizedBlock).reportedStaticDenimAncestryMatches,true);
+ assert.throws(()=>denimSignedOutput(x),/Invalid reported Base header/);
 });
