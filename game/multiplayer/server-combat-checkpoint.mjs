@@ -69,10 +69,17 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   const checkpoint=decodeCombatCheckpoint(raw.checkpoint,{accountId:id,roomId,nowMs:now});
   return checkpoint?{ok:true,revision:raw.revision,checkpoint}:invalid('invalid-stored-checkpoint');
  }
- async function load(accountId,epoch=null){
+ // Optional trusted read-only validator runs within the same fenced transaction.
+ async function load(accountId,epoch=null,{verify=null}={}){
   const now=clock();
-  if(!idOk(accountId)||!tick(now))return invalid('invalid-checkpoint-request');
-  try{return await storage.transaction(async tx=>await verifyFence(tx,epoch)?read(await tx.get(key(accountId)),accountId,now):invalid('room-fence-lost'))}
+  if(!idOk(accountId)||!tick(now)||(verify!==null&&typeof verify!=='function'))return invalid('invalid-checkpoint-request');
+  try{return await storage.transaction(async tx=>{
+   if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
+   const stored=read(await tx.get(key(accountId)),accountId,now);
+   if(!stored.ok)return stored;
+   if(verify&&await verify(tx,stored.checkpoint,stored.revision)!==true)return invalid('checkpoint-authorization-changed');
+   return stored;
+  })}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
  async function saveBatch(changes,{verify=null,effect=null,epoch=null,skipUnchanged=false}={}){
