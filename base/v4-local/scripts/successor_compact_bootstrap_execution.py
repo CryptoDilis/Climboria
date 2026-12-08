@@ -126,6 +126,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         report["bindingExecution"]=execute_binding(root,node,report,report["genesisExecution"],directory)
         from successor_compact_holder_execution import run as execute_holders
         report["holderExecution"]=execute_holders(node,report,report["genesisExecution"],report["bindingExecution"],directory)
+        # Separate evidence until the postbinding receipt verifier is qualified.
+        from successor_compact_rotation_execution import run as execute_rotation
+        execute_rotation(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
