@@ -739,3 +739,36 @@ for(const [name,mutate] of [
 ])test("Denim signed output rejects "+name,()=>{
  const x=denimSignedOutputFixture();mutate(x);assert.throws(()=>denimSignedOutput(x),/Invalid (receipt trie proof|reported Base header)/);
 });
+
+import {inspectReportedDenimFixtureJson} from "./header-hash.mjs";
+function denimFixtureBundle(kind="synthetic"){
+ const x=denimSignedOutputFixture();
+ return {schema:"climboria-denim-fixture-v1",provenance:{kind,clientRevision:"a".repeat(40),configurationSha256:"b".repeat(64)},
+ commitments:{expected:x.f.expected,evidence:x.f.evidence,rawTransaction:x.raw,transactionProof:x.tp,receiptProof:x.rp,entries:x.entries,output:x.output}};
+}
+for(const kind of ["synthetic","client-devnet","client-mainnet-reported"])test("Denim imported fixture provenance remains untrusted: "+kind,()=>{
+ const f=denimFixtureBundle(kind);
+ f.provenance.authenticated=true;f.actualExecutionEvidenceVerified=true;f.commitments.executionReady=true;
+ const r=inspectReportedDenimFixtureJson(JSON.stringify(f));
+ assert.equal(r.reportedStaticDenimSignedOutputMatches,true);
+ assert.equal(r.reportedFixtureKind,kind);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["wrong schema",f=>f.schema="v2"],
+ ["missing provenance",f=>delete f.provenance],
+ ["unsupported provenance kind",f=>f.provenance.kind="authenticated"],
+ ["invalid revision",f=>f.provenance.clientRevision="latest"],
+ ["invalid config digest",f=>f.provenance.configurationSha256="unknown"],
+ ["missing commitments",f=>delete f.commitments],
+ ["missing metadata",f=>f.commitments.entries[0].proof=[]],
+ ["wrong output",f=>f.commitments.output.outputRoot=h("f")]
+])test("Denim fixture import rejects "+name,()=>{
+ const f=denimFixtureBundle();mutate(f);assert.throws(()=>inspectReportedDenimFixtureJson(JSON.stringify(f)));
+});
+test("Denim fixture import rejects malformed JSON and oversized input",()=>{
+ assert.throws(()=>inspectReportedDenimFixtureJson("{"));
+ assert.throws(()=>inspectReportedDenimFixtureJson(" ".repeat(8*1024*1024+1)));
+ assert.throws(()=>inspectReportedDenimFixtureJson(null));
+});
