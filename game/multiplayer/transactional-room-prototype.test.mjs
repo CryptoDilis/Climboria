@@ -57,13 +57,13 @@ test('durable hit commit completes before acknowledgement or observable snapshot
  assert.equal((await snapshot).snapshot.health,495);
  assert.equal(room.reviewedForProduction,false);
 });
-async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false,resolveDeath=null,resolveRespawn=null,targetBackpack=[]}={}){
+async function registeredWeaponFixture({durability,resolveCombatWear=null,enrollTarget=false,resolveDeath=null,resolveRespawn=null,targetBackpack=[],resolveDeathClaim=null,clearDeathLootPath=null}={}){
  const f=fixture(),weapon={id:'registered_baseball_bat',item:'baseball-bat',quantity:1,enhancementLevel:15,
   ...(durability===undefined?{}:{durability})};
  const room='preview-personal-storage-fixture',owners=new Map([[A,X],[B,Y]]);
  const registered=createPrivatePersonalStorage({roomId:room,storage:f.storage,
   resolveOwner:sessionId=>({roomId:room,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
-  resolveTransfer:()=>null,resolveCombatWear,resolveDeath,resolveRespawn,clock:f.clock,
+  resolveTransfer:()=>null,resolveCombatWear,resolveDeath,resolveRespawn,resolveDeathClaim,clearDeathLootPath,clock:f.clock,
   resolveSeed:intent=>intent==='initialize_registered_target'?{intent,roomId:room,accountId:Y,verified:true,backpack:targetBackpack}:{intent,roomId:room,accountId:X,verified:true,backpack:[weapon]},
   resolveItem:id=>id===weapon.item?{id,weightGrams:1100,stackLimit:1,slot:'main-hand'}:null});
  assert.equal((await registered.initialize('initialize_registered_weapon')).ok,true);
@@ -703,14 +703,16 @@ test('opt-in atomic respawn commits actual inventory unlock and HP restoration o
 
 test('atomic lethal damage commits actual inventory drop and bound death ID, then respawns once',async()=>{
  const targetItem={id:'target_carried_bat_001',item:'baseball-bat',quantity:1};
- let approveDeath=false,approvedDeathId=null,approveRespawn=false;
+ let approveDeath=false,approvedDeathId=null,approveRespawn=false,claimPosition={x:200,y:0,z:20},claimPath=false;
  const f=await registeredWeaponFixture({enrollTarget:true,targetBackpack:[targetItem],
   resolveDeath:(id,room,context)=>{
    if(!approveDeath||!context||context.accountId!==Y)return null;
    return {roomId:room,deathId:id,accountId:Y,actorType:'player',registered:true,verified:true,
     ...context.transition,selectedStackIds:[targetItem.id]};
   },
-  resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===approvedDeathId})
+  resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===approvedDeathId}),
+  resolveDeathClaim:(session,intentId,room)=>({roomId:room,serverId:session,accountId:session===A?X:Y,deathId:approvedDeathId,intentId,revision:1,position:claimPosition,health:500,safeMovement:true,observedAtMs:f.clock()}),
+  clearDeathLootPath:()=>claimPath
  });
  const room=f.create(f.registered,false,true,0,true,true,true,true);
  await joinTwo(room);
@@ -738,7 +740,23 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
  assert.equal((await fresh.readSnapshot(B)).snapshot.health,0);
  assert.equal((await fresh.attack(A,B)).ok,false);
- approvedDeathId=dead.deathId;approveRespawn=true;
+ approvedDeathId=dead.deathId;
+ assert.equal((await f.registered.claimDeathDrop(B,dead.deathId,'dead_claim_denied_01',1)).ok,false);
+ assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'blocked_claim_001',1)).ok,false);
+ claimPath=true;claimPosition={x:219,y:0,z:20};
+ assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'distant_claim_001',1)).ok,false);
+ claimPosition={x:200,y:0,z:20};
+ const claims=await Promise.all([
+  f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_first_001',1),
+  f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_second_001',1)
+ ]);
+ assert.equal(claims.filter(r=>r.ok).length,1);
+ const winner=await f.registered.inspect(A);
+ assert.equal(winner.revision,2);
+ assert.equal(winner.backpack.stacks.filter(stack=>stack.id===targetItem.id).length,1);
+ assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_replay_001',2)).ok,false);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ approveRespawn=true;
  const takeover=f.create(f.registered,false,true,2,true,true,true,true);
  assert.equal((await takeover.join({sessionId:B,accountId:Y})).snapshot.health,0);
  f.at(deathAt+5000);
@@ -747,4 +765,5 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.equal((await f.registered.inspect(B)).revision,2);
  assert.deepEqual((await takeover.tick()).respawned,[]);
  assert.equal((await f.registered.inspect(B)).revision,2);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks.filter(stack=>stack.id===targetItem.id).length,1);
 });
