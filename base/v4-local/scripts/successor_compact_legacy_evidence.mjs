@@ -113,6 +113,20 @@ function semantic(x,c,v3){
   last=after;prev=block;
  }
  const claimCall=(v=claim,proof=[])=>call('claim('+C+',bytes32[])',...v,160,proof.length,...proof);
+ const boundary=r.claimWindowBoundaryChecks,activationBlock=rows[9].block;
+ need(boundary?.scope==='LOCAL_READ_ONLY_UNSPENT_CLAIM'&&boundary.authorization===false&&boundary.snapshotRestored===true&&
+  equal(boundary.anchor,{blockHash:activationBlock.hash,blockNumber:activationBlock.number,stateRoot:activationBlock.stateRoot,timestamp:activationBlock.timestamp})&&
+  boundary.inputKeccak===hash(claimCall())&&Array.isArray(boundary.observations)&&boundary.observations.length===4);
+ const boundaryCases=[[opens-1,false],[opens,true],[closes-1,true],[closes,false]];
+ const boundaryHashes=new Set();
+ for(let j=0;j<4;j++){
+  const o=boundary.observations[j],[t,allowed]=boundaryCases[j];
+  need(o.timestamp===t&&o.allowed===allowed&&o.output===(allowed?'0x':selector('Denied()'))&&
+   o.parentHash===activationBlock.hash&&o.stateRoot===activationBlock.stateRoot&&
+   typeof o.blockHash==='string'&&/^0x[0-9a-f]{64}$/.test(o.blockHash)&&o.blockHash!==activationBlock.hash&&!boundaryHashes.has(o.blockHash));
+  boundaryHashes.add(o.blockHash);
+ }
+
  const action=(t,execute,packed,from,until)=>call(act,...t,epoch,from,until,execute?1:0,...packed);
  const zeros=Array(9).fill(z),bad=[...terms.slice(0,6),101];
  step('reject-compact-legacy-inactive-claim',reserve,claimCall(),false);
