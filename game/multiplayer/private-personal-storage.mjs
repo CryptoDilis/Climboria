@@ -419,8 +419,15 @@ export function createPrivatePersonalStorage({
     });
   }
 
-  function deathProof(deathId) {
-    const proof = resolveDeath?.(deathId, ROOM);
+  function deathProof(deathId, expected = null) {
+    // Private composed callers can supply authoritative transition facts to
+    // the existing trusted proof resolver. Never source them from a packet.
+    const context = expected?.transition ? Object.freeze({
+      accountId: expected.accountId, revision: expected.revision,
+      transition: Object.freeze({ atMs: expected.transition.atMs, cause: expected.transition.cause,
+        position: Object.freeze({ ...expected.transition.position }) })
+    }) : undefined;
+    const proof = resolveDeath?.(deathId, ROOM, context);
     if (proof?.roomId !== ROOM || proof.deathId !== deathId || proof.verified !== true ||
         proof.actorType !== 'player' || proof.registered !== true || !idOk(proof.accountId) || !DEATH_CAUSES.has(proof.cause) ||
         !pointOk(proof.position) || !timeOk(proof.atMs) || !Array.isArray(proof.selectedStackIds) ||
@@ -442,7 +449,7 @@ export function createPrivatePersonalStorage({
   // the entire outer transaction on denial or error; never expose to clients.
   async function dropOnDeathInTransaction(tx, deathId, expected = null) {
       if (unavailable || !idOk(deathId)) return deny('invalid-death-loot-intent');
-      const proof = deathProof(deathId);
+      const proof = deathProof(deathId, expected);
       const timestamp = clock();
       if (!proof || !timeOk(timestamp) || proof.atMs > timestamp ||
           !timeOk(proof.atMs + DEATH_RECOVERY_MS)) return deny('death-loot-proof-denied');
@@ -479,7 +486,7 @@ export function createPrivatePersonalStorage({
         backpack: record.backpack.filter(stack => !selected.has(stack.id)) });
       await tx.put(dropKey(deathId), drop);
       for (const stack of dropped) await tx.put(stackKey(stack.id), 'drop:' + deathId);
-      if (JSON.stringify(deathProof(deathId)) !== JSON.stringify(proof)) throw Error('Death proof changed');
+      if (JSON.stringify(deathProof(deathId, expected)) !== JSON.stringify(proof)) throw Error('Death proof changed');
       return { ok: true, deathId, status, expiresAtMs, droppedStacks: dropped.length };
   }
 
@@ -511,9 +518,16 @@ export function createPrivatePersonalStorage({
   async function claimDeathDrop(session, deathId, intentId, revision) {
     if (!resolveDeathClaim || !clearDeathLootPath || !idOk(session) || !idOk(deathId) ||
         !idOk(intentId) || !int(revision, 0, Number.MAX_SAFE_INTEGER - 1)) return deny('invalid-death-loot-intent');
-    return transaction(async tx => {
+    return transaction(tx => claimDeathDropInTransaction(tx,session,deathId,intentId,revision));
+  }
+
+  // Private room callers bind the claim to a fenced authoritative checkpoint.
+  async function claimDeathDropInTransaction(tx,session,deathId,intentId,revision,expected=null) {
+      if (unavailable || !resolveDeathClaim || !clearDeathLootPath || !idOk(session) || !idOk(deathId) ||
+          !idOk(intentId) || !int(revision,0,Number.MAX_SAFE_INTEGER-1)) return deny('invalid-death-loot-intent');
       const account = owner(session);
-      if (!account) return deny('storage-owner-unverified');
+      if (!account || (expected!==null && (expected.accountId!==account || !pointOk(expected.position) ||
+          !Number.isFinite(expected.health) || expected.health<=0 || !timeOk(expected.observedAtMs)))) return deny('storage-owner-unverified');
       const drop = await tx.get(dropKey(deathId));
       const timestamp = clock();
       if (drop?.version !== 1 || drop.id !== deathId || drop.status !== 'open' ||
@@ -525,7 +539,9 @@ export function createPrivatePersonalStorage({
         return deny('death-loot-expired');
       }
       const verified = () => {
-        const now = clock(), actor = resolveDeathClaim(session, intentId, ROOM);
+        const now = clock(), actor = resolveDeathClaim(session, intentId, ROOM, expected);
+        if(expected!==null && (actor?.health!==expected.health || actor.observedAtMs!==expected.observedAtMs ||
+           !['x','y','z'].every(axis=>actor?.position?.[axis]===expected.position[axis]))) return false;
         return owner(session) === account && timeOk(now) && now >= timestamp && now < drop.expiresAtMs &&
           actor?.roomId === ROOM && actor.serverId === session && actor.accountId === account &&
           actor.deathId === deathId && actor.intentId === intentId && actor.revision === revision &&
@@ -556,7 +572,6 @@ export function createPrivatePersonalStorage({
       for (const stack of drop.stacks) await tx.put(stackKey(stack.id), account);
       if (!verified()) throw Error('Death claim proof changed');
       return view;
-    });
   }
 
   // Invoked only by the trusted CP spend transaction, with the same storage.
@@ -623,6 +638,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, lifecycleSnapshotInTransaction, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, lifecycleSnapshotInTransaction, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop, claimDeathDropInTransaction,
     reviewedForProduction: false });
 }

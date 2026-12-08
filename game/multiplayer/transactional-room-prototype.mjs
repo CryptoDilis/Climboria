@@ -17,8 +17,11 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof atomicLootClaim!=='boolean'||(atomicLootClaim&&(!atomicInventoryDeath||typeof personalStorage?.claimDeathDropInTransaction!=='function'))||
+    typeof atomicInventoryDeath!=='boolean'||(atomicInventoryDeath&&(!atomicInventoryRespawn||!requireRegisteredTarget||typeof personalStorage?.dropOnDeathInTransaction!=='function'))||
+    typeof atomicInventoryRespawn!=='boolean'||(atomicInventoryRespawn&&(!requireInventoryLifecycleOnJoin||!roomFencing||typeof personalStorage?.respawnAfterDeathInTransaction!=='function'))||
     typeof requireInventoryLifecycleOnJoin!=='boolean'||(requireInventoryLifecycleOnJoin&&typeof personalStorage?.lifecycleSnapshotInTransaction!=='function')||
     typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
@@ -59,12 +62,12 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   if(!batch.length)return true;
   // A protected active account must not publish a checkpoint that disagrees
   // with its final durable inventory lifecycle, including after any wear effect.
-  // Until death/respawn effects are wired, mismatched transitions roll back.
+  // Missing or denied lifecycle effects roll back mismatched transitions.
   const guarded=requireInventoryLifecycleOnJoin?batch.filter(row=>active.has(row.accountId)):[];
   if(guarded.length){
-   const priorEffect=checks?.effect;
-   checks={...checks,effect:async tx=>{
-    if(priorEffect&&await priorEffect(tx)!==true)return false;
+   const priorValidation=checks?.validateFinal;
+   checks={...checks,validateFinal:async tx=>{
+    if(priorValidation&&await priorValidation(tx)!==true)return false;
     for(const row of guarded){
      const sessionId=active.get(row.accountId);
      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
@@ -72,9 +75,9 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     }
     return true;
    }};
-   // Existing skip-unchanged policy forbids effect callbacks. Retain full
-   // validation and writes in this private opt-in mode pending cost review.
-   skipUnchanged=false;
+   // Read-only final validation runs even for unchanged rows. Mutating
+   // lifecycle effects and authorization callbacks still require full writes.
+   if(checks.effect||checks.verify)skipUnchanged=false;
   }
   const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
   if(!saved.ok||batch.some(row=>{
@@ -156,7 +159,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   return enqueue(async()=>{
    const actor=sessions.get(sessionId),target=sessions.get(targetId);
    if(!actor||!target||actor===target)return deny('unknown-or-same-session');
-   let checks;
+   let checks,lethalTargetState;
    if(personalStorage){
     const load=async tx=>{
      const snapshot=await personalStorage.combatWeaponSnapshotInTransaction(tx,sessionId);
@@ -172,6 +175,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     }));
     if(!current)return deny('unverified-weapon-damage');
     if(requireRegisteredTarget&&!targetState)return deny('unverified-combat-target');
+    lethalTargetState=targetState;
     const verifyTarget=async tx=>!requireRegisteredTarget||(await targetLoad(tx))?.revision===targetState.revision;
     weaponDamage={sessionId,value:current.damageHundredths};
     const verify=async tx=>{
@@ -185,6 +189,25 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }
    let result;
    try{result=lifecycle.attack(sessionId,targetId)}finally{weaponDamage=null}
+   if(atomicInventoryDeath&&result.ok&&result.downed){
+    const checkpoint=lifecycle.exportAccountCheckpoint(target);
+    if(!checkpoint||checkpoint.downedAt===null||!lethalTargetState||deathIds.has(target))return fail();
+    const deathId='death_'+globalThis.crypto.randomUUID();
+    if(!idOk(deathId))return fail();
+    const transition=Object.freeze({atMs:checkpoint.downedAt,cause:'pvp',
+     position:Object.freeze({...checkpoint.movement.position})});
+    deathIds.set(target,deathId);
+    const priorEffect=checks?.effect;
+    checks={...checks,effect:async tx=>{
+     if(priorEffect&&await priorEffect(tx)!==true)return false;
+     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,targetId);
+     if(!matchesInventoryLifecycle(state,target,{downedAt:null})||state.revision!==lethalTargetState.revision)return false;
+     const applied=await personalStorage.dropOnDeathInTransaction(tx,deathId,{accountId:target,revision:state.revision,transition});
+     if(!applied?.ok||applied.deathId!==deathId)return false;
+     const final=await personalStorage.lifecycleSnapshotInTransaction(tx,targetId);
+     return matchesInventoryLifecycle(final,target,{...checkpoint,deathId})&&final.revision===state.revision+1;
+    }};
+   }
    // Failed attempts may update the server attempt throttle. Save both
    // account states as one batch even on denial, before returning anything.
    if(!await persist([actor,target],result.ok?checks:undefined))return fail();
@@ -193,9 +216,33 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  }
  function tick(){
   return enqueue(async()=>{
+   const downed=new Map();
+   if(atomicInventoryRespawn){
+    for(const [accountId,sessionId] of active){
+     const checkpoint=boundCheckpoint(accountId);
+     if(!checkpoint)return fail();
+     if(checkpoint.downedAt!==null)downed.set(sessionId,checkpoint);
+    }
+   }
    const result=lifecycle.tick();
    if(!result.ok)return fail();
-   if(!await persist([...active.keys()],undefined,{skipUnchanged:roomFencing}))return fail();
+   let checks;
+   if(atomicInventoryRespawn&&result.respawned.length){
+    checks={effect:async tx=>{
+     for(const sessionId of result.respawned){
+      const accountId=sessions.get(sessionId),prior=downed.get(sessionId);
+      if(!prior||!idOk(prior.deathId)||prior.accountId!==accountId)return false;
+      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+      if(!matchesInventoryLifecycle(state,accountId,prior))return false;
+      const applied=await personalStorage.respawnAfterDeathInTransaction(tx,prior.deathId,{accountId,revision:state.revision});
+      if(!applied?.ok||applied.revision!==state.revision+1)return false;
+      const final=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+      if(!matchesInventoryLifecycle(final,accountId,{downedAt:null})||final.revision!==applied.revision)return false;
+     }
+     return true;
+    }};
+   }
+   if(!await persist([...active.keys()],checks,{skipUnchanged:roomFencing}))return fail();
    return {ok:true,respawned:result.respawned};
   });
  }
@@ -207,6 +254,46 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    sessions.delete(sessionId);active.delete(accountId);
    return {ok:true};
   });
+ }
+ // Trusted authenticated caller supplies only intent identity and revision;
+ // position/health are taken from the serialized, durable room checkpoint.
+ function claimDeathLoot(sessionId,deathId,intentId,revision){
+  return enqueue(async()=>{
+   if(!atomicLootClaim)return deny('loot-claim-disabled');
+   const accountId=sessions.get(sessionId);
+   if(!accountId||!idOk(deathId)||!idOk(intentId)||!Number.isSafeInteger(revision)||revision<0||
+      revision>=Number.MAX_SAFE_INTEGER)return deny('invalid-loot-claim');
+   const local=snapshot(sessionId);
+   if(!local||local.downed||local.health<=0)return deny('inactive-fighter');
+   const trusted=movement.trustedSnapshot(sessionId,roomId);
+   if(!trusted)return deny('loot-claim-position-unverified');
+   const sameTrustedPosition=()=>{
+    const current=movement.trustedSnapshot(sessionId,roomId);
+    return current&&current.observedAtMs===trusted.observedAtMs&&
+     ['x','y','z'].every(axis=>current.position[axis]===trusted.position[axis]);
+   };
+   const settled=await store.runAccountEffect(accountId,epoch,revisions.get(accountId),async(tx,checkpoint)=>{
+    const health=checkpoint.version===1?checkpoint.hp:checkpoint.hpHundredths/100;
+    const position=checkpoint.movement.position;
+    if(health!==local.health||checkpoint.downedAt!==null||
+       !['x','y','z'].every(axis=>position[axis]===local.position[axis]))throw Error('Stale local loot claimant');
+    const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+    if(!matchesInventoryLifecycle(state,accountId,checkpoint))throw Error('Loot claimant lifecycle changed');
+    if(state.revision!==revision)return deny('storage-revision-changed');
+    if(!sameTrustedPosition())return deny('loot-claim-position-unverified');
+    const expected=Object.freeze({accountId,health,observedAtMs:trusted.observedAtMs,
+     position:Object.freeze({...position})});
+    const result=await personalStorage.claimDeathDropInTransaction(tx,sessionId,deathId,intentId,revision,expected);
+    if(result?.ok){
+     const final=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+     if(!sameTrustedPosition()||!matchesInventoryLifecycle(final,accountId,checkpoint)||final.revision!==revision+1)
+      throw Error('Loot claimant authorization changed');
+    }
+    return result;
+   });
+   if(!settled.ok)return fail();
+   return settled.result;
+  },{fencedRead:true});
  }
  function readSnapshot(sessionId){
   return enqueue(async()=>{
@@ -228,5 +315,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,reviewedForProduction:false});
 }

@@ -86,9 +86,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   })}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes,{verify=null,effect=null,epoch=null,skipUnchanged=false}={}){
+ async function saveBatch(changes,{verify=null,effect=null,validateFinal=null,epoch=null,skipUnchanged=false}={}){
   const now=clock();
-  if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
+  if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect,validateFinal].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
    const id=change?.accountId,revision=change?.expectedRevision;
@@ -128,9 +128,28 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     }
     if(verify&&await verify(tx)!==true)throw Error('Combat checkpoint authorization changed during writes');
     if(effect&&await effect(tx)!==true)throw Error('Combat checkpoint effect could not commit');
+    // Trusted read-only final validation applies to every row, even if no put.
+    if(validateFinal&&await validateFinal(tx)!==true)throw Error('Combat checkpoint final validation failed');
     return {ok:true,revisions};
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
  }
- return Object.freeze({load,saveBatch,acquireFence,checkFence});
+ // Trusted server-only effect scoped to an existing fenced account revision.
+ // The effect owns its denial semantics (e.g. marking expired loot); throws
+ // abort all staged writes. No HP mutation or new checkpoint is performed.
+ async function runAccountEffect(accountId,epoch,expectedRevision,effect){
+  const now=clock();
+  if(!idOk(accountId)||!validEpoch(epoch)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+     !tick(now)||typeof effect!=='function')return invalid('invalid-checkpoint-request');
+  try{return await storage.transaction(async tx=>{
+   if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
+   const stored=read(await tx.get(key(accountId)),accountId,now);
+   if(!stored.ok)return stored;
+   if(!stored.checkpoint||stored.revision!==expectedRevision)return invalid('checkpoint-revision-conflict');
+   const result=await effect(tx,stored.checkpoint);
+   if(!result||typeof result.ok!=='boolean')throw Error('Invalid trusted account effect');
+   return {ok:true,result};
+  })}catch{return invalid('checkpoint-storage-unavailable')}
+ }
+ return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect});
 }

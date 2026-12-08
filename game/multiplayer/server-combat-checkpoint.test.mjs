@@ -207,3 +207,28 @@ test('bound death identity survives codec and cannot be replaced while downed',a
  assert.ok((await save(1,checkpoint())).ok);
  assert.equal((await store.load(A)).checkpoint.deathId,undefined);
 });
+
+
+test('read-only final guard validates unchanged rows and rolls back changed rows on denial',async()=>{
+ let puts=0,validations=0;
+ const storage=fakeStorage({failPut:()=>{puts++;return false}});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs});
+ const {epoch}=await store.acquireFence(0);
+ const initial=[A,B].map(accountId=>({accountId,expectedRevision:0,checkpoint:checkpoint(accountId)}));
+ assert.ok((await store.saveBatch(initial,{epoch})).ok);
+ const rows=initial.map(row=>({...row,expectedRevision:1}));
+ const before=puts;
+ const result=await store.saveBatch(rows,{epoch,skipUnchanged:true,validateFinal:async tx=>{
+  validations++;
+  assert.equal(typeof tx.get,'function');return true;
+ }});
+ assert.deepEqual(result.revisions,{[A]:1,[B]:1});
+ assert.equal(puts,before);assert.equal(validations,1);
+ const mixed=[rows[0],{...rows[1],checkpoint:{...rows[1].checkpoint,hp:490}}];
+ assert.equal((await store.saveBatch(mixed,{epoch,skipUnchanged:true,validateFinal:async()=>false})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.load(B,epoch)).checkpoint.hp,495);
+ assert.equal((await store.load(B,epoch)).revision,1);
+ assert.equal((await store.saveBatch(rows,{epoch,skipUnchanged:true,validateFinal:async()=>false})).reason,'checkpoint-storage-unavailable');
+ assert.equal((await store.saveBatch(rows,{epoch,skipUnchanged:true,validateFinal:true})).reason,'invalid-checkpoint-batch');
+ assert.equal((await store.saveBatch(rows,{epoch,skipUnchanged:true,effect:async()=>true,validateFinal:async()=>true})).reason,'invalid-checkpoint-batch');
+});
