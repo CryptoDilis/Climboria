@@ -86,9 +86,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   })}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes,{verify=null,effect=null,epoch=null,skipUnchanged=false}={}){
+ async function saveBatch(changes,{verify=null,effect=null,validateFinal=null,epoch=null,skipUnchanged=false}={}){
   const now=clock();
-  if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
+  if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect,validateFinal].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
    const id=change?.accountId,revision=change?.expectedRevision;
@@ -128,6 +128,8 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     }
     if(verify&&await verify(tx)!==true)throw Error('Combat checkpoint authorization changed during writes');
     if(effect&&await effect(tx)!==true)throw Error('Combat checkpoint effect could not commit');
+    // Trusted read-only final validation applies to every row, even if no put.
+    if(validateFinal&&await validateFinal(tx)!==true)throw Error('Combat checkpoint final validation failed');
     return {ok:true,revisions};
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
