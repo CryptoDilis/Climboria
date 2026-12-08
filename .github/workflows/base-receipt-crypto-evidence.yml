@@ -1,6 +1,7 @@
 name: Base DEX Offline Receipt Crypto Evidence
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - ".github/base-receipt-crypto-evidence/**"

@@ -95,3 +95,80 @@ test("same reported root does not permit proof substitution across receipt posit
  f.evidence.canonicalBlock.receiptsRoot=externalVectors.root;
  assert.throws(()=>inspect(f,other.proof),/Invalid receipt trie proof/);
 });
+
+import {inspectReportedTransactionTrieProof} from "./receipt-mpt.mjs";
+function txFixture(mutate=()=>{}){
+ const f=fixture(),e=f.evidence;
+ const fields=[Buffer.from("2105","hex"),Buffer.alloc(0),Buffer.from([1]),Buffer.from([2]),Buffer.from("010000","hex"),bytes(e.transaction.to),Buffer.alloc(0),bytes(e.transaction.input),[],Buffer.alloc(0),Buffer.from([1]),Buffer.from([2])];
+ mutate(fields);
+ const raw=Buffer.concat([Buffer.from([2]),rlp(fields)]);
+ const txHash=hex(hash(raw));
+ f.expected.transactionHash=e.transaction.hash=e.receipt.transactionHash=e.canonicalBlock.transactions[0]=txHash;
+ const node=rlp([Buffer.from([0x20,0x80]),raw]);
+ e.canonicalBlock.transactionsRoot=hex(hash(node));
+ return {f,raw:hex(raw),proof:[hex(node)]};
+}
+const txInspect=({f,raw,proof})=>inspectReportedTransactionTrieProof(f.expected,f.evidence,raw,proof);
+test("raw type-2 hash and transaction trie path match reported root only",()=>{
+ const r=txInspect(txFixture());
+ assert.equal(r.reportedRawTransactionHashMatches,true);
+ assert.equal(r.reportedTransactionTriePathMatches,true);
+ for(const flag of ["transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptHeaderAuthenticated","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+});
+for(const [name,mutate] of [
+ ["chain",f=>f[0]=Buffer.from([1])],
+ ["gas",f=>f[4]=Buffer.from([1])],
+ ["target",f=>f[5]=Buffer.alloc(20,9)],
+ ["native value",f=>f[6]=Buffer.from([1])],
+ ["calldata",f=>f[7]=Buffer.from("deadbeef","hex")],
+ ["access list",f=>f[8]=[[Buffer.alloc(20),[]]]],
+ ["noncanonical scalar",f=>f[1]=Buffer.from([0])],
+ ["fee ordering",f=>f[2]=Buffer.from([3])],
+ ["parity",f=>f[9]=Buffer.from([2])],
+ ["zero signature scalar",f=>f[10]=Buffer.alloc(0)],
+ ["missing field",f=>f.pop()]
+])test("reject raw transaction "+name+" despite matching hash and trie",()=>assert.throws(()=>txInspect(txFixture(mutate)),/Invalid receipt trie proof/));
+for(const [name,mutate] of [
+ ["raw hash mismatch",x=>x.raw=x.raw.slice(0,-2)+"03"],
+ ["wrong root",x=>x.f.evidence.canonicalBlock.transactionsRoot=h("9")],
+ ["missing proof",x=>x.proof=[]],
+ ["extra node",x=>x.proof.push(x.proof[0])],
+ ["receipt-root substitution",x=>x.f.evidence.canonicalBlock.transactionsRoot=x.f.evidence.canonicalBlock.receiptsRoot]
+])test("reject transaction proof "+name,()=>{const x=txFixture();mutate(x);assert.throws(()=>txInspect(x),/Invalid receipt trie proof/);});
+
+import {inspectReportedTransactionSignature} from "./receipt-mpt.mjs";
+// Independent synthetic vector: Python cryptography/OpenSSL verified ECDSA and Keccak.
+// Public test key only; never usable for funds or production signing.
+const fixedRaw="0x02f86982210580010283010000943333333333333333333333333333333333333333808412345678c001a0c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5a06e40920e0f5455129401136b00c44d07c3237b1738a77bfc96e65616b148ee30";
+const fixedSender="0x7e5f4552091a69125d5dfcb7b8c2659029395bdf";
+const fixedHash="0x08dfb7dd2ae445dfe181f21908cbac129d4e455efe08854f9a2a02c07f492bda";
+const fixedDigest="0x5d7a5c4f9f69d86da7b898bb68b6e915929f355360530bd6a62c0732e16a073d";
+const signatureR=Buffer.from("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5","hex");
+const signatureS=Buffer.from("6e40920e0f5455129401136b00c44d07c3237b1738a77bfc96e65616b148ee30","hex");
+function signatureFixture(mutate=()=>{}){
+ const x=txFixture(fields=>{fields[9]=Buffer.from([1]);fields[10]=signatureR;fields[11]=signatureS;mutate(fields);});
+ const e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=fixedSender;
+ return x;
+}
+const sigInspect=x=>inspectReportedTransactionSignature(x.f.expected,x.f.evidence,x.raw,x.proof);
+test("independent type-2 signature vector recovers exact synthetic sender",()=>{
+ const x=signatureFixture();assert.equal(x.raw,fixedRaw);
+ assert.equal(x.f.expected.transactionHash,fixedHash);
+ const r=sigInspect(x);
+ assert.equal(r.signingDigest,fixedDigest);assert.equal(r.recoveredSender,fixedSender);
+ assert.equal(r.rawTransactionSignatureValid,true);assert.equal(r.rawTransactionSenderMatches,true);
+ for(const flag of ["transactionSignatureVerified","transactionSenderRecovered","walletAuthorizationVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+});
+test("reject independently reported but incorrect sender",()=>{
+ const x=signatureFixture(),e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=a("8");
+ assert.throws(()=>sigInspect(x),/Invalid receipt trie proof/);
+});
+for(const [name,mutate] of [
+ ["flipped recovery parity",f=>f[9]=Buffer.alloc(0)],
+ ["out of range r",f=>f[10]=Buffer.alloc(32,255)],
+ ["high s",f=>f[11]=Buffer.alloc(32,255)],
+ ["changed nonce",f=>f[1]=Buffer.from([1])],
+ ["changed fee",f=>f[3]=Buffer.from([3])]
+])test("signature diagnostic rejects "+name+" despite matching raw hash and root",()=>assert.throws(()=>sigInspect(signatureFixture(mutate)),/Invalid receipt trie proof/));

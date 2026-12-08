@@ -1,7 +1,7 @@
 // Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
 import {keccak_256} from "@noble/hashes/sha3";
 import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
-import {inspectReportedReceiptTrieProof} from "./receipt-mpt.mjs";
+import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof} from "./receipt-mpt.mjs";
 function fail(){throw Error("Invalid reported Base header");}
 function data(value,width,exact=true){
  if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
@@ -59,4 +59,23 @@ export function inspectReportedBaseHeaderAndReceiptProof(expected,evidence,profi
  const receipt=inspectReportedReceiptTrieProof(s.expected,s.evidence,s.proof);
  if(header.computedHeaderHash!==receipt.blockHash||header.reportedReceiptsRoot!==receipt.reportedReceiptsRoot)fail();
  return Object.freeze({...receipt,...header,reportedReceiptTriePathMatches:true,reportedHeaderHashMatches:true});
+}
+
+// Both trie commitments must refer to the same reported header and receipt position.
+// This is deliberately not a consensus, signature, settlement or execution verifier.
+export function inspectReportedBaseTransactionAndReceiptProof(expected,evidence,profile,rawTransaction,transactionProof,receiptProof){
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof});
+ const receipt=inspectReportedBaseHeaderAndReceiptProof(s.expected,s.evidence,profile,s.receiptProof);
+ const tx=inspectReportedTransactionTrieProof(s.expected,s.evidence,s.rawTransaction,s.transactionProof);
+ if(tx.blockHash!==receipt.computedHeaderHash||tx.blockNumber!==receipt.blockNumber||
+    tx.transactionHash!==receipt.transactionHash||tx.receiptTrieKey!==receipt.receiptTrieKey||
+    tx.reportedTransactionsRoot!==receipt.reportedTransactionsRoot||
+    tx.reportedReceiptsRoot!==receipt.reportedReceiptsRoot||
+    BigInt(s.evidence.receipt.cumulativeGasUsed)>BigInt(s.evidence.canonicalBlock.gasUsed))fail();
+ return Object.freeze({...tx,...receipt,reportedTransactionTriePathMatches:true,
+  reportedRawTransactionHashMatches:true,reportedTransactionReceiptCommitmentsMatch:true,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,headerForkVerified:false,
+  receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,
+  transactionInclusionProofVerified:false,receiptFinalityVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
