@@ -383,6 +383,9 @@ export function inspectReportedBaseStaticDenimSignedOutput(expected,evidence,raw
  if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
  const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output});
  const signed=inspectReportedBaseSignedCommitments(s.expected,s.evidence,"21-field",s.rawTransaction,s.transactionProof,s.receiptProof);
+ // Pinned BaseTime execution ordering: L1-info at tx[0], BaseTime at tx[1].
+ // A type-2 user transaction cannot occupy either reserved position.
+ if(BigInt(s.evidence.receipt.transactionIndex)<2n)fail();
  const ancestry=inspectReportedBaseStaticDenimAncestry(s.entries,s.evidence.finalizedBlock);
  const start=s.entries[0].header,endpoint=s.entries.at(-1).header,o=s.output;
  if(ancestry.reportedAncestryStartHash!==signed.computedHeaderHash||
