@@ -151,7 +151,45 @@ try {
    const {inventory}=window.__climboriaJarrellsPeak;
    inventory.splice(0,inventory.length,{name:'Reed Carp',qty:1},{name:'Wood',qty:1});
   });
-  await guestProbe.getByRole('button',{name:'Cook Fish · 1 fish + 1 Wood'}).press('Enter');
+  const cookFish=guestProbe.getByRole('button',{name:'Cook Fish · 1 fish + 1 Wood'});
+  // Separate readiness, native focus and keyboard activation. Never retry
+  // Enter: a second activation could hide an already committed action.
+  let cookStage='ready';
+  try {
+    await cookFish.waitFor({state:'visible',timeout:30000});
+    await guestProbe.waitForFunction(()=>{
+      const button=document.querySelector('#expedition-cook-fish');
+      return button instanceof HTMLButtonElement&&!button.disabled&&!button.closest('[hidden],[inert]');
+    },undefined,{timeout:30000});
+    cookStage='focus';
+    await cookFish.focus({timeout:30000});
+    await guestProbe.waitForFunction(()=>document.activeElement===document.querySelector('#expedition-cook-fish'),undefined,{timeout:30000});
+    cookStage='native Enter';
+    await guestProbe.keyboard.press('Enter');
+    cookStage='inventory result';
+    await guestProbe.waitForFunction(()=>{
+      const inventory=window.__climboriaJarrellsPeak.inventory;
+      return inventory.length===1&&inventory[0].name==='Cooked Fish'&&inventory[0].qty===1;
+    },undefined,{timeout:30000});
+  } catch(error) {
+    let evidence=null;
+    try {
+      evidence=await guestProbe.locator('body').evaluate(()=>{
+        const button=document.querySelector('#expedition-cook-fish');
+        const {player,inventory}=window.__climboriaJarrellsPeak;
+        return {button:button&&{disabled:button.disabled,hidden:button.hidden,
+          rect:button.getBoundingClientRect().toJSON(),focused:document.activeElement===button},
+          activeId:document.activeElement?.id,visibility:document.visibilityState,
+          prompt:document.querySelector('#expedition-campfire-prompt')?.textContent,
+          player:{x:player.x,y:player.y,z:player.z,mode:player.mode,jumpState:player.jumpState},
+          inventory:inventory.map(({name,qty})=>({name,qty})),render:window.__climboriaRenderState};
+      },undefined,{timeout:5000});
+    } catch(diagnosticError) {
+      evidence={diagnosticError:String(diagnosticError)};
+    }
+    console.error('Campfire keyboard smoke failed',JSON.stringify({stage:cookStage,evidence}));
+    throw error;
+  }
   const cookedMeal=await guestProbe.evaluate(()=>window.__climboriaJarrellsPeak.inventory.map(item=>({...item})));
   if(cookedMeal.length!==1||cookedMeal[0].name!=='Cooked Fish'||cookedMeal[0].qty!==1)
    errors.push('Campfire did not exchange exactly one raw fish and Wood for Cooked Fish');
