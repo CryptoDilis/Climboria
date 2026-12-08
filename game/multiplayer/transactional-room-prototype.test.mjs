@@ -798,3 +798,40 @@ test('protected fenced idle ticks avoid writes but still quarantine on inventory
  await joinTwo(recovered);
  assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
 });
+
+
+test('32 registered active accounts retain idle write suppression and fenced takeover isolation',async()=>{
+ const f=fixture(),owners=new Map(),players=Array.from({length:33},(_,i)=>({
+  sessionId:'capacity_session_'+String(i).padStart(4,'0'),
+  accountId:'capacity_account_'+String(i).padStart(4,'0')
+ }));
+ const byIntent=new Map(players.map((p,i)=>['capacity_seed_'+String(i).padStart(4,'0'),p.accountId]));
+ const privateRoom='preview-personal-storage-fixture';
+ const registered=createPrivatePersonalStorage({roomId:privateRoom,storage:f.storage,clock:f.clock,
+  resolveOwner:sessionId=>({roomId:privateRoom,sessionId,accountId:owners.get(sessionId),registered:true,actorType:'player'}),
+  resolveTransfer:()=>null,resolveItem:()=>null,
+  resolveSeed:intent=>({intent,roomId:privateRoom,accountId:byIntent.get(intent),verified:true,backpack:[]})
+ });
+ for(let i=0;i<players.length;i++){
+  const p=players[i];owners.set(p.sessionId,p.accountId);
+  assert.ok((await registered.initialize('capacity_seed_'+String(i).padStart(4,'0'))).ok);
+ }
+ const room=f.create(registered,false,true,0,true,true);
+ const results=await Promise.all(players.map(p=>room.join(p)));
+ assert.equal(results.filter(r=>r.ok).length,32);
+ assert.equal(results[32].reason,'room-capacity');
+ const before=f.storage.writeCount(),transactions=f.storage.transactionCount();
+ for(let i=1;i<=20;i++){
+  f.at(40000+i*100);
+  assert.ok((await room.tick()).ok);
+ }
+ assert.equal(f.storage.writeCount(),before);
+ assert.equal(f.storage.transactionCount()-transactions,40);
+ const snapshots=await Promise.all(players.slice(0,32).map(p=>room.readSnapshot(p.sessionId)));
+ assert.ok(snapshots.every(r=>r.ok&&r.snapshot.health===500));
+ const next=f.create(registered,false,true,1,true,true);
+ assert.ok((await next.join(players[0])).ok);
+ assert.equal((await room.tick()).reason,'room-quarantined');
+ assert.equal((await room.readSnapshot(players[1].sessionId)).reason,'room-quarantined');
+ assert.equal((await next.readSnapshot(players[0].sessionId)).snapshot.health,500);
+});
