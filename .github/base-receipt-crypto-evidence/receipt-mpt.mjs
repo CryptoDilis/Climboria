@@ -172,3 +172,27 @@ export function inspectReportedTransactionSignature(expected,evidence,rawTransac
   walletAuthorizationVerified:false,receiptHeaderAuthenticated:false,
   transactionInclusionProofVerified:false,receiptFinalityVerified:false,executionReady:false,executable:false});
 }
+
+// Candidate OP Stack message-passer account commitment only. The fixed address
+// and output-root version require independent fork/deployment review before use.
+export function inspectReportedMessagePasserAccount(stateRoot,accountRlp,proof){
+ const root=hex(stateRoot,32),raw=hex(accountRlp,160);
+ if(root.length!==32||root.equals(Buffer.alloc(32)))fail();
+ const fields=decode(raw).children;
+ if(!fields||fields.length!==4)fail();
+ for(const i of [0,1]){
+  const b=fields[i].bytes;
+  if(!b||b.length>(i===0?8:32)||(b.length&&b[0]===0))fail();
+ }
+ const storageRoot=fields[2].bytes,codeHash=fields[3].bytes;
+ if(storageRoot?.length!==32||codeHash?.length!==32||
+    storageRoot.equals(Buffer.alloc(32))||codeHash.equals(Buffer.alloc(32))||
+    codeHash.equals(hash(Buffer.alloc(0))))fail();
+ const address="0x4200000000000000000000000000000000000016";
+ const key="0x"+hash(hex(address,20)).toString("hex");
+ verifyPath(stateRoot,key,accountRlp,proof);
+ return Object.freeze({reportedMessagePasserAccountPathMatches:true,
+  messagePasserAddress:address,reportedMessagePasserStorageRoot:"0x"+storageRoot.toString("hex"),
+  reportedMessagePasserCodeHash:"0x"+codeHash.toString("hex"),
+  messagePasserDeploymentVerified:false,authenticatedCheckpointVerified:false,executable:false});
+}
