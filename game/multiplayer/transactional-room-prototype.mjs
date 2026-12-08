@@ -64,6 +64,11 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   const health=lifecycle.snapshot(id),position=movement.snapshot(id,roomId);
   return health&&position?{...position,...health}:null;
  }
+ function matchesInventoryLifecycle(state,accountId,checkpoint){
+  return !!checkpoint&&state?.accountId===accountId&&Number.isSafeInteger(state.revision)&&state.revision>=0&&
+   (state.deathId===null||idOk(state.deathId))&&
+   (state.deathId!==null)===(checkpoint.downedAt!==null)&&state.deathAtMs===checkpoint.downedAt;
+ }
  function join(identity){
   const sessionId=identity?.sessionId,accountId=identity?.accountId;
   return enqueue(async()=>{
@@ -85,7 +90,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }
    const joined=lifecycle.join({sessionId,accountId});
    if(!joined.ok)return joined;
-   // Admission only: compare durable inventory death status against the HP
+   // Opt-in admission and snapshot guard: compare durable inventory death status against the HP
    // checkpoint within the checkpoint commit transaction, including recheck
    // after writes. Actual death/respawn orchestration is not enabled here.
    let checks;
@@ -95,9 +100,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     let observed=null;
     checks={verify:async tx=>{
      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
-     if(state?.accountId!==accountId||!Number.isSafeInteger(state.revision)||state.revision<0||
-        (state.deathId!==null&&!idOk(state.deathId))||
-        (state.deathId!==null)!==(checkpoint.downedAt!==null)||state.deathAtMs!==checkpoint.downedAt)return false;
+     if(!matchesInventoryLifecycle(state,accountId,checkpoint))return false;
      if(observed)return state.revision===observed.revision&&state.deathId===observed.deathId;
      observed={revision:state.revision,deathId:state.deathId};
      return true;
@@ -179,7 +182,11 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    // A competing instance may have advanced this account since our last write.
    // Validate the durable revision before publishing a private snapshot. This
    // is a point-in-time check, not a distributed room lease or production fencing.
-   const stored=await store.load(accountId,epoch);
+   const verify=requireInventoryLifecycleOnJoin?async(tx,checkpoint,revision)=>{
+    if(!checkpoint||revision!==revisions.get(accountId))return false;
+    return matchesInventoryLifecycle(await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId),accountId,checkpoint);
+   }:null;
+   const stored=await store.load(accountId,epoch,{verify});
    if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
    const current=snapshot(sessionId);
    return current?{ok:true,snapshot:current}:fail();
