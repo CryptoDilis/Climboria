@@ -163,7 +163,7 @@ def execute(node,bootstrap,genesis,binding,rotation,governance):
     for i,a in enumerate(stakers):
         tx("compact-staking-claim-"+str(i),a,rewards,calldata("claim(uint256)",month),change=lambda s,t,i=i:claim(s,t,i))
     tx("reject-compact-staking-claim-replay",relayer,rewards,calldata("claim(uint256)",month),False)
-    require(count==23+jumps_before+jumps_close and denied==11+jumps_before+jumps_close,"staking expected receipt counts")
+    require(count==23+jumps_before+jumps_close and denied==12+jumps_before+jumps_close,"staking expected receipt counts")
     require(last["nonce"]==base["nonce"]+2 and last["liability"]==0 and last["principalBalance"]==0 and
         last["committed"]==budget and last["paid"]==sum(payouts) and budget-last["paid"]==1 and
         last["reserves"]==[base["reserves"][0]-sum(payouts),*base["reserves"][1:]],"staking final accounting")
