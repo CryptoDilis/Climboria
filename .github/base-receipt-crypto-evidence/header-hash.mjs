@@ -1,7 +1,7 @@
 // Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
 import {keccak_256} from "@noble/hashes/sha3";
 import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
-import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature,inspectReportedMessagePasserAccount,inspectReportedBaseTimeDeposit} from "./receipt-mpt.mjs";
+import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature,inspectReportedMessagePasserAccount,inspectReportedBaseTimeDeposit,inspectReportedJovianL1InfoDeposit} from "./receipt-mpt.mjs";
 function fail(){throw Error("Invalid reported Base header");}
 function data(value,width,exact=true){
  if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
@@ -430,4 +430,20 @@ export function inspectReportedDenimFixtureJson(json){
   fixtureProvenanceAuthenticated:false,executionClientReplayVerified:false,actualExecutionEvidenceVerified:false,
   effectiveForkActivationVerified:false,baseTimeExecutionVerified:false,authenticatedCheckpointVerified:false,
   receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
+
+// Both reserved protocol deposits must commit to the same reconstructed
+// Denim header. The L1 origin is still reported, not authenticated.
+export function inspectReportedBaseStaticDenimProtocolDeposits(header,l1InfoRaw,l1InfoProof,baseTimeRaw,baseTimeProof){
+ const s=structuredClone({header,l1InfoRaw,l1InfoProof,baseTimeRaw,baseTimeProof});
+ const metadata=inspectReportedBaseStaticDenimHeader(s.header,s.baseTimeRaw,s.baseTimeProof);
+ const origin=inspectReportedJovianL1InfoDeposit(s.header.transactionsRoot,s.l1InfoRaw,s.l1InfoProof);
+ if(origin.reportedTransactionsRoot!==metadata.reportedTransactionsRoot||
+    BigInt(origin.reportedL1OriginTimestamp)>BigInt(metadata.reportedTimestamp))fail();
+ return Object.freeze({...metadata,...origin,reportedStaticDenimProtocolDepositsMatch:true,
+  l1OriginAuthenticated:false,l1InfoExecutionVerified:false,l1DerivationVerified:false,
+  effectiveForkActivationVerified:false,baseTimeExecutionVerified:false,headerForkVerified:false,
+  receiptHeaderAuthenticated:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
+  walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
