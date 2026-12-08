@@ -56,6 +56,11 @@ test('re-signed legacy report cannot change authority, commitment or claim budge
  assert.throws(tamper(j=>{j[0].claimBudget++;}),/LEGACY_SEMANTIC_MISMATCH/);
 });
 test('re-signed legacy receipts reject incorrect readiness, replay and balance transitions',()=>{
+ assert.throws(tamper(j=>{const a=j[1][0];a.transaction.nonce=a.expectedTransaction.nonce='0x'+(BigInt(a.transaction.nonce)+1n).toString(16);}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const a=j[1][6];a.transaction.nonce=a.expectedTransaction.nonce=j[1][5].transaction.nonce;}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[1][6].block.transactions.push('0x'+'a'.repeat(64));}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[1][6].transaction.transactionIndex=j[1][6].receipt.transactionIndex='0x1';}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const a=j[1][6],h=j[1][5].submittedHash;a.submittedHash=a.transaction.hash=a.receipt.transactionHash=a.block.transactions[0]=h;}),/LEGACY_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[1][6].block.timestamp=j[1][5].block.timestamp;}),/LEGACY_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[1][10].legacyState.after.nonce++;}),/LEGACY_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[1][15].legacyState.after.destination++;}),/LEGACY_SEMANTIC_MISMATCH/);
