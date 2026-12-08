@@ -131,7 +131,9 @@ def run(root,controller,bootstrap,stage_verifier,directory):
         rotation=execute_rotation(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],directory)
         # Keep policy qualification separate from the frozen signed compact V2 package.
         from successor_compact_governance_execution import run as execute_governance
-        execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
+        governance=execute_governance(node,report,report["genesisExecution"],report["bindingExecution"],report["holderExecution"],rotation,directory)
+        from successor_compact_staking_execution import run as execute_staking
+        execute_staking(node,report,report["genesisExecution"],report["bindingExecution"],rotation,governance,directory)
     report.update({"schema":"climb-v4-local-compact-bootstrap-execution-v1",
         "checkout":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
         "scope":"LOCAL_SYNTHETIC_BOOTSTRAP_ONLY_NO_TOKEN_BINDING","authorization":False,
