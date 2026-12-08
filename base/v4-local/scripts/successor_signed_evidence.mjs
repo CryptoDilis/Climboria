@@ -45,6 +45,7 @@ export function makeEvidence(checkout,files){
 // unique hashes/nonces across independent reproductions of identical execution.
 function verifyFreshReceiptIdentities(groups){
  let total=0;
+ const inputHashes=new Map();
  const hash=v=>typeof v==='string'&&/^0x[0-9a-f]{64}$/.test(v);
  const addr=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/.test(v);
  const quantity=v=>typeof v==='string'&&/^0x(?:0|[1-9a-f][0-9a-f]*)$/.test(v);
@@ -73,10 +74,19 @@ function verifyFreshReceiptIdentities(groups){
     BigInt(tx.gas)===28000000n&&BigInt(e.gas)===28000000n&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&
     typeof tx.input==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(tx.input)&&lower(e.data)===tx.input&&
     hash(row.inputKeccak)&&row.inputBytes===(tx.input.length-2)/2);
+   // Reject contradictory claimed digests before hashing duplicate fresh-node inputs.
+   const claimed=inputHashes.get(tx.input);
+   if(claimed!==undefined&&claimed!==row.inputKeccak)fail('FRESH_RECEIPT_CALLDATA_HASH_MISMATCH');
+   inputHashes.set(tx.input,row.inputKeccak);
    next.set(sender,n+1n);seenTx.add(row.submittedHash);seenBlock.add(b.hash);prev=b;total++;
   }
  }
  need(total===72);
+ // Recompute Ethereum Keccak over exact input bytes (including creation code).
+ // Local per-call deduplication avoids hashing identical reproduction inputs twice.
+ for(const [input,claimed] of inputHashes){
+  if(keccak256(Buffer.from(input.slice(2),'hex'))!==claimed)fail('FRESH_RECEIPT_CALLDATA_HASH_MISMATCH');
+ }
 }
 
 export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
