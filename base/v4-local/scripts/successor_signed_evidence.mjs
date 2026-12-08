@@ -41,6 +41,44 @@ export function makeEvidence(checkout,files){
   ...Object.fromEntries(HASH_FIELDS.map((k,i)=>[k,sha(copies[i])]))};
  return snapshot(doc);
 }
+// Each experiment starts its own fresh local chain. Never demand globally
+// unique hashes/nonces across independent reproductions of identical execution.
+function verifyFreshReceiptIdentities(groups){
+ let total=0;
+ const hash=v=>typeof v==='string'&&/^0x[0-9a-f]{64}$/.test(v);
+ const addr=v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/.test(v);
+ const quantity=v=>typeof v==='string'&&/^0x(?:0|[1-9a-f][0-9a-f]*)$/.test(v);
+ const need=ok=>{if(!ok)fail('FRESH_RECEIPT_IDENTITY_MISMATCH');};
+ const lower=v=>typeof v==='string'?v.toLowerCase():v;
+ for(const rows of groups){
+  const next=new Map(),seenTx=new Set(),seenBlock=new Set();
+  let prev=null;
+  const deployer=lower(rows[0].transaction.from);
+  const relayer=lower(rows.find(r=>r.label==='atomic-bootstrap').transaction.from);
+  need(addr(deployer)&&addr(relayer)&&deployer!==relayer);
+  for(const row of rows){
+   const tx=row.transaction,rc=row.receipt,b=row.block,e=row.expectedTransaction;
+   const sender=lower(tx.from),target=lower(tx.to??null);
+   need(e&&sender===(target===null?deployer:relayer)&&sender===lower(e.from)&&
+    target===lower(e.to??null)&&(target===null||addr(target))&&
+    hash(row.submittedHash)&&hash(b.hash)&&row.submittedHash===tx.hash&&row.submittedHash===rc.transactionHash&&
+    !seenTx.has(row.submittedHash)&&!seenBlock.has(b.hash)&&
+    Array.isArray(b.transactions)&&b.transactions.length===1&&b.transactions[0]===row.submittedHash&&
+    tx.transactionIndex==='0x0'&&rc.transactionIndex==='0x0'&&
+    quantity(b.number)&&quantity(b.timestamp)&&tx.blockNumber===b.number&&rc.blockNumber===b.number);
+   need(!prev||(b.parentHash===prev.hash&&BigInt(b.number)===BigInt(prev.number)+1n&&BigInt(b.timestamp)>BigInt(prev.timestamp)));
+   const n=next.get(sender)??0n;
+   need(quantity(tx.nonce)&&quantity(e.nonce)&&BigInt(tx.nonce)===n&&BigInt(e.nonce)===n&&
+    tx.value==='0x0'&&e.value==='0x0'&&quantity(tx.gas)&&quantity(e.gas)&&quantity(rc.gasUsed)&&
+    BigInt(tx.gas)===28000000n&&BigInt(e.gas)===28000000n&&BigInt(rc.gasUsed)>0n&&BigInt(rc.gasUsed)<=BigInt(tx.gas)&&
+    typeof tx.input==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(tx.input)&&lower(e.data)===tx.input&&
+    hash(row.inputKeccak)&&row.inputBytes===(tx.input.length-2)/2);
+   next.set(sender,n+1n);seenTx.add(row.submittedHash);seenBlock.add(b.hash);prev=b;total++;
+  }
+ }
+ need(total===72);
+}
+
 export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  const message=evidenceBytes(doc),id=sha(message);
  if(!nonzeroHex(expectedId,32)||id!==expectedId)fail('EXTERNAL_EVIDENCE_MISMATCH');
@@ -357,6 +395,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
   if(!verify(null,message,key,Buffer.from(r.signature,'hex')))fail('INVALID_REVIEW_SIGNATURE');
   seen.add(r.key);
  }
+ verifyFreshReceiptIdentities([receipts,repeat,negative,split,combined]);
  return Object.freeze({schema:'climb-v4-local-successor-signed-evidence-result-v6',evidenceId:id,
   authorization:false,status:'LOCAL_AUTHENTICATED_EVIDENCE_ONLY_NO_GO',
   observationScope:x.observationScope,reviewers:Object.freeze([...seen].sort()),fileCount:FILES.length});
