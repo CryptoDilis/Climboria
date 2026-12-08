@@ -97,7 +97,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
      const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
      if(state?.accountId!==accountId||!Number.isSafeInteger(state.revision)||state.revision<0||
         (state.deathId!==null&&!idOk(state.deathId))||
-        (state.deathId!==null)!==(checkpoint.downedAt!==null))return false;
+        (state.deathId!==null)!==(checkpoint.downedAt!==null)||state.deathAtMs!==checkpoint.downedAt)return false;
      if(observed)return state.revision===observed.revision&&state.deathId===observed.deathId;
      observed={revision:state.revision,deathId:state.deathId};
      return true;
