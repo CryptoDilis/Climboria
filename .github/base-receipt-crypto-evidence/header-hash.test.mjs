@@ -479,3 +479,48 @@ test("source profile rejects incorrect account proof",()=>{
  const x=isthmusFixture();x.output.accountProof=[];
  assert.throws(()=>isthmusInspect(x),/Invalid receipt trie proof/);
 });
+
+import {inspectReportedBaseJovianSignedOutput} from "./header-hash.mjs";
+function jovianFixture(timestamp=1764691201,mutate=()=>{}){
+ return isthmusFixture(timestamp,b=>{
+  // Pinned upstream JovianExtraData::encode test vector: 8/8/257.
+  b.extraData="0x0100000008000000080000000000000101";
+  b.blobGasUsed="0x123";
+  mutate(b);
+ });
+}
+const jovianInspect=x=>inspectReportedBaseJovianSignedOutput(x.f.expected,x.f.evidence,x.profile,x.raw,x.tp,x.rp,x.descendants,x.output);
+for(const timestamp of [1764691201,1779991199])test("pinned Jovian interval and extra data boundary "+timestamp,()=>{
+ const r=jovianInspect(jovianFixture(timestamp));
+ for(const flag of ["reportedJovianHistoricalProfileMatches","reportedEndpointWithdrawalsRootMatchesAccount","reportedEmptyExecutionRequestsHashesMatch","reportedJovianExtraDataShapeMatches","reportedZeroExcessBlobGas","reportedSignedOutputMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedEndpointDaFootprint,"0x123");
+ assert.equal(r.reportedEndpointFeeDenominator,8);
+ assert.equal(r.reportedEndpointFeeElasticity,8);
+ assert.equal(r.reportedEndpointMinBaseFee,"257");
+ for(const flag of ["daFootprintVerified","baseFeeTransitionVerified","headerForkVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("Jovian shape permits zero reported DA footprint",()=>{
+ assert.equal(jovianInspect(jovianFixture(1764691201,b=>b.blobGasUsed="0x0")).reportedEndpointDaFootprint,"0x0");
+});
+for(const [name,timestamp,mutate] of [
+ ["pre-Jovian",1764691200,()=>{}],
+ ["Azul boundary",1779991200,()=>{}],
+ ["extra data short",1764691201,b=>b.extraData="0x010000000800000008"],
+ ["extra data long",1764691201,b=>b.extraData+="00"],
+ ["extra data version",1764691201,b=>b.extraData="0x00"+b.extraData.slice(4)],
+ ["nonzero excess blob gas",1764691201,b=>b.excessBlobGas="0x1"],
+ ["wrong requests hash",1764691201,b=>b.requestsHash=h("f")],
+ ["missing requests hash",1764691201,b=>delete b.requestsHash],
+ ["wrong withdrawals root",1764691201,b=>b.withdrawalsRoot=h("f")],
+ ["unsupported access list commitment",1764691201,b=>b.blockAccessListHash=h("f")],
+ ["unsupported slot number",1764691201,b=>b.slotNumber="0x1"]
+])test("Jovian diagnostic rejects otherwise consistent "+name,()=>{
+ const x=jovianFixture(timestamp,mutate);
+ assert.equal(legacyOutput(x).reportedSignedOutputMatches,true);
+ assert.throws(()=>jovianInspect(x),/Invalid reported Base header/);
+});
+test("Jovian diagnostic rejects missing endpoint account proof",()=>{
+ const x=jovianFixture();x.output.accountProof=[];
+ assert.throws(()=>jovianInspect(x),/Invalid receipt trie proof/);
+});
