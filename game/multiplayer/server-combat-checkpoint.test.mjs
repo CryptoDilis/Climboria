@@ -188,3 +188,22 @@ test('trusted fenced checkpoint read validator fails closed without changing dur
  assert.equal(calls,1);
  assert.equal((await store.load(A,epoch+1)).revision,1);
 });
+
+
+test('bound death identity survives codec and cannot be replaced while downed',async()=>{
+ const dead={...checkpoint(),hp:0,downedAt:39000,deathId:'death_bound_fixture_001',
+  movement:{...checkpoint().movement,downed:true}};
+ assert.deepEqual(decode(dead),dead);
+ assert.equal(decode({...checkpoint(),deathId:dead.deathId}),null);
+ assert.equal(decode({...dead,deathId:'short'}),null);
+ const store=createCombatCheckpointStore({storage:fakeStorage(),roomId,clock:()=>nowMs});
+ const save=(expectedRevision,raw)=>store.saveBatch([{accountId:A,expectedRevision,checkpoint:raw}]);
+ assert.ok((await save(0,dead)).ok);
+ const {deathId,...unbound}=dead;
+ for(const candidate of [unbound,{...dead,deathId:'death_bound_fixture_002'},{...dead,downedAt:39001}]){
+  assert.equal((await save(1,candidate)).reason,'checkpoint-death-identity-conflict');
+ }
+ assert.deepEqual((await store.load(A)).checkpoint,dead);
+ assert.ok((await save(1,checkpoint())).ok);
+ assert.equal((await store.load(A)).checkpoint.deathId,undefined);
+});
