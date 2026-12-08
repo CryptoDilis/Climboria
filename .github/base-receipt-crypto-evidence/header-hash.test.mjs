@@ -846,3 +846,44 @@ for(const [name,mutate] of [
 ])test("reported L1-info rejects resealed invalid "+name,()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(mutate)),/Invalid receipt trie proof/));
 test("L1-info deposit at index one cannot substitute index zero",()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(()=>{},1)),/Invalid receipt trie proof/));
 test("L1-info rejects missing path",()=>{const x=l1InfoFixture();x.proof=[];assert.throws(()=>l1InfoInspect(x),/Invalid receipt trie proof/);});
+
+import {inspectReportedBaseStaticDenimProtocolDeposits} from "./header-hash.mjs";
+function denimProtocolFixture(offset=0,mutateL1=()=>{}){
+ const metadata=denimFixture(offset),origin=l1InfoFixture(mutateL1),b=metadata.b;
+ const l1Leaf=encode([Buffer.from([0x30]),rawBytes(origin.raw)]);
+ const timeLeaf=encode([Buffer.from([0x31]),rawBytes(metadata.raw)]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(l1Leaf);branch[0]=digest(timeLeaf);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+ return {header:b,l1Raw:origin.raw,l1Proof:[rawHex(root),rawHex(l1Leaf)],
+  timeRaw:metadata.raw,timeProof:[rawHex(root),rawHex(timeLeaf)]};
+}
+const protocolInspect=x=>inspectReportedBaseStaticDenimProtocolDeposits(x.header,x.l1Raw,x.l1Proof,x.timeRaw,x.timeProof);
+for(const offset of [0,1,4,5])test("Denim same-header protocol deposit commitments offset "+offset,()=>{
+ const x=denimProtocolFixture(offset),r=protocolInspect(x);
+ for(const flag of ["reportedStaticDenimProtocolDepositsMatch","reportedL1InfoDepositPathMatches","reportedBaseTimeDepositPathMatches","reportedHeaderHashMatches"])assert.equal(r[flag],true);
+ assert.equal(r.computedHeaderHash,x.header.hash);
+ assert.equal(r.reportedL1InfoTransactionIndex,"0x0");assert.equal(r.reportedBaseTimeTransactionIndex,"0x1");
+ assert.equal(r.reportedBaseTimeMillisPart,(offset%5)*200);
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing L1-info path",x=>x.l1Proof=[]],
+ ["missing BaseTime path",x=>x.timeProof=[]],
+ ["swapped protocol paths",x=>[x.l1Proof,x.timeProof]=[x.timeProof,x.l1Proof]],
+ ["unrelated L1-info proof",x=>x.l1Proof=l1InfoFixture().proof],
+ ["different header hash",x=>x.header.hash=h("f")],
+ ["different transaction root",x=>x.header.transactionsRoot=h("f")],
+ ["other valid block BaseTime",x=>{const y=denimProtocolFixture(2);x.timeRaw=y.timeRaw;x.timeProof=y.timeProof;}]
+])test("Denim protocol composition rejects "+name,()=>{
+ const x=denimProtocolFixture();mutate(x);assert.throws(()=>protocolInspect(x),/Invalid (receipt trie proof|reported Base header)/);
+});
+test("Denim protocol composition rejects future L1 origin timestamp under resealed root",()=>{
+ const x=denimProtocolFixture(0,f=>f[7].writeBigUInt64BE(0xffffffffffffffffn,20));
+ assert.equal(inspectReportedJovianL1InfoDeposit(x.header.transactionsRoot,x.l1Raw,x.l1Proof).reportedL1InfoDepositPathMatches,true);
+ assert.equal(inspectReportedBaseStaticDenimHeader(x.header,x.timeRaw,x.timeProof).reportedStaticDenimMetadataMatches,true);
+ assert.throws(()=>protocolInspect(x),/Invalid reported Base header/);
+});
