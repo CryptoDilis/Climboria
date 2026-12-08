@@ -205,3 +205,35 @@ export function inspectReportedBaseSignedOutput(expected,evidence,profile,rawTra
   tokenSettlementVerified:false,walletAuthorizationVerified:false,
   providerIndependenceVerified:false,executionReady:false,executable:false});
 }
+
+// Narrow historical source-backed profile, not a current Base consensus verifier.
+// base/base@8ab2a3f18bfb969da43708b889d528a5669c39a5
+// ChainConfig::MAINNET, BaseFeature::{L2ToL1MessageRoot,EmptyRequestsHash}.
+// Deliberately exclude Jovian and later upgrades until independently reviewed.
+const ISTHMUS_START=1746806401n,JOVIAN_START=1764691201n;
+const EMPTY_EXECUTION_REQUESTS_HASH="0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+export function inspectReportedBaseIsthmusSignedOutput(expected,evidence,profile,rawTransaction,transactionProof,receiptProof,descendants,output){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,descendants,output});
+ const signed=inspectReportedBaseSignedOutput(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof,s.descendants,s.output);
+ const entries=[{layout:profile,header:s.evidence.canonicalBlock},...s.descendants];
+ for(const {layout,header} of entries){
+  const timestamp=BigInt(header.timestamp);
+  if(layout!=="21-field"||timestamp<ISTHMUS_START||timestamp>=JOVIAN_START||
+     header.requestsHash!==EMPTY_EXECUTION_REQUESTS_HASH)fail();
+ }
+ const endpoint=entries.at(-1).header;
+ if(endpoint.withdrawalsRoot!==signed.reportedMessagePasserStorageRoot)fail();
+ return Object.freeze({...signed,reportedIsthmusHistoricalProfileMatches:true,
+  reportedEndpointWithdrawalsRootMatchesAccount:true,
+  reportedEmptyExecutionRequestsHashesMatch:true,
+  sourceProfile:"base-mainnet-isthmus-before-jovian",
+  sourceCommit:"8ab2a3f18bfb969da43708b889d528a5669c39a5",
+  outputRootVersionVerified:false,headerForkVerified:false,messagePasserDeploymentVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,
+  providerIndependenceVerified:false,executionReady:false,executable:false});
+}
