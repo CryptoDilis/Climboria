@@ -212,6 +212,10 @@ async function run(id,mobile){
    }
    pressed=true;
    await page.waitForFunction(n=>qa.observed().positions.length>=n+2,countBefore,{timeout:4500,polling:25});
+  }catch(error){
+   const evidence=await page.evaluate(()=>({motion:qa.read().motion,held:qa.read().held,canMove:qa.read().canMove,error:qa.read().error,phase:qa.read().phase,closed:qa.read().closed,position:qa.read().position,positions:qa.observed().positions,visual:qa.visual(),focus:document.activeElement?.dataset?.fishingMove??null}));
+   console.error('Fishing sustained movement diagnostic',JSON.stringify({mobile,countBefore,inputsBefore,...evidence,inputs:sockets[0].inputs.slice(inputsBefore),events:sockets[0].events.slice(-40)}));
+   throw error;
   }finally{
    if(pressed){
     if(cdp)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});

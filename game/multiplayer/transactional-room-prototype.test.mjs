@@ -800,7 +800,7 @@ test('protected fenced idle ticks avoid writes but still quarantine on inventory
 });
 
 
-test('32 registered active accounts retain idle write suppression and fenced takeover isolation',async()=>{
+test('32 registered accounts retain selective movement writes, idle suppression and fenced takeover isolation',async()=>{
  const f=fixture(),owners=new Map(),players=Array.from({length:33},(_,i)=>({
   sessionId:'capacity_session_'+String(i).padStart(4,'0'),
   accountId:'capacity_account_'+String(i).padStart(4,'0')
@@ -827,6 +827,22 @@ test('32 registered active accounts retain idle write suppression and fenced tak
  }
  assert.equal(f.storage.writeCount(),before);
  assert.equal(f.storage.transactionCount()-transactions,40);
+ // Half of the room moves; the other half remains idle. Only changed
+ // durable rows should advance. Then stop movement and verify no idle puts.
+ const moving=players.slice(0,16);
+ const movementStart=f.storage.writeCount();
+ assert.ok((await Promise.all(moving.map(p=>room.input(p.sessionId,{x:1,z:0,sequence:0})))).every(r=>r.ok));
+ f.at(42100);
+ assert.ok((await room.tick()).ok);
+ assert.equal(f.storage.writeCount()-movementStart,16);
+ const moved=await Promise.all(players.slice(0,32).map(p=>room.readSnapshot(p.sessionId)));
+ assert.ok(moved.slice(0,16).every(r=>r.ok&&r.snapshot.position.x>200));
+ assert.ok(moved.slice(16).every(r=>r.ok&&r.snapshot.position.x===200));
+ assert.ok((await Promise.all(moving.map(p=>room.input(p.sessionId,{x:0,z:0,sequence:1})))).every(r=>r.ok));
+ const stopped=f.storage.writeCount();
+ f.at(42200);
+ assert.ok((await room.tick()).ok);
+ assert.equal(f.storage.writeCount(),stopped);
  const snapshots=await Promise.all(players.slice(0,32).map(p=>room.readSnapshot(p.sessionId)));
  assert.ok(snapshots.every(r=>r.ok&&r.snapshot.health===500));
  const next=f.create(registered,false,true,1,true,true);
