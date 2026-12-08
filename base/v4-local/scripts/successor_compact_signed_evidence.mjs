@@ -3,8 +3,8 @@ import {createHash,createPublicKey,verify} from 'node:crypto';
 import {snapshotStrings,snapshotArray,strictEd25519Key,strictEd25519Signature} from './legacy_strict_input.mjs';
 import {keccak256} from './local_evidence_keccak.mjs';
 import {verifyPolicyEvidence} from './successor_compact_policy_evidence.mjs';
-export const FILES=Object.freeze(['compact-bootstrap-execution.json','compact-bootstrap-receipts.json','compact-genesis-receipts.json','compact-binding-receipts.json','compact-holder-receipts.json','compact-rotation-execution.json','compact-rotation-receipts.json','compact-governance-execution.json','compact-governance-receipts.json','compact-staking-execution.json','compact-staking-receipts.json']);
-const FIELDS=['schema','checkout','chainId','releaseStatus','report','bootstrap','genesis','binding','holder','rotationReport','rotationReceipts','governanceReport','governanceReceipts','stakingReport','stakingReceipts'];
+export const FILES=Object.freeze(['compact-bootstrap-execution.json','compact-bootstrap-receipts.json','compact-genesis-receipts.json','compact-binding-receipts.json','compact-holder-receipts.json','compact-rotation-execution.json','compact-rotation-receipts.json','compact-governance-execution.json','compact-governance-receipts.json','compact-staking-execution.json','compact-staking-receipts.json','compact-vesting-execution.json','compact-vesting-receipts.json']);
+const FIELDS=['schema','checkout','chainId','releaseStatus','report','bootstrap','genesis','binding','holder','rotationReport','rotationReceipts','governanceReport','governanceReceipts','stakingReport','stakingReceipts','vestingReport','vestingReceipts'];
 const DOMAIN='CLIMB_V4_LOCAL_COMPACT_EXECUTION_EVIDENCE_V3';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const hex=(x,n)=>typeof x==='string'&&x.length===n*2&&/^[0-9a-f]+$/.test(x)&&!/^0+$/.test(x);
@@ -17,7 +17,7 @@ const codeHash=x=>{need(typeof x==='string'&&/^0x(?:[0-9a-f]{2})+$/.test(x));ret
 const selector=s=>codeHash('0x'+Buffer.from(s,'ascii').toString('hex')).slice(0,10);
 const call=(sig,...args)=>selector(sig)+args.map(v=>word(BigInt(v)).slice(2)).join('');
 const lower=v=>typeof v==='string'?v.toLowerCase():v;
-const copy=files=>snapshotArray(files,11,11,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
+const copy=files=>snapshotArray(files,13,13,b=>{need(Buffer.isBuffer(b)&&b.length>0&&b.length<=8_000_000,'INVALID_FILE');return Buffer.from(b);});
 function snapshot(doc){
  const x=snapshotStrings(doc,FIELDS);
  need(x.schema==='climb-v4-local-compact-signed-evidence-v3'&&hex(x.checkout,20)&&x.chainId==='31337'&&x.releaseStatus==='TESTNET_NO_GO_MAINNET_NO_GO'&&FIELDS.slice(4).every(k=>hex(x[k],32)),'INVALID_LOCAL_DOMAIN');
@@ -241,5 +241,5 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  for(const s of sigs){need(keys.includes(s.key)&&!seen.has(s.key)&&hex(s.signature,64),'INVALID_REVIEW_SIGNATURE');strictEd25519Signature(Buffer.from(s.signature,'hex'));const key=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),Buffer.from(s.key,'hex')]),format:'der',type:'spki'});need(verify(null,message,key,Buffer.from(s.signature,'hex')),'INVALID_REVIEW_SIGNATURE');seen.add(s.key);}
  semantic(x,c);
  verifyPolicyEvidence(x,c,{need,equal,word,codeHash,call,lower,rawWord,asAddress,dynamicBytes});
- return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:11,transactionCount:97,expectedReverts:54});
+ return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:13,transactionCount:107,expectedReverts:58});
 }
