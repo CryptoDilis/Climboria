@@ -36,8 +36,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin,atomicInventoryRespawn,atomicInventoryDeath});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin,atomicInventoryRespawn,atomicInventoryDeath,atomicLootClaim});
  return {storage,create,clock,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -714,7 +714,7 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
   resolveDeathClaim:(session,intentId,room)=>({roomId:room,serverId:session,accountId:session===A?X:Y,deathId:approvedDeathId,intentId,revision:1,position:claimPosition,health:500,safeMovement:true,observedAtMs:f.clock()}),
   clearDeathLootPath:()=>claimPath
  });
- const room=f.create(f.registered,false,true,0,true,true,true,true);
+ const room=f.create(f.registered,false,true,0,true,true,true,true,true);
  await joinTwo(room);
  for(let i=0;i<6;i++){
   f.at(40000+i*950);
@@ -727,7 +727,7 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.equal((await room.attack(A,B)).reason,'room-quarantined');
  assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[targetItem]);
  assert.equal((await f.registered.inspect(B)).revision,0);
- const fresh=f.create(f.registered,false,true,1,true,true,true,true);
+ const fresh=f.create(f.registered,false,true,1,true,true,true,true,true);
  await joinTwo(fresh);
  assert.equal((await fresh.readSnapshot(B)).snapshot.health,.5);
  approveDeath=true;
@@ -741,25 +741,28 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.equal((await fresh.readSnapshot(B)).snapshot.health,0);
  assert.equal((await fresh.attack(A,B)).ok,false);
  approvedDeathId=dead.deathId;
- assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'blocked_claim_001',1)).reason,'death-loot-claim-denied');
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'blocked_claim_001',1)).reason,'death-loot-claim-denied');
  claimPath=true;
- assert.equal((await f.registered.claimDeathDrop(B,dead.deathId,'dead_claim_denied_01',1)).reason,'death-loot-claim-denied');
+ assert.equal((await fresh.claimDeathLoot(B,dead.deathId,'dead_claim_denied_01',1)).reason,'inactive-fighter');
  claimPosition={x:219,y:0,z:20};
- assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'distant_claim_001',1)).ok,false);
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'distant_claim_001',1)).reason,'death-loot-claim-denied');
+ claimPosition={x:200.1,y:0,z:20};
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'forged_near_claim_001',1)).reason,'death-loot-claim-denied');
  claimPosition={x:200,y:0,z:20};
  const claims=await Promise.all([
-  f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_first_001',1),
-  f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_second_001',1)
+  fresh.claimDeathLoot(A,dead.deathId,'atomic_claim_first_001',1),
+  fresh.claimDeathLoot(A,dead.deathId,'atomic_claim_second_001',1)
  ]);
  assert.equal(claims.filter(r=>r.ok).length,1);
  const winner=await f.registered.inspect(A);
  assert.equal(winner.revision,2);
  assert.equal(winner.backpack.stacks.filter(stack=>stack.id===targetItem.id).length,1);
- assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'atomic_claim_replay_001',2)).ok,false);
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'atomic_claim_replay_001',2)).ok,false);
  assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
  approveRespawn=true;
- const takeover=f.create(f.registered,false,true,2,true,true,true,true);
+ const takeover=f.create(f.registered,false,true,2,true,true,true,true,true);
  assert.equal((await takeover.join({sessionId:B,accountId:Y})).snapshot.health,0);
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'stale_room_claim_001',2)).reason,'room-quarantined');
  f.at(deathAt+5000);
  assert.deepEqual((await takeover.tick()).respawned,[B]);
  assert.equal((await takeover.readSnapshot(B)).snapshot.health,500);
