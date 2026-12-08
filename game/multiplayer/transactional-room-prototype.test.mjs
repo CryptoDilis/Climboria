@@ -633,3 +633,30 @@ test('protected respawn rolls back HP while durable inventory is still dead',asy
  const fresh=f.create(projected,false,true,2,true,true);
  assert.equal((await fresh.join({sessionId:B,accountId:Y})).snapshot.health,0);
 });
+
+
+test('bound downed identity rejects same-timestamp replacement on read and takeover',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const first=f.create(null,false,true,0);
+ await joinTwo(first);
+ for(let i=0;i<100;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ const downedAt=40000+99*950,original='death_fixture_target_001';
+ let deathId=original;
+ const projection={...f.registered,lifecycleSnapshotInTransaction:async()=>({
+  accountId:Y,revision:1,deathId,deathAtMs:downedAt
+ })};
+ const bound=f.create(projection,false,true,1,true,true);
+ assert.equal((await bound.join({sessionId:B,accountId:Y})).snapshot.health,0);
+ assert.equal((await bound.readSnapshot(B)).snapshot.health,0);
+ deathId='death_fixture_target_002';
+ assert.equal((await bound.readSnapshot(B)).reason,'room-quarantined');
+ const substituted=f.create(projection,false,true,2,true,true);
+ assert.equal((await substituted.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ deathId=original;
+ const recovered=f.create(projection,false,true,3,true,true);
+ assert.equal((await recovered.join({sessionId:B,accountId:Y})).snapshot.health,0);
+});
