@@ -36,8 +36,8 @@ function fixture(){
  let now=40000;
  const storage=fakeStorage(),clock=()=>now;
  const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
- const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
-  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget});
+ const create=(personalStorage,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false)=>createTransactionalRoomPrototype({roomId,clock,storage,collision,spawn:{x:200,z:20},
+  sampleWalkableGround:()=>0,personalStorage,wearOnHit,roomFencing,expectedRoomEpoch,requireRegisteredTarget,requireInventoryLifecycleOnJoin});
  return {storage,create,at:n=>{now=n}};
 }
 async function joinTwo(room){
@@ -488,4 +488,54 @@ test('registered target revocation during hit writes rolls back HP and weapon we
  assert.equal((await recovered.readSnapshot(B)).snapshot.health,500);
  assert.equal((await recovered.attack(A,B)).health,416.75);
  assert.equal((await f.registered.inspect(A)).backpack.stacks[0].durability,0);
+});
+
+
+test('opt-in inventory admission accepts a registered live account across reconnect and takeover',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const room=f.create(f.registered,false,true,0,true,true);
+ await joinTwo(room);
+ assert.ok((await room.attack(A,B)).ok);
+ assert.ok((await room.disconnect(B)).ok);
+ f.owners.delete(B);f.owners.set(C,Y);
+ assert.equal((await room.join({sessionId:C,accountId:Y})).snapshot.health,416.75);
+ const fresh=f.create(f.registered,false,true,1,true,true);
+ assert.equal((await fresh.join({sessionId:C,accountId:Y})).snapshot.health,416.75);
+ assert.equal((await room.readSnapshot(C)).reason,'room-quarantined');
+});
+
+test('inventory admission rejects missing ownership and mismatched death state',async()=>{
+ const f=await registeredWeaponFixture();
+ const missing=f.create(f.registered,false,false,undefined,false,true);
+ assert.equal((await missing.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ const inconsistent={...f.registered,lifecycleSnapshotInTransaction:async()=>({accountId:X,revision:1,deathId:'death_mismatch_0001'})};
+ const room=f.create(inconsistent,false,false,undefined,false,true);
+ assert.equal((await room.join({sessionId:A,accountId:X})).reason,'room-quarantined');
+ const recovered=f.create(f.registered,false,false,undefined,false,true);
+ assert.equal((await recovered.join({sessionId:A,accountId:X})).snapshot.health,500);
+});
+
+test('inventory admission rechecks ownership during checkpoint write and rolls back',async()=>{
+ const f=await registeredWeaponFixture();
+ const room=f.create(f.registered,false,false,undefined,false,true);
+ const gate=f.storage.holdWrite(),join=room.join({sessionId:A,accountId:X});
+ await gate.entered;f.owners.delete(A);gate.release();
+ assert.equal((await join).reason,'room-quarantined');
+ f.owners.set(A,X);
+ const fresh=f.create(f.registered,false,false,undefined,false,true);
+ assert.equal((await fresh.join({sessionId:A,accountId:X})).snapshot.health,500);
+});
+
+test('inventory admission rejects downed HP with an alive inventory after takeover',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const first=f.create(null,false,true,0);
+ await joinTwo(first);
+ for(let i=0;i<100;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ const fresh=f.create(f.registered,false,true,1,true,true);
+ assert.equal((await fresh.join({sessionId:B,accountId:Y})).reason,'room-quarantined');
+ assert.equal((await first.readSnapshot(B)).reason,'room-quarantined');
 });

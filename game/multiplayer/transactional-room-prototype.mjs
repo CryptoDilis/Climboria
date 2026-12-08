@@ -17,8 +17,9 @@ import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false}={}){
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false}={}){
  if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+    typeof requireInventoryLifecycleOnJoin!=='boolean'||(requireInventoryLifecycleOnJoin&&typeof personalStorage?.lifecycleSnapshotInTransaction!=='function')||
     typeof requireRegisteredTarget!=='boolean'||(requireRegisteredTarget&&typeof personalStorage?.combatTargetSnapshotInTransaction!=='function')||typeof roomFencing!=='boolean'||(expectedRoomEpoch!==undefined&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0))||typeof wearOnHit!=='boolean'||(wearOnHit&&typeof personalStorage?.applyCombatWearInTransaction!=='function'))
   throw Error('Explicit registered combat storage required');
  const movement=new ServerGroundMovement({roomId,clock,spawn,sampleWalkableGround,collision});
@@ -84,7 +85,25 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }
    const joined=lifecycle.join({sessionId,accountId});
    if(!joined.ok)return joined;
-   if(!await persist([accountId]))return fail();
+   // Admission only: compare durable inventory death status against the HP
+   // checkpoint within the checkpoint commit transaction, including recheck
+   // after writes. Actual death/respawn orchestration is not enabled here.
+   let checks;
+   if(requireInventoryLifecycleOnJoin){
+    const checkpoint=lifecycle.exportAccountCheckpoint(accountId);
+    if(!checkpoint)return fail();
+    let observed=null;
+    checks={verify:async tx=>{
+     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+     if(state?.accountId!==accountId||!Number.isSafeInteger(state.revision)||state.revision<0||
+        (state.deathId!==null&&!idOk(state.deathId))||
+        (state.deathId!==null)!==(checkpoint.downedAt!==null))return false;
+     if(observed)return state.revision===observed.revision&&state.deathId===observed.deathId;
+     observed={revision:state.revision,deathId:state.deathId};
+     return true;
+    }};
+   }
+   if(!await persist([accountId],checks))return fail();
    sessions.set(sessionId,accountId);active.set(accountId,sessionId);
    return {ok:true,snapshot:snapshot(sessionId)};
   });
