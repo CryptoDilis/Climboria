@@ -887,3 +887,51 @@ test("Denim protocol composition rejects future L1 origin timestamp under reseal
  assert.equal(inspectReportedBaseStaticDenimHeader(x.header,x.timeRaw,x.timeProof).reportedStaticDenimMetadataMatches,true);
  assert.throws(()=>protocolInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedBaseStaticDenimProtocolAncestry} from "./header-hash.mjs";
+function denimProtocolChain(count=6){
+ const entries=[];
+ for(let i=0;i<count;i++){
+  const x=denimProtocolFixture(i),b=x.header;
+  if(i){
+   b.parentHash=entries[i-1].header.hash;
+   const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  }
+  entries.push({header:b,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+ }
+ const last=entries.at(-1).header;
+ return {entries,endpoint:{hash:last.hash,number:last.number}};
+}
+const protocolAncestry=x=>inspectReportedBaseStaticDenimProtocolAncestry(x.entries,x.endpoint);
+for(const count of [1,6])test("Denim protocol ancestry binds both proofs for "+count+" headers",()=>{
+ const x=denimProtocolChain(count),r=protocolAncestry(x);
+ assert.equal(r.reportedStaticDenimProtocolAncestryMatches,true);
+ assert.equal(r.reportedProtocolHeaderCount,count);
+ assert.equal(r.reportedAncestryDistance,count-1);
+ assert.equal(r.reportedAncestryStartHash,x.entries[0].header.hash);
+ assert.equal(r.reportedAncestryEndpointHash,x.endpoint.hash);
+ assert.equal(r.reportedEndpointL1OriginHash,"0x"+"04".repeat(32));
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","l1OriginTransitionsVerified","effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing first origin",x=>delete x.entries[0].l1InfoRaw],
+ ["missing intermediate origin proof",x=>x.entries[2].l1InfoProof=[]],
+ ["missing endpoint origin proof",x=>delete x.entries.at(-1).l1InfoProof],
+ ["swapped origin proofs across roots",x=>x.entries[2].l1InfoProof=x.entries[1].l1InfoProof],
+ ["swapped protocol proof kinds",x=>x.entries[2].l1InfoProof=x.entries[2].proof],
+ ["missing BaseTime proof",x=>x.entries[2].proof=[]],
+ ["missing intermediate header",x=>x.entries.splice(2,1)],
+ ["reordered headers",x=>[x.entries[1],x.entries[2]]=[x.entries[2],x.entries[1]]],
+ ["wrong endpoint",x=>x.endpoint.hash=h("f")],
+ ["empty chain",x=>x.entries=[]],
+ ["sparse chain",x=>delete x.entries[1]],
+ ["oversized chain",x=>x.entries=Array(130).fill(x.entries[0])]
+])test("Denim protocol ancestry rejects "+name,()=>{
+ const x=denimProtocolChain();mutate(x);assert.throws(()=>protocolAncestry(x));
+});
+test("metadata-only ancestry cannot substitute for strict protocol ancestry",()=>{
+ const x=denimProtocolChain();delete x.entries[3].l1InfoProof;
+ assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.endpoint).reportedStaticDenimAncestryMatches,true);
+ assert.throws(()=>protocolAncestry(x));
+});
