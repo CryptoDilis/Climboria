@@ -220,3 +220,58 @@ for(const [name,mutate] of [
 ])test("reported ancestry rejects "+name,()=>{
  const x=chainFixture();mutate(x);assert.throws(()=>ancestry(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedBaseSignedAncestry} from "./header-hash.mjs";
+function signedChainFixture(){
+ const x=signedFixture(),descendants=[];
+ let previous=x.f.evidence.canonicalBlock;
+ for(let i=1;i<=3;i++){
+  const b={...previous,parentHash:previous.hash,number:"0x"+(16+i).toString(16),
+   timestamp:"0x"+(BigInt(previous.timestamp)+2n).toString(16)};
+  const entry={layout:"20-field",header:b};
+  resealDescendant(entry);descendants.push(entry);previous=b;
+ }
+ x.f.evidence.finalizedBlock={number:previous.number,hash:previous.hash};
+ return {...x,descendants};
+}
+const signedAncestry=x=>inspectReportedBaseSignedAncestry(x.f.expected,x.f.evidence,"20-field",x.raw,x.tp,x.rp,x.descendants);
+test("signed commitments and contiguous ancestry agree without authenticated checkpoint",()=>{
+ const x=signedChainFixture(),r=signedAncestry(x);
+ for(const flag of ["reportedSignedAncestryMatches","reportedHeaderAncestryMatches","reportedSignedCommitmentsMatch","reportedHeaderHashMatches","reportedTransactionTriePathMatches","reportedReceiptTriePathMatches","rawTransactionSignatureValid","rawTransactionSenderMatches"])assert.equal(r[flag],true);
+ assert.equal(r.recoveredSender,signedSender);
+ assert.equal(r.reportedAncestryDistance,3);
+ assert.equal(r.reportedAncestryEndpointHash,x.f.evidence.finalizedBlock.hash);
+ for(const flag of ["authenticatedCheckpointVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","providerIndependenceVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("signed same-height endpoint is consistency only",()=>{
+ const x=signedChainFixture(),b=x.f.evidence.canonicalBlock;
+ x.descendants=[];x.f.evidence.finalizedBlock={number:b.number,hash:b.hash};
+ const r=signedAncestry(x);assert.equal(r.reportedAncestryDistance,0);
+ assert.equal(r.authenticatedCheckpointVerified,false);
+ assert.equal(r.receiptFinalityVerified,false);
+});
+test("independently valid ancestry cannot substitute a different base header",()=>{
+ const x=signedChainFixture(),other=chainFixture();
+ x.descendants=other.descendants;x.f.evidence.finalizedBlock=other.f.evidence.finalizedBlock;
+ assert.equal(ancestry(other).reportedHeaderAncestryMatches,true);
+ assert.throws(()=>signedAncestry(x),/Invalid reported Base header/);
+});
+test("matching ancestry cannot authorize a falsified sender",()=>{
+ const x=signedChainFixture(),e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=a("8");
+ assert.equal(ancestry(x).reportedHeaderAncestryMatches,true);
+ assert.throws(()=>signedAncestry(x),/Invalid receipt trie proof/);
+});
+for(const [name,mutate] of [
+ ["missing descendant",x=>x.descendants.pop()],
+ ["sparse descendant",x=>delete x.descendants[1]],
+ ["reordered descendants",x=>x.descendants.reverse()],
+ ["endpoint substitution",x=>x.f.evidence.finalizedBlock.hash=h("f")],
+ ["receipt proof substitution",x=>x.rp=x.tp],
+ ["transaction proof substitution",x=>x.tp=x.rp],
+ ["signature byte alteration",x=>x.raw=x.raw.slice(0,-2)+"31"],
+ ["altered receipt cumulative gas",x=>x.f.evidence.receipt.cumulativeGasUsed="0x5209"]
+])test("signed ancestry rejects "+name,()=>{
+ const x=signedChainFixture();mutate(x);assert.throws(()=>signedAncestry(x),/Invalid (receipt trie proof|reported Base header)/);
+});
