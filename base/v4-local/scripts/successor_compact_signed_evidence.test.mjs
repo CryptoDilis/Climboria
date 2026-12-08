@@ -19,17 +19,17 @@ function tamper(fn){
  const r=json[0];
  for(const [i,report] of [[1,r],[2,r.genesisExecution],[3,r.bindingExecution],[4,r.holderExecution]])report.receiptsSha256=sha(changed[i]);
  changed[0]=Buffer.from(JSON.stringify(r));
- json[5].receiptsSha256=sha(changed[6]);changed[5]=Buffer.from(JSON.stringify(json[5]));
+ for(const i of [5,7,9]){json[i].receiptsSha256=sha(changed[i+1]);changed[i]=Buffer.from(JSON.stringify(json[i]));}
  const d=makeEvidence(checkout,changed);
  return ()=>check(d,signatures(d),evidenceId(d),keys,changed);
 }
-test('exact compact CI evidence authenticates all 52 receipts only',()=>{
- const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,52);assert.equal(result.expectedReverts,30);
- assert.equal(result.fileCount,7);assert.equal(result.evidenceId,id);
+test('exact compact CI evidence authenticates all 97 receipts only',()=>{
+ const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,97);assert.equal(result.expectedReverts,54);
+ assert.equal(result.fileCount,11);assert.equal(result.evidenceId,id);
  for(const [name,value] of [['compact-signed-evidence.json',doc],['compact-signed-evidence-signatures.json',rows],['compact-synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys}],['compact-signed-evidence-verification.json',result]])
   writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
 });
-test('every file is hash bound',()=>{for(let i=0;i<7;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
+test('every file is hash bound',()=>{for(let i=0;i<11;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
 test('external id and signer independence enforced',()=>{
  assert.throws(()=>check(doc,rows,'a'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
  assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
@@ -86,4 +86,24 @@ test('rotation success and final owner state must match exact transition',()=>{
 });
 test('rotation rejects substituted Safe inner call even with matching input hash',()=>{
  assert.throws(tamper(j=>{const a=j[6][9],b=j[6][10];a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+
+test('re-signed policy evidence must preserve rotation ancestry and governance identities',()=>{
+ assert.throws(tamper(j=>{j[8][0].block.parentHash='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[7].actions[0]='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[7].authorization=true;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed governance evidence rejects false delay and duplicate evidence consumption',()=>{
+ assert.throws(tamper(j=>{j[8][12].block.timestamp=j[8][11].block.timestamp;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[8][14].governanceState.after.spent[1]=200;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[7].finalState.registry[1]=j[7].finalState.registry[0];}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed staking evidence rejects wrong cohort, cap, liability or payout',()=>{
+ assert.throws(tamper(j=>{j[9].month=0;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[9].cohortCap++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{const r=j[10].find(r=>r.label==='compact-staking-deposit-0');r.stakingState.after.liability++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[9].finalState.paid=101;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('re-signed staking receipt rejects substituted calldata despite matching hash fields',()=>{
+ assert.throws(tamper(j=>{const a=j[10].find(r=>r.label==='compact-staking-claim-0'),b=j[10].find(r=>r.label==='compact-staking-withdraw-0');a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
 });
