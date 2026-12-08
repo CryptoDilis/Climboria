@@ -127,3 +127,50 @@ for(const [name,mutate] of [
 ])test("combined diagnostic rejects "+name,()=>{
  const x=fullFixture();mutate(x);assert.throws(()=>both(x),/Invalid (receipt trie proof|reported Base header)/);
 });
+
+import {inspectReportedBaseSignedCommitments} from "./header-hash.mjs";
+const signedRaw="0x02f86982210580010283010000943333333333333333333333333333333333333333808412345678c001a0c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5a06e40920e0f5455129401136b00c44d07c3237b1738a77bfc96e65616b148ee30";
+const signedSender="0x7e5f4552091a69125d5dfcb7b8c2659029395bdf";
+function bindRaw(x,raw){
+ const e=x.f.evidence,b=e.canonicalBlock,tx=rawBytes(raw);
+ x.raw=raw;
+ x.f.expected.transactionHash=e.transaction.hash=e.receipt.transactionHash=b.transactions[0]=rawHex(digest(tx));
+ const node=encode([Buffer.from([0x20,0x80]),tx]);
+ x.tp=[rawHex(node)];b.transactionsRoot=rawHex(digest(node));reseal(x.f);
+ return x;
+}
+function signedFixture(){
+ const x=fullFixture(),e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=signedSender;
+ return bindRaw(x,signedRaw);
+}
+const signed=x=>inspectReportedBaseSignedCommitments(x.f.expected,x.f.evidence,"20-field",x.raw,x.tp,x.rp);
+test("compose independent signed envelope with reported header and both trie commitments",()=>{
+ const x=signedFixture(),r=signed(x);
+ for(const flag of ["reportedSignedCommitmentsMatch","reportedTransactionReceiptCommitmentsMatch","reportedHeaderHashMatches","reportedReceiptTriePathMatches","reportedTransactionTriePathMatches","rawTransactionSignatureValid","rawTransactionSenderMatches"])assert.equal(r[flag],true);
+ assert.equal(r.recoveredSender,signedSender);
+ assert.equal(r.signingDigest,"0x5d7a5c4f9f69d86da7b898bb68b6e915929f355360530bd6a62c0732e16a073d");
+ for(const flag of ["transactionSignatureVerified","transactionSenderRecovered","headerForkVerified","receiptHeaderAuthenticated","receiptInclusionProofVerified","transactionInclusionProofVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("internally consistent reported sender cannot override recovered signer",()=>{
+ const x=signedFixture(),e=x.f.evidence;
+ x.f.expected.from=e.transaction.from=e.receipt.from=a("8");
+ assert.equal(both(x).reportedTransactionReceiptCommitmentsMatch,true);
+ assert.throws(()=>signed(x),/Invalid receipt trie proof/);
+});
+test("structural commitment success cannot substitute for signature recovery",()=>{
+ const x=fullFixture();
+ assert.equal(both(x).reportedTransactionReceiptCommitmentsMatch,true);
+ assert.throws(()=>signed(x),/Invalid receipt trie proof/);
+});
+for(const [name,mutate] of [
+ ["replaced receipt proof",x=>x.rp=x.tp],
+ ["replaced transaction proof",x=>x.tp=x.rp],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["reconstructed header mismatch",x=>x.f.evidence.canonicalBlock.stateRoot=h("9")],
+ ["raw signature bytes changed",x=>x.raw=x.raw.slice(0,-2)+"31"],
+ ["cumulative gas above block gas",x=>{x.f.evidence.canonicalBlock.gasUsed="0x5207";reseal(x.f);}]
+])test("signed composition rejects "+name,()=>{
+ const x=signedFixture();mutate(x);assert.throws(()=>signed(x),/Invalid (receipt trie proof|reported Base header)/);
+});

@@ -1,7 +1,7 @@
 // Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
 import {keccak_256} from "@noble/hashes/sha3";
 import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
-import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof} from "./receipt-mpt.mjs";
+import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature} from "./receipt-mpt.mjs";
 function fail(){throw Error("Invalid reported Base header");}
 function data(value,width,exact=true){
  if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
@@ -78,4 +78,23 @@ export function inspectReportedBaseTransactionAndReceiptProof(expected,evidence,
   receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,
   transactionInclusionProofVerified:false,receiptFinalityVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
+
+// Local cryptographic signature validity plus reported trie/header consistency.
+// A recovered sender does not establish authorized wallet intent or chain finality.
+export function inspectReportedBaseSignedCommitments(expected,evidence,profile,rawTransaction,transactionProof,receiptProof){
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof});
+ const combined=inspectReportedBaseTransactionAndReceiptProof(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof);
+ const sig=inspectReportedTransactionSignature(s.expected,s.evidence,s.rawTransaction,s.transactionProof);
+ for(const key of ["blockHash","blockNumber","transactionHash","receiptTrieKey","receiptTrieValue","reportedReceiptsRoot","reportedTransactionsRoot"]){
+  if(sig[key]!==combined[key])fail();
+ }
+ if(sig.rawTransactionSignatureValid!==true||sig.rawTransactionSenderMatches!==true||
+    sig.recoveredSender!==s.expected.from)fail();
+ return Object.freeze({...combined,rawTransactionSignatureValid:true,rawTransactionSenderMatches:true,
+  recoveredSender:sig.recoveredSender,signingDigest:sig.signingDigest,reportedSignedCommitmentsMatch:true,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,headerForkVerified:false,
+  receiptHeaderAuthenticated:false,receiptInclusionProofVerified:false,transactionInclusionProofVerified:false,
+  receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,
+  executionReady:false,executable:false});
 }
