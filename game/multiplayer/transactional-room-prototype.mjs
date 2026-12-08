@@ -52,6 +52,25 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    batch.push({accountId,expectedRevision:revision,checkpoint});
   }
   if(!batch.length)return true;
+  // A protected active account must not publish a checkpoint that disagrees
+  // with its final durable inventory lifecycle, including after any wear effect.
+  // Until death/respawn effects are wired, mismatched transitions roll back.
+  const guarded=requireInventoryLifecycleOnJoin?batch.filter(row=>active.has(row.accountId)):[];
+  if(guarded.length){
+   const priorEffect=checks?.effect;
+   checks={...checks,effect:async tx=>{
+    if(priorEffect&&await priorEffect(tx)!==true)return false;
+    for(const row of guarded){
+     const sessionId=active.get(row.accountId);
+     const state=await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId);
+     if(!matchesInventoryLifecycle(state,row.accountId,row.checkpoint))return false;
+    }
+    return true;
+   }};
+   // Existing skip-unchanged policy forbids effect callbacks. Retain full
+   // validation and writes in this private opt-in mode pending cost review.
+   skipUnchanged=false;
+  }
   const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
   if(!saved.ok||batch.some(row=>{
    const revision=saved.revisions?.[row.accountId];
