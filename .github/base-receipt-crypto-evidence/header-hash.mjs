@@ -348,3 +348,31 @@ export function inspectReportedBaseStaticDenimHeader(header,rawTransaction,proof
   authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
   walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Bounded Denim-only ancestry of reported metadata commitments. The endpoint
+// is caller-reported, not authenticated; this does not replace legacy ancestry.
+export function inspectReportedBaseStaticDenimAncestry(entries,endpoint){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({entries,endpoint});
+ let previous=null,first=null;
+ for(let i=0;i<s.entries.length;i++){
+  if(!Object.hasOwn(s.entries,i))fail();
+  const e=s.entries[i];
+  if(!e||typeof e!=="object"||Array.isArray(e))fail();
+  const r=inspectReportedBaseStaticDenimHeader(e.header,e.rawTransaction,e.proof);
+  const millis=BigInt(r.reportedTimestamp)*1000n+BigInt(r.staticExpectedMillisPart);
+  if(previous&&(e.header.parentHash!==previous.hash||
+    BigInt(e.header.number)!==previous.height+1n||millis!==previous.millis+200n))fail();
+  previous={hash:r.computedHeaderHash,height:BigInt(e.header.number),millis};
+  if(i===0)first=r.computedHeaderHash;
+ }
+ if(!s.endpoint||s.endpoint.hash!==previous.hash||
+    s.endpoint.number!==s.entries.at(-1).header.number)fail();
+ return Object.freeze({reportedStaticDenimAncestryMatches:true,
+  reportedAncestryDistance:s.entries.length-1,reportedAncestryStartHash:first,
+  reportedAncestryEndpointHash:previous.hash,
+  effectiveForkActivationVerified:false,headerForkVerified:false,baseTimeExecutionVerified:false,
+  receiptHeaderAuthenticated:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
+  walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
