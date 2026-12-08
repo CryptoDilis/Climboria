@@ -5,6 +5,7 @@
  * Decoding is structural validation only; movement.join must independently
  * revalidate saved ground and collision before allowing the player to return.
  */
+import {createCrossRoomAccountFence} from './cross-room-account-fence.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const tick=n=>Number.isSafeInteger(n)&&n>=0;
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
@@ -42,12 +43,26 @@ export function decodeCombatCheckpoint(raw,{accountId,roomId,nowMs}={}){
  * and target's HP together, or neither on a revision conflict. The live
  * gateway still needs transactional orchestration before acknowledging hits.
  */
-export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()}={}){
+export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now(),requireAccountFence=false}={}){
  if(typeof storage?.transaction!=='function'||typeof roomId!=='string'||!roomId||roomId.length>128||
-    typeof clock!=='function')throw Error('Explicit transactional server storage required');
+    (typeof requireAccountFence!=='boolean'||typeof clock!=='function'))throw Error('Explicit transactional server storage required');
  const key=id=>'game:combat:v1:'+encodeURIComponent(roomId)+':'+id;
  const fenceKey='game:combat:fence:v1:'+encodeURIComponent(roomId);
  const validEpoch=n=>Number.isSafeInteger(n)&&n>0;
+ const accountFence=requireAccountFence?createCrossRoomAccountFence({storage}):null;
+ // Server-only grants are copied before the first await and must match every
+ // account, the room and its epoch. Legacy unprotected stores remain unchanged.
+ function copyGrant(grant){return grant&&{accountId:grant.accountId,roomId:grant.roomId,sessionId:grant.sessionId,roomEpoch:grant.roomEpoch,generation:grant.generation}}
+ async function verifyAccounts(tx,ids,epoch,grants){
+  if(!accountFence)return true;
+  if(!validEpoch(epoch)||!Array.isArray(grants)||grants.length!==ids.length)return false;
+  const byId=new Map(grants.map(g=>[g?.accountId,g]));
+  if(byId.size!==ids.length)return false;
+  for(const id of ids){const g=byId.get(id);
+   if(!g||g.roomId!==roomId||g.roomEpoch!==epoch||!await accountFence.checkInTransaction(tx,g))return false;
+  }
+  return true;
+ }
  async function acquireFence(expectedEpoch){
   if(expectedEpoch!==undefined&&expectedEpoch!==0&&!validEpoch(expectedEpoch))return invalid('invalid-expected-epoch');
   try{return await storage.transaction(async tx=>{
@@ -74,11 +89,12 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   return checkpoint?{ok:true,revision:raw.revision,checkpoint}:invalid('invalid-stored-checkpoint');
  }
  // Optional trusted read-only validator runs within the same fenced transaction.
- async function load(accountId,epoch=null,{verify=null}={}){
-  const now=clock();
+ async function load(accountId,epoch=null,{verify=null,accountGrant=null}={}){
+  const now=clock(),grants=[copyGrant(accountGrant)];
   if(!idOk(accountId)||!tick(now)||(verify!==null&&typeof verify!=='function'))return invalid('invalid-checkpoint-request');
   try{return await storage.transaction(async tx=>{
    if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
+   if(!await verifyAccounts(tx,[accountId],epoch,grants))return invalid('account-fence-lost');
    const stored=read(await tx.get(key(accountId)),accountId,now);
    if(!stored.ok)return stored;
    if(verify&&await verify(tx,stored.checkpoint,stored.revision)!==true)return invalid('checkpoint-authorization-changed');
@@ -86,8 +102,8 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   })}
   catch{return invalid('checkpoint-storage-unavailable')}
  }
- async function saveBatch(changes,{verify=null,effect=null,validateFinal=null,epoch=null,skipUnchanged=false}={}){
-  const now=clock();
+ async function saveBatch(changes,{verify=null,effect=null,validateFinal=null,epoch=null,skipUnchanged=false,accountGrants=null}={}){
+  const now=clock(),grants=Array.isArray(accountGrants)&&accountGrants.length<=32?accountGrants.map(copyGrant):null;
   if(typeof skipUnchanged!=='boolean'||(skipUnchanged&&(verify!==null||effect!==null))||[verify,effect,validateFinal].some(fn=>fn!==null&&typeof fn!=='function')||!tick(now)||!Array.isArray(changes)||!changes.length||changes.length>32)return invalid('invalid-checkpoint-batch');
   const prepared=[],seen=new Set();
   for(const change of changes){
@@ -101,6 +117,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   try{
    return await storage.transaction(async tx=>{
     if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
+    if(!await verifyAccounts(tx,prepared.map(c=>c.id),epoch,grants))return invalid('account-fence-lost');
     if(verify&&await verify(tx)!==true)return invalid('checkpoint-authorization-changed');
     for(const change of prepared){
      const prior=read(await tx.get(key(change.id)),change.id,now);
@@ -130,6 +147,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     if(effect&&await effect(tx)!==true)throw Error('Combat checkpoint effect could not commit');
     // Trusted read-only final validation applies to every row, even if no put.
     if(validateFinal&&await validateFinal(tx)!==true)throw Error('Combat checkpoint final validation failed');
+    if(!await verifyAccounts(tx,prepared.map(c=>c.id),epoch,grants))throw Error('Account fence changed during checkpoint commit');
     return {ok:true,revisions};
    });
   }catch{return invalid('checkpoint-storage-unavailable')}
@@ -137,17 +155,19 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
  // Trusted server-only effect scoped to an existing fenced account revision.
  // The effect owns its denial semantics (e.g. marking expired loot); throws
  // abort all staged writes. No HP mutation or new checkpoint is performed.
- async function runAccountEffect(accountId,epoch,expectedRevision,effect){
-  const now=clock();
+ async function runAccountEffect(accountId,epoch,expectedRevision,effect,{accountGrant=null}={}){
+  const now=clock(),grants=[copyGrant(accountGrant)];
   if(!idOk(accountId)||!validEpoch(epoch)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
      !tick(now)||typeof effect!=='function')return invalid('invalid-checkpoint-request');
   try{return await storage.transaction(async tx=>{
    if(!await verifyFence(tx,epoch))return invalid('room-fence-lost');
    const stored=read(await tx.get(key(accountId)),accountId,now);
    if(!stored.ok)return stored;
+   if(!await verifyAccounts(tx,[accountId],epoch,grants))return invalid('account-fence-lost');
    if(!stored.checkpoint||stored.revision!==expectedRevision)return invalid('checkpoint-revision-conflict');
    const result=await effect(tx,stored.checkpoint);
    if(!result||typeof result.ok!=='boolean')throw Error('Invalid trusted account effect');
+   if(!await verifyAccounts(tx,[accountId],epoch,grants))throw Error('Account fence changed during account effect');
    return {ok:true,result};
   })}catch{return invalid('checkpoint-storage-unavailable')}
  }
