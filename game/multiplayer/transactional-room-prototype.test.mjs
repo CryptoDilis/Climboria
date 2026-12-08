@@ -741,9 +741,10 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  assert.equal((await fresh.readSnapshot(B)).snapshot.health,0);
  assert.equal((await fresh.attack(A,B)).ok,false);
  approvedDeathId=dead.deathId;
- assert.equal((await f.registered.claimDeathDrop(B,dead.deathId,'dead_claim_denied_01',1)).ok,false);
- assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'blocked_claim_001',1)).ok,false);
- claimPath=true;claimPosition={x:219,y:0,z:20};
+ assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'blocked_claim_001',1)).reason,'death-loot-claim-denied');
+ claimPath=true;
+ assert.equal((await f.registered.claimDeathDrop(B,dead.deathId,'dead_claim_denied_01',1)).reason,'death-loot-claim-denied');
+ claimPosition={x:219,y:0,z:20};
  assert.equal((await f.registered.claimDeathDrop(A,dead.deathId,'distant_claim_001',1)).ok,false);
  claimPosition={x:200,y:0,z:20};
  const claims=await Promise.all([
