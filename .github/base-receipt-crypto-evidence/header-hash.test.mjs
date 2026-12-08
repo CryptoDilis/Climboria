@@ -92,6 +92,7 @@ function reseal(f){
  qbytes(b.number),qbytes(b.gasLimit),qbytes(b.gasUsed),qbytes(b.timestamp),rawBytes(b.extraData),
  rawBytes(b.mixHash),rawBytes(b.nonce),qbytes(b.baseFeePerGas),rawBytes(b.withdrawalsRoot),
  qbytes(b.blobGasUsed),qbytes(b.excessBlobGas),rawBytes(b.parentBeaconBlockRoot)];
+ if(Object.hasOwn(b,"requestsHash"))fields.push(rawBytes(b.requestsHash));
  b.hash=e.transaction.blockHash=e.receipt.blockHash=rawHex(digest(encode(fields)));
 }
 function fullFixture(){
@@ -431,4 +432,50 @@ test("reported storage rejects unrelated account path under matching root",()=>{
 });
 test("reported storage rejects unrelated slot under matching storage root",()=>{
  assert.throws(()=>storageInspect(storageFixture("0x80",()=>{},a("3"),h("5"))),/Invalid receipt trie proof/);
+});
+
+import {inspectReportedBaseIsthmusSignedOutput} from "./header-hash.mjs";
+const emptyRequests="0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+function isthmusFixture(timestamp=1746806401,mutate=()=>{}){
+ const x=signedFixture(),b=x.f.evidence.canonicalBlock;
+ b.timestamp="0x"+timestamp.toString(16);
+ b.requestsHash=emptyRequests;
+ b.withdrawalsRoot=h("a");b.stateRoot=outputVector.stateRoot;
+ mutate(b);reseal(x.f);
+ x.f.evidence.finalizedBlock={number:b.number,hash:b.hash};
+ const version=h("0"),storageRoot=h("a");
+ x.descendants=[];
+ x.output={version,blockNumber:b.number,blockHash:b.hash,stateRoot:b.stateRoot,
+  messagePasserStorageRoot:storageRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(version),rawBytes(b.stateRoot),rawBytes(storageRoot),rawBytes(b.hash)]))),
+  accountRlp:outputVector.accountRlp,accountProof:[...outputVector.accountProof]};
+ x.profile=Object.hasOwn(b,"requestsHash")?"21-field":"20-field";
+ return x;
+}
+const isthmusInspect=x=>inspectReportedBaseIsthmusSignedOutput(x.f.expected,x.f.evidence,x.profile,x.raw,x.tp,x.rp,x.descendants,x.output);
+const legacyOutput=x=>inspectReportedBaseSignedOutput(x.f.expected,x.f.evidence,x.profile,x.raw,x.tp,x.rp,x.descendants,x.output);
+for(const timestamp of [1746806401,1764691200])test("pinned Isthmus source interval accepts boundary "+timestamp,()=>{
+ const r=isthmusInspect(isthmusFixture(timestamp));
+ assert.equal(r.reportedIsthmusHistoricalProfileMatches,true);
+ assert.equal(r.reportedEndpointWithdrawalsRootMatchesAccount,true);
+ assert.equal(r.reportedEmptyExecutionRequestsHashesMatch,true);
+ assert.equal(r.reportedSignedOutputMatches,true);
+ assert.equal(r.sourceCommit,"8ab2a3f18bfb969da43708b889d528a5669c39a5");
+ for(const flag of ["outputRootVersionVerified","headerForkVerified","messagePasserDeploymentVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptHeaderAuthenticated","receiptFinalityVerified","transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","providerIndependenceVerified","executionReady","executable"])assert.equal(r[flag],false);
+});
+for(const [name,timestamp,mutate] of [
+ ["before Isthmus",1746806400,()=>{}],
+ ["at Jovian",1764691201,()=>{}],
+ ["later Base upgrade",1793901600,()=>{}],
+ ["wrong requests hash",1746806401,b=>b.requestsHash=h("f")],
+ ["20-field layout",1746806401,b=>delete b.requestsHash],
+ ["withdrawals root disagrees with proved storage root",1746806401,b=>b.withdrawalsRoot=h("f")]
+])test("source profile rejects otherwise consistent "+name,()=>{
+ const x=isthmusFixture(timestamp,mutate);
+ assert.equal(legacyOutput(x).reportedSignedOutputMatches,true);
+ assert.throws(()=>isthmusInspect(x),/Invalid reported Base header/);
+});
+test("source profile rejects incorrect account proof",()=>{
+ const x=isthmusFixture();x.output.accountProof=[];
+ assert.throws(()=>isthmusInspect(x),/Invalid receipt trie proof/);
 });
