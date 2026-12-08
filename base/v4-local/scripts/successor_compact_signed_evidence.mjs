@@ -231,6 +231,32 @@ function verifyRotation(x,b,g,h,br,hr,r,rows){
  need(equal(r.finalState,last)&&last.nonce===5&&last.epoch===2&&last.pending===empty);
 }
 
+// The eight receipt groups form one fresh-node history. Snapshot side branches
+// are separately verified and restored, never appended to this nonce ledger.
+function verifyLinearReceiptIdentities(c){
+ const next=new Map(),seenTx=new Set(),seenBlock=new Set();
+ let count=0;
+ for(const index of [1,2,3,4,6,8,10,12]){
+  const rows=JSON.parse(c[index].toString('utf8'));
+  need(Array.isArray(rows));
+  for(const row of rows){
+   const tx=row.transaction,rc=row.receipt,block=row.block,e=row.expectedTransaction;
+   const sender=lower(tx.from);
+   need(addr(sender)&&sender===lower(e.from)&&
+    /^0x[0-9a-f]{64}$/.test(row.submittedHash)&&/^0x[0-9a-f]{64}$/.test(block.hash)&&
+    row.submittedHash===tx.hash&&row.submittedHash===rc.transactionHash&&
+    !seenTx.has(row.submittedHash)&&!seenBlock.has(block.hash)&&
+    Array.isArray(block.transactions)&&block.transactions.length===1&&block.transactions[0]===row.submittedHash&&
+    BigInt(tx.transactionIndex)===0n&&BigInt(rc.transactionIndex)===0n);
+   // Fresh fixture accounts begin at zero, including impersonated actors.
+   const nonce=next.get(sender)??0n;
+   need(BigInt(tx.nonce)===nonce&&BigInt(e.nonce)===nonce);
+   next.set(sender,nonce+1n);seenTx.add(row.submittedHash);seenBlock.add(block.hash);count++;
+  }
+ }
+ need(count===107);
+}
+
 export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  const x=snapshot(doc),message=evidenceBytes(x),id=sha(message);
  need(hex(expectedId,32)&&id===expectedId,'EXTERNAL_EVIDENCE_MISMATCH');
@@ -241,5 +267,6 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
  for(const s of sigs){need(keys.includes(s.key)&&!seen.has(s.key)&&hex(s.signature,64),'INVALID_REVIEW_SIGNATURE');strictEd25519Signature(Buffer.from(s.signature,'hex'));const key=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),Buffer.from(s.key,'hex')]),format:'der',type:'spki'});need(verify(null,message,key,Buffer.from(s.signature,'hex')),'INVALID_REVIEW_SIGNATURE');seen.add(s.key);}
  semantic(x,c);
  verifyPolicyEvidence(x,c,{need,equal,word,codeHash,call,lower,rawWord,asAddress,dynamicBytes});
+ verifyLinearReceiptIdentities(c);
  return Object.freeze({evidenceId:id,authorization:false,status:'LOCAL_AUTHENTICATED_COMPACT_EVIDENCE_ONLY_NO_GO',fileCount:13,transactionCount:107,expectedReverts:58});
 }
