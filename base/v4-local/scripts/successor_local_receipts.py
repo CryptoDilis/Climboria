@@ -144,7 +144,7 @@ class LocalNode:
                 e.error.get("code")==3 and e.error.get("data")==expected,"unexpected protected getter revert")
             return expected
         raise ValueError("protected getter unexpectedly returned")
-    def send(self,label,sender,data,target=None,expected_status="0x1",next_timestamp=None):
+    def send(self,label,sender,data,target=None,expected_status="0x1",next_timestamp=None,vesting_clock=False):
         require(expected_status in ("0x0","0x1"),"invalid expected status")
         self.check()
         n=self.nonce(sender)
@@ -154,7 +154,12 @@ class LocalNode:
         # Fix each transaction's next-block timestamp independently of host time.
         previous_timestamp=int(self.rpc("eth_getBlockByNumber",["latest",False])["timestamp"],16)
         timestamp=previous_timestamp+1 if next_timestamp is None else next_timestamp
-        require(type(timestamp) is int and previous_timestamp<timestamp<=previous_timestamp+9*86400,"invalid local timestamp advance")
+        # Long jumps are reserved for explicit local vesting release boundary tests.
+        if vesting_clock:
+            require(label.startswith(("compact-vesting-","reject-compact-vesting-")) and target is not None and
+                data==calldata("release()") and next_timestamp is not None,"invalid vesting clock scope")
+        limit=(1080 if vesting_clock else 9)*86400
+        require(type(timestamp) is int and previous_timestamp<timestamp<=previous_timestamp+limit,"invalid local timestamp advance")
         self.rpc("evm_setNextBlockTimestamp",[timestamp])
         h=self.rpc("eth_sendTransaction",[tx])
         # Save the submission before reading a possibly still-pending receipt.
@@ -162,6 +167,8 @@ class LocalNode:
         row={"label":label,"submittedHash":h,"expectedTransaction":tx,
              "transaction":None,"receipt":None,"block":None,
              "inputKeccak":keccak(data),"inputBytes":(len(data)-2)//2}
+        if vesting_clock:
+            row["localVestingClock"]={"previousTimestamp":previous_timestamp,"nextTimestamp":timestamp,"syntheticOnly":True}
         self.rows.append(row)
         require(isinstance(h,str) and re.fullmatch(r"0x[0-9a-f]{64}",h),"invalid submitted transaction hash")
         receipt,actual,block=wait_mined(self.rpc,h,row)
