@@ -564,3 +564,33 @@ test('downed HP admission requires the same durable inventory death timestamp',a
  assert.equal(result.snapshot.health,0);
  assert.equal(result.snapshot.respawnAtMs,downedAt+5000);
 });
+
+
+test('protected snapshot reads reject changed registered ownership and keep one transaction',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ const room=f.create(f.registered,false,true,0,true,true);
+ await joinTwo(room);
+ assert.ok((await room.attack(A,B)).ok);
+ const before=f.storage.transactionCount();
+ assert.equal((await room.readSnapshot(B)).snapshot.health,416.75);
+ assert.equal(f.storage.transactionCount()-before,1);
+ f.owners.delete(B);
+ assert.equal((await room.readSnapshot(B)).reason,'room-quarantined');
+ assert.equal((await room.readSnapshot(A)).reason,'room-quarantined');
+ f.owners.set(B,Y);
+ const fresh=f.create(f.registered,false,true,1,true,true);
+ assert.equal((await fresh.join({sessionId:B,accountId:Y})).snapshot.health,416.75);
+});
+
+test('protected snapshot denies a newly inconsistent inventory death state',async()=>{
+ const f=await registeredWeaponFixture({enrollTarget:true});
+ let changed=false;
+ const projected={...f.registered,lifecycleSnapshotInTransaction:async(tx,session)=>{
+  if(changed&&session===B)return {accountId:Y,revision:1,deathId:'death_fixture_target_001',deathAtMs:40000};
+  return f.registered.lifecycleSnapshotInTransaction(tx,session);
+ }};
+ const room=f.create(projected,false,true,0,true,true);
+ await joinTwo(room);
+ changed=true;
+ assert.equal((await room.readSnapshot(B)).reason,'room-quarantined');
+});
