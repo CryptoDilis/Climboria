@@ -60,10 +60,33 @@ export function createCrossRoomAccountFence({storage}={}) {
   const expected=copyGrant(grant);
   return transition(expected.accountId,expected,null);
  }
+ // Trusted crash-recovery caller supplies the exact previous grant. Only
+ // the immediate successor epoch in the SAME room is allowed. This reserves
+ // the account before the room epoch CAS, or recovers another account after
+ // the successor room starts. The old grant loses authority immediately.
+ // No timeouts, automatic release, cross-room migration or client authority.
+ async function recoverSameRoom(grant,owner) {
+  if(!grantOk(grant)||!ownerOk(owner)||owner.roomId!==grant.roomId||
+     grant.roomEpoch>=Number.MAX_SAFE_INTEGER||owner.roomEpoch!==grant.roomEpoch+1)
+   return deny('invalid-recovery');
+  const expected=copyGrant(grant),next=copyOwner(owner);
+  try {
+   return await storage.transaction(async tx=>{
+    const row=await read(tx,expected.accountId);
+    if(!matches(row,expected))return deny('ownership-conflict');
+    const roomEpoch=await tx.get('game:combat:fence:v1:'+encodeURIComponent(expected.roomId));
+    if(roomEpoch!==expected.roomEpoch&&roomEpoch!==next.roomEpoch)return deny('room-epoch-conflict');
+    if(row.generation>=Number.MAX_SAFE_INTEGER)return deny('generation-exhausted');
+    const generation=row.generation+1;
+    await write(tx,expected.accountId,generation,next);
+    return {ok:true,grant:{accountId:expected.accountId,generation,...next}};
+   });
+  }catch{return deny('storage-unavailable');}
+ }
  async function checkInTransaction(tx,grant) {
   if(!grantOk(grant)) return false;
   const expected=copyGrant(grant);
   return matches(await read(tx,expected.accountId),expected);
  }
- return Object.freeze({acquire,transfer,release,checkInTransaction,reviewedForProduction:false});
+ return Object.freeze({acquire,transfer,release,recoverSameRoom,checkInTransaction,reviewedForProduction:false});
 }
