@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 from successor_local_receipts import (require,keccak,encode,calldata,word,addrword,array,tup,keyaddr,signature,
-    legacy_commitment,CHAIN,START,ZERO,MARKETING)
+    legacy_commitment,CHAIN,START,ZERO,MARKETING,RpcError)
 
 T="(bytes32,bytes32,bytes32,uint64,uint256,uint256,uint256)"
 C="(bytes32,uint64,address,uint256)"
@@ -131,6 +131,45 @@ def execute(node,b,g,a,rotation,governance):
         s.update(active=word(1),terms=encode(T,terms),tokenHash=g["tokenRuntimeKeccak"],
             schedule=encode("uint256,uint256,uint8",epoch,ready,3))
     tx("compact-legacy-activate",guard,action(terms,True,good,ready,ready+3600),True,True,change=activated)
+    # Each time-boundary observation starts with exactly the same valid, unused
+    # claim and full remaining budget. No mined claim or storage override.
+    boundary_anchor=node.rpc("eth_getBlockByNumber",["latest",False])
+    require(boundary_anchor["hash"]==node.rows[-1]["block"]["hash"] and last["paid"]==0 and
+        last["consumed"]==z and last["active"]==word(1) and last["destination"]==0,
+        "unspent boundary anchor")
+    boundary_checks=[]
+    denial=keccak("0x"+b"Denied()".hex())[:10]
+    for t,allowed in ((opens-1,False),(opens,True),(closes-1,True),(closes,False)):
+        node.check()
+        snapshot=node.rpc("evm_snapshot",[])
+        try:
+            node.rpc("evm_setNextBlockTimestamp",[t])
+            node.rpc("evm_mine",[])
+            block=node.rpc("eth_getBlockByNumber",["latest",False])
+            require(int(block["timestamp"],16)==t and block["parentHash"]==boundary_anchor["hash"] and
+                int(block["number"],16)==int(boundary_anchor["number"],16)+1 and not block["transactions"] and
+                block["stateRoot"]==boundary_anchor["stateRoot"] and state("latest")==last,
+                "boundary clock-only state")
+            call={"from":relayer,"to":reserve,"data":claim_call()}
+            try:
+                output=node.rpc("eth_call",[call,block["number"]])
+            except RpcError as e:
+                require(not allowed and e.method=="eth_call" and isinstance(e.error,dict) and
+                    e.error.get("code")==3 and e.error.get("data")==denial,"unexpected boundary denial")
+                output=denial
+            else:
+                require(allowed and output=="0x","unexpected boundary acceptance")
+            require(state("latest")==last and node.rpc("eth_getBlockByNumber",["latest",False])["hash"]==block["hash"],
+                "read-only claim changed state")
+            boundary_checks.append({"timestamp":t,"allowed":allowed,"output":output,
+                "blockHash":block["hash"],"parentHash":block["parentHash"],"stateRoot":block["stateRoot"]})
+        finally:
+            require(node.rpc("evm_revert",[snapshot]) is True,"boundary snapshot restore")
+            node.check()
+            restored=node.rpc("eth_getBlockByNumber",["latest",False])
+            require(all(restored[k]==boundary_anchor[k] for k in ("hash","number","stateRoot","timestamp")) and
+                state("latest")==last,"boundary exact restoration")
+
     tx("reject-compact-legacy-activation-replay",guard,action(terms,True,good,ready,ready+3600),False,True)
     tx("reject-compact-legacy-before-open",reserve,claim_call(),False)
     tx("reject-compact-legacy-wrong-proof",reserve,claim_call(proof=array([word(42)])),False,at=opens)
@@ -148,7 +187,10 @@ def execute(node,b,g,a,rotation,governance):
     return {"transactionCount":19,"expectedReverts":16,"epoch":epoch,"claimBudget":100,"paidBaseUnits":100,
         "initialSafeNonce":base["nonce"],"finalSafeNonce":last["nonce"],"commitment":commitment,"root":root,
         "attestationDigest":attestation_digest,"opensAt":opens,"closesAt":closes,"destination":dest,
-        "syntheticWitnessOnly":True,"initialState":initial,"finalState":last}
+        "syntheticWitnessOnly":True,"initialState":initial,"finalState":last,
+        "claimWindowBoundaryChecks":{"scope":"LOCAL_READ_ONLY_UNSPENT_CLAIM","anchor":{"blockHash":boundary_anchor["hash"],
+        "blockNumber":boundary_anchor["number"],"stateRoot":boundary_anchor["stateRoot"],"timestamp":boundary_anchor["timestamp"]},
+        "inputKeccak":keccak(claim_call()),"observations":boundary_checks,"snapshotRestored":True,"authorization":False}}
 
 def run(node,b,g,a,rotation,governance,directory):
     node.check();offset=len(node.rows)
