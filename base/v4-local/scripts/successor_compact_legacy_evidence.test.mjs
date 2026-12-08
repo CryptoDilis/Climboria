@@ -65,3 +65,11 @@ test('re-signed legacy receipt rejects substituted claim payload despite matchin
  assert.throws(tamper(j=>{const a=j[1].find(r=>r.label==='compact-legacy-claim'),b=j[1].find(r=>r.label==='reject-compact-legacy-wrong-destination');
  a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/LEGACY_SEMANTIC_MISMATCH/);
 });
+
+test('re-signed unspent claim boundary observations must match activation anchor and exact window',()=>{
+ assert.throws(tamper(j=>{j[0].claimWindowBoundaryChecks.observations[3].allowed=true;}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[0].claimWindowBoundaryChecks.observations[2].timestamp++;}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[0].claimWindowBoundaryChecks.observations[1].stateRoot='0x'+'a'.repeat(64);}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[0].claimWindowBoundaryChecks.inputKeccak='0x'+'b'.repeat(64);}),/LEGACY_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[0].claimWindowBoundaryChecks.snapshotRestored=false;}),/LEGACY_SEMANTIC_MISMATCH/);
+});
