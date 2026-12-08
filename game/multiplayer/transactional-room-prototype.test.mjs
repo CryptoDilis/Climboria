@@ -851,3 +851,45 @@ test('32 registered accounts retain selective movement writes, idle suppression 
  assert.equal((await room.readSnapshot(players[1].sessionId)).reason,'room-quarantined');
  assert.equal((await next.readSnapshot(players[0].sessionId)).snapshot.health,500);
 });
+
+test('shared account fence serializes admission, transfer and stale release across rooms',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),left=createCrossRoomAccountFence({storage}),right=createCrossRoomAccountFence({storage});
+ const a={roomId:'left',sessionId:A,roomEpoch:1},b={roomId:'right',sessionId:B,roomEpoch:1};
+ const attempts=await Promise.all([left.acquire(X,a),right.acquire(X,b)]);
+ assert.equal(attempts.filter(r=>r.ok).length,1);
+ assert.equal(attempts.filter(r=>r.reason==='ownership-conflict').length,1);
+ const first=attempts.find(r=>r.ok).grant,next=first.roomId==='left'?b:a;
+ const transferred=await right.transfer(first,next);
+ assert.ok(transferred.ok);
+ assert.equal(transferred.grant.generation,first.generation+1);
+ assert.equal(await storage.transaction(tx=>left.checkInTransaction(tx,first)),false);
+ assert.equal(await storage.transaction(tx=>right.checkInTransaction(tx,transferred.grant)),true);
+ assert.equal((await left.release(first)).reason,'ownership-conflict');
+ assert.equal((await left.transfer(first,next)).ok,false);
+ assert.ok((await right.release(transferred.grant)).ok);
+ const again=await left.acquire(X,a);
+ assert.ok(again.ok);
+ assert.equal(again.grant.generation,transferred.grant.generation+2);
+ assert.equal(await storage.transaction(tx=>left.checkInTransaction(tx,first)),false);
+ assert.equal(await storage.transaction(tx=>left.checkInTransaction(tx,again.grant)),true);
+ assert.equal((await right.acquire(Y,b)).ok,true);
+ assert.equal(left.reviewedForProduction,false);
+});
+test('account fencing rejects malformed or unavailable authority without granting ownership',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const owner={roomId:'left',sessionId:A,roomEpoch:1};
+ assert.equal((await fence.acquire(X,{...owner,roomEpoch:0})).reason,'invalid-owner');
+ storage.failReads(true);
+ assert.equal((await fence.acquire(X,owner)).reason,'storage-unavailable');
+ storage.failReads(false);
+ storage.failWrites(true);
+ assert.equal((await fence.acquire(Y,owner)).reason,'storage-unavailable');
+ storage.failWrites(false);
+ const held=await fence.acquire(Y,owner);
+ assert.ok(held.ok);
+ assert.equal(held.grant.generation,1);
+ await storage.transaction(tx=>tx.put('game:account-fence:v1:'+X,{version:1,accountId:X,generation:0,owner:null}));
+ assert.equal((await fence.acquire(X,owner)).reason,'storage-unavailable');
+});
