@@ -118,3 +118,19 @@ test('re-signed vesting evidence rejects recipient or reserve substitutions',()=
  assert.throws(tamper(j=>{j[12][7].transaction.to=j[12][6].transaction.to;j[12][7].expectedTransaction.to=j[12][7].transaction.to;}),/COMPACT_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[11].finalState.beneficiaries.reverse();}),/COMPACT_SEMANTIC_MISMATCH/);
 });
+
+test('re-signed continuous compact history rejects inconsistent receipt identities across all phases',()=>{
+ const reject=fn=>assert.throws(tamper(fn),/COMPACT_SEMANTIC_MISMATCH/);
+ const nonce=(row,n)=>{row.transaction.nonce=row.expectedTransaction.nonce='0x'+n.toString(16);};
+ reject(j=>nonce(j[1][0],1n));
+ reject(j=>nonce(j[2][0],BigInt(j[2][0].transaction.nonce)+1n));
+ reject(j=>nonce(j[4][2],BigInt(j[4][1].transaction.nonce)));
+ reject(j=>nonce(j[6][0],BigInt(j[6][0].transaction.nonce)+1n));
+ reject(j=>nonce(j[8][2],1n));
+ reject(j=>nonce(j[10][0],BigInt(j[10][0].transaction.nonce)+1n));
+ reject(j=>nonce(j[12][0],BigInt(j[12][0].transaction.nonce)+1n));
+ reject(j=>{j[10][0].block.transactions.push('0x'+'a'.repeat(64));});
+ reject(j=>{j[12][1].transaction.transactionIndex=j[12][1].receipt.transactionIndex='0x1';});
+ reject(j=>{const a=j[6][0],h=j[4][7].submittedHash;a.submittedHash=a.transaction.hash=a.receipt.transactionHash=a.block.transactions[0]=h;});
+ reject(j=>{const a=j[8][0],h=j[6][11].block.hash;a.block.hash=a.transaction.blockHash=a.receipt.blockHash=h;j[8][1].block.parentHash=h;});
+});
