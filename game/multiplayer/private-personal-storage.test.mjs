@@ -523,3 +523,31 @@ test('composed death rejects a proof for a different lethal transition',async()=
  assert.ok((await storage.transaction(tx=>inventory.dropOnDeathInTransaction(tx,f.deathId,expected))).ok);
  assert.deepEqual((await inventory.inspect(alice)).backpack.stacks,[rope]);
 });
+
+
+test('trusted lifecycle snapshot survives session replacement, death and respawn',async()=>{
+ const f=deathFixture(),inventory=f.make(),storage=f.options.storage;
+ const read=(session)=>storage.transaction(tx=>f.make().lifecycleSnapshotInTransaction(tx,session));
+ f.seed('initialize_alpha',A,[stone,rope]);
+ assert.equal(await read(alice),null);
+ assert.ok((await inventory.initialize('initialize_alpha')).ok);
+ assert.deepEqual(await read(alice),{accountId:A,revision:0,deathId:null});
+ assert.ok((await inventory.dropOnDeath(f.deathId)).ok);
+ f.owners.delete(alice); f.owners.set(bob,A);
+ assert.equal(await read(alice),null);
+ assert.deepEqual(await read(bob),{accountId:A,revision:1,deathId:f.deathId});
+ assert.equal(await storage.transaction(tx=>f.make().combatTargetSnapshotInTransaction(tx,bob)),null);
+ f.spawn(true);
+ assert.ok((await f.make().respawnAfterDeath(f.deathId)).ok);
+ assert.deepEqual(await read(bob),{accountId:A,revision:2,deathId:null});
+});
+
+test('trusted lifecycle snapshot denies changed session ownership during read',async()=>{
+ const f=deathFixture(),inventory=f.make();
+ f.seed('initialize_alpha',A,[stone,rope]);
+ assert.ok((await inventory.initialize('initialize_alpha')).ok);
+ const result=await f.options.storage.transaction(tx=>inventory.lifecycleSnapshotInTransaction({
+  async get(key){const value=await tx.get(key);f.owners.set(alice,B);return value;}
+ },alice));
+ assert.equal(result,null);
+});
