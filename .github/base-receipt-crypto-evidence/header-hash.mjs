@@ -1,7 +1,7 @@
 // Offline candidate header hashing only. No fork schedule, chain provenance or finality authentication.
 import {keccak_256} from "@noble/hashes/sha3";
 import {inspectBaseReceiptCandidate} from "../../dex/base-execution/receipt-evidence.mjs";
-import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature,inspectReportedMessagePasserAccount} from "./receipt-mpt.mjs";
+import {inspectReportedReceiptTrieProof,inspectReportedTransactionTrieProof,inspectReportedTransactionSignature,inspectReportedMessagePasserAccount,inspectReportedBaseTimeDeposit} from "./receipt-mpt.mjs";
 function fail(){throw Error("Invalid reported Base header");}
 function data(value,width,exact=true){
  if(typeof value!=="string"||value.length>2+width*2||!/^0x(?:[0-9a-f]{2})*$/.test(value)||(exact&&value.length!==2+width*2))fail();
@@ -326,4 +326,25 @@ export function inspectReportedBaseStaticPreDenimSignedOutput(expected,evidence,
   l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
   transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
+
+// Single-header Denim metadata diagnostic under the pinned static configuration.
+// Do not extend the old strict-second ancestry verifier or infer effective activation.
+export function inspectReportedBaseStaticDenimHeader(header,rawTransaction,proof){
+ const s=structuredClone({header,rawTransaction,proof}),b=s.header;
+ if(!b||typeof b!=="object"||Array.isArray(b))fail();
+ const schedule=describePinnedBaseTimestamp(b.number),computed=headerHash(b,"21-field");
+ if(!schedule.staticSubsecondSchedule||b.timestamp!==schedule.staticExpectedTimestamp||
+    b.hash!==computed||b.requestsHash!==EMPTY_EXECUTION_REQUESTS_HASH||
+    b.excessBlobGas!=="0x0"||b.blockAccessListHash!=null||b.slotNumber!=null)fail();
+ const extra=data(b.extraData,17);
+ if(extra[0]!==1||extra.readUInt32BE(1)===0||extra.readUInt32BE(5)===0)fail();
+ const metadata=inspectReportedBaseTimeDeposit(b.transactionsRoot,b.number,schedule.staticExpectedMillisPart,s.rawTransaction,s.proof);
+ return Object.freeze({...schedule,...metadata,computedHeaderHash:computed,
+  reportedStaticDenimHeaderMatches:true,reportedStaticDenimMetadataMatches:true,
+  reportedHeaderHashMatches:true,reportedTimestamp:b.timestamp,
+  effectiveForkActivationVerified:false,headerForkVerified:false,baseTimeExecutionVerified:false,
+  receiptHeaderAuthenticated:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
+  walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
