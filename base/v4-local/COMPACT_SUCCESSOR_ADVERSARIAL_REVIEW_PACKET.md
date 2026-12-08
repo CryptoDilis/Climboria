@@ -76,3 +76,22 @@ GitHub artifact metadata retrieved for run 47999855202; archives listed unexpire
 | v4-local-combined-governance-experiment | 16140189607 | 2272af59b939fc5a4ba473b668d5ffaa6c24264b768c6558245f08dc72b38d29 |
 
 **Review decision remains pending.** Reviewer must independently reproduce and assess the exact frozen candidate and both snapshot branches. Prior compact local execution tests do not establish production readiness. Remaining release blockers listed above remain in force; no authorization to deploy or move real assets.
+
+## Hardened local evidence freeze — 2026-12-09 PHT
+
+Supersedes earlier qualification counts and archive inventory, not production release blockers. Exact verified PR head `6f55fa2b5ca073ebdbcce320077bbe7afe3c7ba5`, [CI 48107368984](https://github.com/CryptoDilis/Climboria/actions/runs/48107368984), job 147622662954 SUCCESS; actual checkout `9364d6fffcb5067730da15d61130cf3a1447bbe2` confirmed from all four archived evidence documents. Actual job logs show 479 Foundry tests across 54 suites and 27 V6 +20 V3 +8 distribution +8 legacy signed evidence cases =63, zero failures/skips in those suites. All 219 local transaction receipts counted (72 V6/107 V3/19 legacy/21 distribution; 96 expected reverts in total). The two snapshot branches remain separate. Four legacy read-only observations remain excluded from mined receipts. Latest identity and calldata recomputation gates now passed. Increasing the local CI timeout to 20 minutes permitted full qualification; no test requirements changed in the timeout fix.
+
+### Downloaded archive integrity
+
+All four archives were actually downloaded, SHA-256 recomputed over ZIP bytes and matched GitHub metadata; ZIP CRC checks passed. Review these exact archives rather than the current branch tip.
+
+| Archive | ID | Entries | SHA-256 |
+|---|---:|---:|---|
+| Successor provenance | 16190327133 | 26 | 57b594defe2bd45054e0304fc520bd070f38be36aa8fe30a8f0fd2b8e0618599 |
+| Combined governance | 16189483885 | 43 | 2d11a3d4670b30776188432f0352321448316f8ccb71ed8dab92762e3882d19a |
+| Reproducible artifacts | 16189303434 | 6 | 49b08a6273d33c4fbbd3d23be7b200a6d949059a9df6f87a4b85b2f26e61a946 |
+| Genesis tests | 16189259574 | 1 | 52f0c7325b3987f3e15f9756371cf342649f845134ffbb3277d245b34e791329 |
+
+Separate Python inspection reconstructed the four signed messages and matched the bundled expected evidence IDs, verified all 29 referenced file digests and 12 Ed25519 signatures against three distinct bundled synthetic keys per package. Evidence IDs: V6 `df7693d926ec705a82eafa87b52d7ec6ab1c015108431d100fe7c568986febfb`; V3 `16d3ec3ccbbb62a2f1ab28f9e0dc3781f2056ca6902fa24652593919f8ee3b58`; legacy `6179d1a256060dcaedd79819486dbf31efb4169f343a6fb342e0822a59298d05`; distribution `a2312a6a906398765aebd2123e13ce21398deb994813bd97a24ee9e6a61b3b1a`. This separate inspection verified bytes/signatures, not a rerun of semantic execution or public chain inclusion. Synthetic keys and bundled trust IDs do not constitute independent reviewer approval. All four results explicitly deny authorization.
+
+Review exact verifier changes since the previous freeze: per-history transaction/block uniqueness, singleton membership, zero indices, continuous per-sender nonces including mined reverts, snapshot anchors and recomputed Ethereum Keccak over V6 exact inputs. Challenge metadata and signature trust assumptions independently. Actual independent adversarial review, production custody/economics, real source/destination eligibility, network constraints, DEX/provider/funding and release authorization remain open. TESTNET_NO_GO / MAINNET_NO_GO.
