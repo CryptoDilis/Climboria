@@ -131,3 +131,27 @@ export function inspectReportedBaseHeaderAncestry(expected,evidence,profile,desc
   transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
   executionReady:false,executable:false});
 }
+
+// Full local consistency diagnostic, still rooted in caller-reported evidence.
+// Never treat a matching endpoint or a signed transaction as consensus finality.
+export function inspectReportedBaseSignedAncestry(expected,evidence,profile,rawTransaction,transactionProof,receiptProof,descendants){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,descendants});
+ const ancestry=inspectReportedBaseHeaderAncestry(s.expected,s.evidence,profile,s.descendants);
+ const signed=inspectReportedBaseSignedCommitments(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof);
+ for(const key of ["blockHash","blockNumber","computedHeaderHash","transactionHash","headerLayout","reportedStateRoot","reportedTransactionsRoot","reportedReceiptsRoot","reportedFinalizedBlockNumber","reportedFinalizedBlockHash"]){
+  if(ancestry[key]!==signed[key])fail();
+ }
+ if(ancestry.reportedHeaderAncestryMatches!==true||signed.reportedSignedCommitmentsMatch!==true||
+    ancestry.reportedAncestryEndpointHash!==signed.reportedFinalizedBlockHash)fail();
+ return Object.freeze({...signed,reportedHeaderAncestryMatches:true,
+  reportedAncestryDistance:ancestry.reportedAncestryDistance,
+  reportedAncestryEndpointHash:ancestry.reportedAncestryEndpointHash,
+  reportedSignedAncestryMatches:true,
+  authenticatedCheckpointVerified:false,headerForkVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,
+  providerIndependenceVerified:false,executionReady:false,executable:false});
+}
