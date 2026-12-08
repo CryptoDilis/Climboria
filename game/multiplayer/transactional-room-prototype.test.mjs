@@ -703,7 +703,7 @@ test('opt-in atomic respawn commits actual inventory unlock and HP restoration o
 
 test('atomic lethal damage commits actual inventory drop and bound death ID, then respawns once',async()=>{
  const targetItem={id:'target_carried_bat_001',item:'baseball-bat',quantity:1};
- let approveDeath=false,approvedDeathId=null,approveRespawn=false,claimPosition={x:200,y:0,z:20},claimPath=false;
+ let approveDeath=false,approvedDeathId=null,approveRespawn=false,claimPosition={x:200,y:0,z:20},claimPath=false,claimTimeOffset=0;
  const f=await registeredWeaponFixture({enrollTarget:true,targetBackpack:[targetItem],
   resolveDeath:(id,room,context)=>{
    if(!approveDeath||!context||context.accountId!==Y)return null;
@@ -711,7 +711,7 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
     ...context.transition,selectedStackIds:[targetItem.id]};
   },
   resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===approvedDeathId}),
-  resolveDeathClaim:(session,intentId,room)=>({roomId:room,serverId:session,accountId:session===A?X:Y,deathId:approvedDeathId,intentId,revision:1,position:claimPosition,health:500,safeMovement:true,observedAtMs:f.clock()}),
+  resolveDeathClaim:(session,intentId,room)=>({roomId:room,serverId:session,accountId:session===A?X:Y,deathId:approvedDeathId,intentId,revision:1,position:claimPosition,health:500,safeMovement:true,observedAtMs:f.clock()+claimTimeOffset}),
   clearDeathLootPath:()=>claimPath
  });
  const room=f.create(f.registered,false,true,0,true,true,true,true,true);
@@ -749,6 +749,12 @@ test('atomic lethal damage commits actual inventory drop and bound death ID, the
  claimPosition={x:200.1,y:0,z:20};
  assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'forged_near_claim_001',1)).reason,'death-loot-claim-denied');
  claimPosition={x:200,y:0,z:20};
+ claimTimeOffset=-1;
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'forged_time_claim_001',1)).reason,'death-loot-claim-denied');
+ claimTimeOffset=0;
+ f.at(deathAt+1001);
+ assert.equal((await fresh.claimDeathLoot(A,dead.deathId,'stale_position_claim_001',1)).reason,'loot-claim-position-unverified');
+ assert.ok((await fresh.tick()).ok);
  const claims=await Promise.all([
   fresh.claimDeathLoot(A,dead.deathId,'atomic_claim_first_001',1),
   fresh.claimDeathLoot(A,dead.deathId,'atomic_claim_second_001',1)
