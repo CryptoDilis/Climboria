@@ -205,3 +205,76 @@ export function inspectReportedBaseSignedOutput(expected,evidence,profile,rawTra
   tokenSettlementVerified:false,walletAuthorizationVerified:false,
   providerIndependenceVerified:false,executionReady:false,executable:false});
 }
+
+// Narrow historical source-backed profile, not a current Base consensus verifier.
+// base/base@8ab2a3f18bfb969da43708b889d528a5669c39a5
+// ChainConfig::MAINNET, BaseFeature::{L2ToL1MessageRoot,EmptyRequestsHash}.
+// Deliberately exclude Jovian and later upgrades until independently reviewed.
+const ISTHMUS_START=1746806401n,JOVIAN_START=1764691201n;
+const EMPTY_EXECUTION_REQUESTS_HASH="0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+export function inspectReportedBaseIsthmusSignedOutput(expected,evidence,profile,rawTransaction,transactionProof,receiptProof,descendants,output){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,descendants,output});
+ const signed=inspectReportedBaseSignedOutput(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof,s.descendants,s.output);
+ const entries=[{layout:profile,header:s.evidence.canonicalBlock},...s.descendants];
+ for(const {layout,header} of entries){
+  const timestamp=BigInt(header.timestamp);
+  if(layout!=="21-field"||timestamp<ISTHMUS_START||timestamp>=JOVIAN_START||
+     header.requestsHash!==EMPTY_EXECUTION_REQUESTS_HASH)fail();
+ }
+ const endpoint=entries.at(-1).header;
+ if(endpoint.withdrawalsRoot!==signed.reportedMessagePasserStorageRoot)fail();
+ return Object.freeze({...signed,reportedIsthmusHistoricalProfileMatches:true,
+  reportedEndpointWithdrawalsRootMatchesAccount:true,
+  reportedEmptyExecutionRequestsHashesMatch:true,
+  sourceProfile:"base-mainnet-isthmus-before-jovian",
+  sourceCommit:"8ab2a3f18bfb969da43708b889d528a5669c39a5",
+  outputRootVersionVerified:false,headerForkVerified:false,messagePasserDeploymentVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,
+  providerIndependenceVerified:false,executionReady:false,executable:false});
+}
+
+// Narrow static-schedule Jovian profile. This checks selected header fields,
+// not effective activation, DA footprint accounting or base-fee transitions.
+const AZUL_START=1779991200n;
+export function inspectReportedBaseJovianSignedOutput(expected,evidence,profile,rawTransaction,transactionProof,receiptProof,descendants,output){
+ if(!Array.isArray(descendants)||descendants.length>128)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,descendants,output});
+ const signed=inspectReportedBaseSignedOutput(s.expected,s.evidence,profile,s.rawTransaction,s.transactionProof,s.receiptProof,s.descendants,s.output);
+ const entries=[{layout:profile,header:s.evidence.canonicalBlock},...s.descendants];
+ for(const {layout,header} of entries){
+  const timestamp=BigInt(header.timestamp);
+  if(layout!=="21-field"||timestamp<JOVIAN_START||timestamp>=AZUL_START||
+     header.requestsHash!==EMPTY_EXECUTION_REQUESTS_HASH||header.excessBlobGas!=="0x0"||
+     header.blockAccessListHash!=null||header.slotNumber!=null)fail();
+  const extra=data(header.extraData,17);
+  if(extra[0]!==1)fail();
+  // blobGasUsed is the reported DA footprint here, not Ethereum blob gas.
+  // Its actual execution-derived value is not established by a header hash.
+ }
+ const endpoint=entries.at(-1).header;
+ if(endpoint.withdrawalsRoot!==signed.reportedMessagePasserStorageRoot)fail();
+ const extra=data(endpoint.extraData,17);
+ return Object.freeze({...signed,reportedJovianHistoricalProfileMatches:true,
+  reportedEndpointWithdrawalsRootMatchesAccount:true,
+  reportedEmptyExecutionRequestsHashesMatch:true,
+  reportedJovianExtraDataShapeMatches:true,reportedZeroExcessBlobGas:true,
+  reportedEndpointDaFootprint: endpoint.blobGasUsed,
+  reportedEndpointFeeDenominator: extra.readUInt32BE(1),
+  reportedEndpointFeeElasticity: extra.readUInt32BE(5),
+  reportedEndpointMinBaseFee: extra.readBigUInt64BE(9).toString(),
+  sourceProfile:"base-mainnet-jovian-before-azul",
+  sourceCommit:"8ab2a3f18bfb969da43708b889d528a5669c39a5",
+  daFootprintVerified:false,baseFeeTransitionVerified:false,
+  outputRootVersionVerified:false,headerForkVerified:false,messagePasserDeploymentVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,
+  transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,
+  providerIndependenceVerified:false,executionReady:false,executable:false});
+}
