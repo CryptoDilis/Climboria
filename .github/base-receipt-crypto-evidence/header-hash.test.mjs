@@ -524,3 +524,68 @@ test("Jovian diagnostic rejects missing endpoint account proof",()=>{
  const x=jovianFixture();x.output.accountProof=[];
  assert.throws(()=>jovianInspect(x),/Invalid receipt trie proof/);
 });
+
+import {describePinnedBaseTimestamp,inspectReportedBaseStaticPreDenimSignedOutput} from "./header-hash.mjs";
+const genesisTime=1686789347,denimHeight=53556127;
+const quantityHex=n=>"0x"+n.toString(16);
+test("static Base schedule derives genesis and Denim activation height",()=>{
+ const r=describePinnedBaseTimestamp("0x0");
+ assert.equal(r.staticExpectedTimestamp,quantityHex(genesisTime));
+ assert.equal(r.staticExpectedMillisPart,0);
+ assert.equal(r.staticDenimHeight,quantityHex(denimHeight));
+ assert.equal(r.staticSubsecondSchedule,false);
+ assert.equal(r.effectiveForkActivationVerified,false);
+});
+for(const [height,time,part,subsecond] of [
+ [denimHeight-1,1793901599,0,false],
+ [denimHeight,1793901601,0,true],
+ [denimHeight+1,1793901601,200,true],
+ [denimHeight+4,1793901601,800,true],
+ [denimHeight+5,1793901602,0,true]
+])test("static Denim timestamp boundary at height "+height,()=>{
+ const r=describePinnedBaseTimestamp(quantityHex(height));
+ assert.equal(r.staticExpectedTimestamp,quantityHex(time));
+ assert.equal(r.staticExpectedMillisPart,part);
+ assert.equal(r.staticSubsecondSchedule,subsecond);
+ assert.equal(r.headerForkVerified,false);
+});
+for(const bad of ["0x00","0xA","0x10000000000000000","0xffffffffffffffff"])test("static timestamp rejects "+bad,()=>assert.throws(()=>describePinnedBaseTimestamp(bad),/Invalid reported Base header/));
+function staticFixture(timestamp,mutate=()=>{}){
+ const x=isthmusFixture(timestamp,b=>{
+  const jovian=timestamp>=1764691201;
+  b.extraData=jovian?"0x0100000008000000080000000000000101":"0x00000000fa00000006";
+  b.blobGasUsed=jovian?"0x123":"0x0";
+  b.number=quantityHex(Math.floor((timestamp-genesisTime)/2));
+  mutate(b);
+ });
+ x.f.evidence.transaction.blockNumber=x.f.evidence.receipt.blockNumber=x.f.evidence.canonicalBlock.number;
+ return x;
+}
+const staticInspect=x=>inspectReportedBaseStaticPreDenimSignedOutput(x.f.expected,x.f.evidence,x.profile,x.raw,x.tp,x.rp,x.descendants,x.output);
+for(const [timestamp,expectedFork] of [[1746806401,"isthmus"],[1764691201,"jovian"],[1779991201,"azul"],[1782410401,"beryl"],[1790791201,"cobalt"],[1793901599,"cobalt"]])test("static selected header rules match "+expectedFork+" at "+timestamp,()=>{
+ const r=staticInspect(staticFixture(timestamp));
+ assert.equal(r.staticEndpointForkLabel,expectedFork);
+ assert.equal(r.reportedStaticPreDenimSelectedRulesMatch,true);
+ assert.equal(r.reportedStaticTimestampScheduleMatches,true);
+ for(const flag of ["effectiveForkActivationVerified","daFootprintVerified","baseFeeTransitionVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,timestamp,mutate] of [
+ ["pre-Isthmus",1746806399,()=>{}],
+ ["off-schedule second",1790791202,()=>{}],
+ ["wrong height",1790791201,b=>b.number=quantityHex(BigInt(b.number)+1n)],
+ ["post-Denim height with pre-Denim timestamp",1793901599,b=>b.number=quantityHex(denimHeight)],
+ ["Denim activation",1793901601,()=>{}],
+ ["Isthmus nonzero blob gas",1746806401,b=>b.blobGasUsed="0x1"],
+ ["Isthmus wrong extraData version",1746806401,b=>b.extraData="0x01000000fa00000006"],
+ ["zero denominator",1790791201,b=>b.extraData="0x0100000000000000080000000000000101"],
+ ["zero elasticity",1790791201,b=>b.extraData="0x0100000008000000000000000000000101"],
+ ["nonzero excess blob gas",1790791201,b=>b.excessBlobGas="0x1"],
+ ["wrong requests hash",1790791201,b=>b.requestsHash=h("f")],
+ ["wrong endpoint withdrawals root",1790791201,b=>b.withdrawalsRoot=h("f")],
+ ["unsupported slot number",1790791201,b=>b.slotNumber="0x1"]
+])test("static profile rejects otherwise consistent "+name,()=>{
+ const x=staticFixture(timestamp,mutate);
+ assert.equal(legacyOutput(x).reportedSignedOutputMatches,true);
+ assert.throws(()=>staticInspect(x),/Invalid reported Base header/);
+});
