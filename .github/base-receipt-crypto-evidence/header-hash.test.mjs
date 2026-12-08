@@ -803,3 +803,46 @@ test("Denim signed output rejects otherwise consistent user transaction at reser
  assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.f.evidence.finalizedBlock).reportedStaticDenimAncestryMatches,true);
  assert.throws(()=>denimSignedOutput(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedJovianL1InfoDeposit} from "./receipt-mpt.mjs";
+function l1InfoFixture(mutate=()=>{},index=0){
+ const calldata=Buffer.alloc(178);rawBytes("0x3db6be2b").copy(calldata);
+ calldata.writeBigUInt64BE(5n,12);calldata.writeBigUInt64BE(2n,20);calldata.writeBigUInt64BE(1n,28);
+ Buffer.alloc(32,4).copy(calldata,100);
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(5n,24);
+ const domain=Buffer.alloc(32);domain[31]=1;
+ const source=digest(Buffer.concat([domain,digest(Buffer.concat([Buffer.alloc(32,4),word]))]));
+ const fields=[source,rawBytes("0xdeaddeaddeaddeaddeaddeaddeaddead0001"),rawBytes("0x4200000000000000000000000000000000000015"),
+ qbytes(0),qbytes(0),qbytes(1000000),qbytes(0),calldata];
+ mutate(fields);
+ const raw=Buffer.concat([Buffer.from([0x7e]),encode(fields)]);
+ const node=encode([Buffer.from([0x20,index===0?0x80:0x01]),raw]);
+ return {root:rawHex(digest(node)),raw:rawHex(raw),proof:[rawHex(node)]};
+}
+const l1InfoInspect=x=>inspectReportedJovianL1InfoDeposit(x.root,x.raw,x.proof);
+test("reported Jovian L1-info deposit matches source hash and index zero",()=>{
+ const r=l1InfoInspect(l1InfoFixture());
+ assert.equal(r.reportedL1InfoDepositPathMatches,true);
+ assert.equal(r.reportedL1OriginHash,"0x"+"04".repeat(32));
+ assert.equal(r.reportedL1OriginNumber,"0x1");
+ assert.equal(r.reportedL1OriginTimestamp,"0x2");
+ assert.equal(r.reportedL1SequenceNumber,"0x5");
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","transactionInclusionProofVerified","receiptHeaderAuthenticated","receiptFinalityVerified","authenticatedCheckpointVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["source",f=>f[0]=Buffer.alloc(32,1)],
+ ["sender",f=>f[1]=Buffer.alloc(20,1)],
+ ["recipient",f=>f[2]=Buffer.alloc(20,1)],
+ ["mint",f=>f[3]=qbytes(1)],
+ ["value",f=>f[4]=qbytes(1)],
+ ["gas",f=>f[5]=qbytes(999999)],
+ ["system flag",f=>f[6]=qbytes(1)],
+ ["selector",f=>f[7][0]^=1],
+ ["length",f=>f[7]=f[7].subarray(0,177)],
+ ["sequence",f=>f[7].writeBigUInt64BE(6n,12)],
+ ["origin hash",f=>f[7][100]^=1],
+ ["extra field",f=>f.push(Buffer.alloc(0))]
+])test("reported L1-info rejects resealed invalid "+name,()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(mutate)),/Invalid receipt trie proof/));
+test("L1-info deposit at index one cannot substitute index zero",()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(()=>{},1)),/Invalid receipt trie proof/));
+test("L1-info rejects missing path",()=>{const x=l1InfoFixture();x.proof=[];assert.throws(()=>l1InfoInspect(x),/Invalid receipt trie proof/);});
