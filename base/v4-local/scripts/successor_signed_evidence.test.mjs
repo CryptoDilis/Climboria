@@ -345,3 +345,21 @@ test('re-signed independent V6 histories reject inconsistent receipt identities'
  reject(11,rs=>{const a=rs[1],h=rs[0].submittedHash;a.submittedHash=a.transaction.hash=a.receipt.transactionHash=a.block.transactions[0]=h;});
  reject(11,rs=>{const a=rs[1],h=rs[0].block.hash;a.block.hash=a.transaction.blockHash=a.receipt.blockHash=h;rs[2].block.parentHash=h;});
 });
+
+test('re-signed V6 calldata fingerprints are independently recomputed',()=>{
+ function reject(index,mutate){
+  const changed=files.map(x=>Buffer.from(x));
+  const p=JSON.parse(changed[6]),rs=JSON.parse(changed[index]);
+  mutate(rs);changed[index]=Buffer.from(JSON.stringify(rs));
+  const report=[p.isolatedBootstrapReceipts.negativeExecution,p.splitProvenanceExperiment,p.combinedGovernanceExperiment][index-9];
+  report.receiptsSha256=createHash('sha256').update(changed[index]).digest('hex');
+  changed[6]=Buffer.from(JSON.stringify(p));
+  const d=makeEvidence(checkout,changed);
+  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),/FRESH_RECEIPT_CALLDATA_HASH_MISMATCH/);
+ }
+ for(const index of [9,10,11]){
+  reject(index,rs=>{const r=rs[0];r.inputKeccak='0x'+(r.inputKeccak[2]==='0'?'1':'0')+r.inputKeccak.slice(3);});
+  reject(index,rs=>{const r=rs[0],s=r.transaction.input;
+   r.transaction.input=r.expectedTransaction.data=s.slice(0,-2)+(s.endsWith('00')?'01':'00');});
+ }
+});
