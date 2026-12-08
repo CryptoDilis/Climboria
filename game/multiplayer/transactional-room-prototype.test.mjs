@@ -940,3 +940,57 @@ test('opt-in room tick quarantines stale account ownership without writing check
  assert.equal(storage.writeCount(),before);
  assert.equal((await room.readSnapshot(A)).reason,'room-quarantined');
 });
+
+test('same-room crash recovery revokes old grant and restores durable checkpoint at successor epoch',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const collision=createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]});
+ let now=40000;
+ const options={roomId,storage,collision,clock:()=>now,spawn:{x:200,z:20},sampleWalkableGround:()=>0,
+  roomFencing:true,requireAccountFence:true};
+ const old=createTransactionalRoomPrototype({...options,expectedRoomEpoch:0});
+ const owner={roomId,sessionId:A,roomEpoch:1};
+ const a=(await fence.acquire(X,owner)).grant;
+ const next={roomId,sessionId:C,roomEpoch:2};
+ assert.equal((await fence.recoverSameRoom(a,next)).reason,'room-epoch-conflict');
+ assert.ok((await old.join({sessionId:A,accountId:X,accountGrant:a})).ok);
+ assert.ok((await old.input(A,{x:1,z:0,sequence:0})).ok);
+ now+=100;
+ assert.ok((await old.tick()).ok);
+ const saved=(await old.readSnapshot(A)).snapshot;
+ assert.ok(saved.position.x>200);
+ for(const invalid of [{...next,roomId:'other'},{...next,roomEpoch:1},{...next,roomEpoch:3}]){
+  assert.equal((await fence.recoverSameRoom(a,invalid)).reason,'invalid-recovery');
+ }
+ const competing=await Promise.all([fence.recoverSameRoom(a,next),fence.recoverSameRoom(a,{...next,sessionId:B})]);
+ assert.equal(competing.filter(r=>r.ok).length,1);
+ assert.equal(competing.filter(r=>r.reason==='ownership-conflict').length,1);
+ const recovered=competing.find(r=>r.ok).grant;
+ assert.equal(recovered.generation,a.generation+1);
+ assert.equal((await old.readSnapshot(A)).reason,'room-quarantined');
+ const fresh=createTransactionalRoomPrototype({...options,expectedRoomEpoch:1});
+ const joined=await fresh.join({sessionId:recovered.sessionId,accountId:X,accountGrant:recovered});
+ assert.ok(joined.ok);
+ assert.deepEqual(joined.snapshot.position,saved.position);
+ assert.equal(joined.snapshot.health,saved.health);
+ assert.equal((await fence.release(a)).reason,'ownership-conflict');
+ assert.equal((await fresh.readSnapshot(recovered.sessionId)).ok,true);
+});
+test('same-room recovery accepts current successor epoch but rejects skipped epoch and failed writes',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock:()=>40000});
+ assert.ok((await store.acquireFence(0)).ok);
+ const a=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ const b=(await fence.acquire(Y,{roomId,sessionId:B,roomEpoch:1})).grant;
+ assert.ok((await store.acquireFence(1)).ok);
+ storage.failWrites(true);
+ const next={roomId,sessionId:C,roomEpoch:2};
+ assert.equal((await fence.recoverSameRoom(b,next)).reason,'storage-unavailable');
+ storage.failWrites(false);
+ assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,b)),true);
+ assert.ok((await fence.recoverSameRoom(b,next)).ok);
+ assert.ok((await store.acquireFence(2)).ok);
+ assert.equal((await fence.recoverSameRoom(a,next)).reason,'room-epoch-conflict');
+});
