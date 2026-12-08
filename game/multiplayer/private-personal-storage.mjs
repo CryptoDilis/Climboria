@@ -281,6 +281,23 @@ export function createPrivatePersonalStorage({
   }
 
   // Private target eligibility: independent of weapon condition or equipped slot.
+  // Trusted same-transaction lifecycle read for future checkpoint reconciliation.
+  // Unlike combat eligibility, a downed registered account is a valid snapshot.
+  async function lifecycleSnapshotInTransaction(tx, session) {
+    if (unavailable || !idOk(session)) return null;
+    const account = owner(session);
+    if (!account) return null;
+    const record = await tx.get(PREFIX + 'account:' + account);
+    if (!validateRecord(record, account)) return null;
+    if (record.deadBy !== undefined) {
+      const drop = await tx.get(dropKey(record.deadBy));
+      if (drop?.version !== 1 || drop.id !== record.deadBy || drop.owner !== account ||
+          !record.deathHistory || drop.openedAtMs !== record.deathHistory.entries[0]?.atMs) return null;
+    }
+    if (owner(session) !== account) return null;
+    return Object.freeze({accountId:account, revision:record.revision, deathId:record.deadBy ?? null});
+  }
+
   async function combatTargetSnapshotInTransaction(tx, session) {
     if (unavailable || !idOk(session)) return null;
     const account = owner(session);
@@ -604,6 +621,6 @@ export function createPrivatePersonalStorage({
     return idOk(account) && profile(record, account) !== null;
   }
 
-  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop,
+  return Object.freeze({ initialize, inspect, setEquipment, transfer, settleFishingCatch, applyResourceMaterialInTransaction, validateRecord, lifecycleSnapshotInTransaction, combatTargetSnapshotInTransaction, combatWeaponSnapshotInTransaction, applyCombatWearInTransaction, planCraftedRepairInTransaction, applyUpgradeInTransaction, dropOnDeath, dropOnDeathInTransaction, respawnAfterDeath, respawnAfterDeathInTransaction, claimDeathDrop,
     reviewedForProduction: false });
 }
