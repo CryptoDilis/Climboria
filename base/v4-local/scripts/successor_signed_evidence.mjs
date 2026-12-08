@@ -118,24 +118,29 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
 
  // The local binding receipt must include all five exact ancillary snapshots.
  // This verifies package consistency, not independent on-chain finality.
- const ancillary=report.composition?.ancillary, last=receipts[11];
  const roles=['registry','principal','milestone','dao','attestation'];
  const exactRoles=o=>o&&typeof o==='object'&&!Array.isArray(o)&&
   Object.keys(o).length===roles.length&&roles.every(role=>Object.hasOwn(o,role));
- if(!ancillary||ancillary.initialStateVerified!==true||
-  ancillary.observationBlock!==last.receipt.blockNumber||
-  !exactRoles(ancillary.addresses)||!exactRoles(ancillary.runtimeKeccak))
-  fail('ANCILLARY_RECEIPT_MISMATCH');
- const addresses=roles.map(role=>ancillary.addresses[role]);
- if(new Set(addresses).size!==roles.length)fail('ANCILLARY_RECEIPT_MISMATCH');
- for(const role of roles){
-  const address=ancillary.addresses[role],hash=ancillary.runtimeKeccak[role];
-  if(typeof address!=='string'||!/^0x[0-9a-f]{40}$/.test(address)||
-   BigInt(address)<=65535n||typeof hash!=='string'||!/^0x[0-9a-f]{64}$/.test(hash)||
-   !last.runtimeSnapshots||!Object.hasOwn(last.runtimeSnapshots,address)||
-   typeof last.runtimeSnapshots[address]!=='string'||!/^0x(?:[0-9a-f]{2})+$/.test(last.runtimeSnapshots[address]))
+ function verifyAncillaryRuntime(ancillary,last){
+  if(!ancillary||ancillary.initialStateVerified!==true||
+   ancillary.observationBlock!==last.receipt.blockNumber||
+   !exactRoles(ancillary.addresses)||!exactRoles(ancillary.runtimeKeccak))
    fail('ANCILLARY_RECEIPT_MISMATCH');
+  const addresses=roles.map(role=>ancillary.addresses[role]);
+  if(new Set(addresses).size!==roles.length)fail('ANCILLARY_RECEIPT_MISMATCH');
+  for(const role of roles){
+   const address=ancillary.addresses[role],hash=ancillary.runtimeKeccak[role];
+   if(typeof address!=='string'||!/^0x[0-9a-f]{40}$/.test(address)||
+    BigInt(address)<=65535n||typeof hash!=='string'||!/^0x[0-9a-f]{64}$/.test(hash)||
+    !last.runtimeSnapshots||!Object.hasOwn(last.runtimeSnapshots,address)||
+    typeof last.runtimeSnapshots[address]!=='string'||!/^0x(?:[0-9a-f]{2})+$/.test(last.runtimeSnapshots[address]))
+    fail('ANCILLARY_RECEIPT_MISMATCH');
+   if(keccak256(Buffer.from(last.runtimeSnapshots[address].slice(2),'hex'))!==hash)
+    fail('ANCILLARY_RUNTIME_HASH_MISMATCH');
+  }
  }
+ const ancillary=report.composition?.ancillary;
+ verifyAncillaryRuntime(ancillary,receipts[11]);
  // Each fresh-node run is signed as a separate raw artifact. Compare
  // execution semantics rather than requiring identical block hashes.
  const repeat=JSON.parse(copies[8].toString('utf8')), reproduction=report.reproduction;
@@ -150,6 +155,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
      r.transaction.blockHash!==r.block.hash||!r.block.transactions.includes(r.submittedHash)||
      (i>0&&r.block.parentHash!==repeat[i-1].block.hash))fail('INVALID_REPRODUCED_RECEIPT');
  }
+ verifyAncillaryRuntime(ancillary,repeat[11]);
  const project=rows=>rows.map(r=>({label:r.label,inputKeccak:r.inputKeccak,inputBytes:r.inputBytes,
   sender:r.transaction.from.toLowerCase(),destination:(r.transaction.to||'').toLowerCase(),
   nonce:r.transaction.nonce,value:r.transaction.value,input:r.transaction.input.toLowerCase(),
@@ -203,6 +209,7 @@ export function verifyEvidence(doc,rows,expectedId,pinnedKeys,files){
     neg.recoveredComposition?.ancillary?.initialStateVerified!==true||
     neg.recoveredComposition?.bindingBlock!==negative[15].block.number)
   fail('RECOVERY_EVIDENCE_MISMATCH');
+ verifyAncillaryRuntime(neg.recoveredComposition.ancillary,negative[15]);
  // No caller-selected or self-asserted public network limits are accepted.
  const operations=receipts.map((r,i)=>{
   const values=[r,repeat[i]].map(x=>{

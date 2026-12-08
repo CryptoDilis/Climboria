@@ -363,3 +363,34 @@ test('re-signed V6 calldata fingerprints are independently recomputed',()=>{
    r.transaction.input=r.expectedTransaction.data=s.slice(0,-2)+(s.endsWith('00')?'01':'00');});
  }
 });
+
+test('re-signed baseline and recovered ancillary runtime claims must match actual snapshot bytes',()=>{
+ const roles=['registry','principal','milestone','dao','attestation'];
+ function reject(mutate,reason=/ANCILLARY_RUNTIME_HASH_MISMATCH/){
+  const changed=files.map(x=>Buffer.from(x)),p=JSON.parse(changed[6]);
+  mutate(p,changed);changed[6]=Buffer.from(JSON.stringify(p));
+  const d=makeEvidence(checkout,changed);
+  assert.throws(()=>check(d,signed(d),evidenceId(d),keys,changed),reason);
+ }
+ for(const role of roles){
+  for(const recovered of [false,true]){
+   reject(p=>{
+    const r=p.isolatedBootstrapReceipts;
+    const a=recovered?r.negativeExecution.recoveredComposition.ancillary:r.composition.ancillary;
+    const h=a.runtimeKeccak[role];a.runtimeKeccak[role]='0x'+(h[2]==='0'?'1':'0')+h.slice(3);
+   });
+  }
+ }
+ reject((p,changed)=>{
+  const r=p.isolatedBootstrapReceipts.negativeExecution,rs=JSON.parse(changed[9]);
+  const a=r.recoveredComposition.ancillary.addresses.principal;
+  rs[15].runtimeSnapshots[a]+='00';
+  changed[9]=Buffer.from(JSON.stringify(rs));r.receiptsSha256=createHash('sha256').update(changed[9]).digest('hex');
+ });
+ reject((p,changed)=>{
+  const r=p.isolatedBootstrapReceipts.reproduction,rs=JSON.parse(changed[8]);
+  const a=p.isolatedBootstrapReceipts.composition.ancillary.addresses.principal;
+  rs[11].runtimeSnapshots[a]+='00';
+  changed[8]=Buffer.from(JSON.stringify(rs));r.receiptsSha256=createHash('sha256').update(changed[8]).digest('hex');
+ });
+});
