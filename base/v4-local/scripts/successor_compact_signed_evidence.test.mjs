@@ -19,16 +19,17 @@ function tamper(fn){
  const r=json[0];
  for(const [i,report] of [[1,r],[2,r.genesisExecution],[3,r.bindingExecution],[4,r.holderExecution]])report.receiptsSha256=sha(changed[i]);
  changed[0]=Buffer.from(JSON.stringify(r));
+ json[5].receiptsSha256=sha(changed[6]);changed[5]=Buffer.from(JSON.stringify(json[5]));
  const d=makeEvidence(checkout,changed);
  return ()=>check(d,signatures(d),evidenceId(d),keys,changed);
 }
-test('exact compact CI evidence authenticates all 40 receipts only',()=>{
- const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,40);assert.equal(result.expectedReverts,22);
- assert.equal(result.fileCount,5);assert.equal(result.evidenceId,id);
+test('exact compact CI evidence authenticates all 52 receipts only',()=>{
+ const result=check();assert.equal(result.authorization,false);assert.equal(result.transactionCount,52);assert.equal(result.expectedReverts,30);
+ assert.equal(result.fileCount,7);assert.equal(result.evidenceId,id);
  for(const [name,value] of [['compact-signed-evidence.json',doc],['compact-signed-evidence-signatures.json',rows],['compact-synthetic-review-trust.json',{scope:'SYNTHETIC_CI_ONLY',expectedId:id,publicKeys:keys}],['compact-signed-evidence-verification.json',result]])
   writeFileSync(join(dir,name),JSON.stringify(value,null,2)+'\n');
 });
-test('every file is hash bound',()=>{for(let i=0;i<5;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
+test('every file is hash bound',()=>{for(let i=0;i<7;i++){const f=files.map(b=>Buffer.from(b));f[i][0]^=1;assert.throws(()=>check(doc,rows,id,keys,f),/EVIDENCE_FILE_MISMATCH/);}});
 test('external id and signer independence enforced',()=>{
  assert.throws(()=>check(doc,rows,'a'.repeat(64)),/EXTERNAL_EVIDENCE_MISMATCH/);
  assert.throws(()=>check(doc,rows,id,[keys[0],keys[0],keys[2]]),/DUPLICATE_REVIEW_KEY/);
@@ -66,4 +67,23 @@ test('re-signed raw fault trace substitutions and false creation evidence are de
  assert.throws(tamper(j=>{j[3][9].rawFaultTrace.input=j[3][0].transaction.input;}),/COMPACT_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{const pending=[j[3][9].rawFaultTrace];while(pending.length){const f=pending.pop();if(f.type==='CREATE'){f.output='0x00';break;}pending.push(...(f.calls||[]));}}),/COMPACT_SEMANTIC_MISMATCH/);
  assert.throws(tamper(j=>{j[3][9].localFaultInjection.alteredRuntimeKeccak='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+
+test('rotation phase must preserve the same holder and receipt chain',()=>{
+ assert.throws(tamper(j=>{j[6][0].block.parentHash='0x'+'a'.repeat(64);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[5].initialState.supply++;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[5].authorization=true;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('rotation commitment, timing and rollback cannot be re-signed away',()=>{
+ assert.throws(tamper(j=>{j[6][3].rotationState.after.pending='0x'+'0'.repeat(320);}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[6][5].block.timestamp=j[6][4].block.timestamp;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[6][6].rotationState.after.nonce++;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('rotation success and final owner state must match exact transition',()=>{
+ assert.throws(tamper(j=>{j[6][8].rotationState.after.owners=j[5].initialState.owners;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[5].finalState.epoch=1;}),/COMPACT_SEMANTIC_MISMATCH/);
+ assert.throws(tamper(j=>{j[6][11].rotationState.after.reserveBalances[0]--;}),/COMPACT_SEMANTIC_MISMATCH/);
+});
+test('rotation rejects substituted Safe inner call even with matching input hash',()=>{
+ assert.throws(tamper(j=>{const a=j[6][9],b=j[6][10];a.transaction.input=b.transaction.input;a.expectedTransaction.data=b.transaction.input;a.inputKeccak=b.inputKeccak;a.inputBytes=b.inputBytes;}),/COMPACT_SEMANTIC_MISMATCH/);
 });
