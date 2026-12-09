@@ -1284,10 +1284,12 @@ test('durable capacity runtime commits reserved and active slots with two-room t
  const destination=(await right.reserveAdmission({accountId:X,sessionId:C})).reservation;
  const transferId='transfer_capacity_0001';
  const moved=await left.handoffTo(A,{destination:{roomId:other,roomEpoch:destination.roomEpoch,sessionId:C},
-  position:{x:200,y:0,z:20},transferId,verifyHandoff:async()=>true});
+  position:{x:200,y:0,z:20},transferId,destinationReservationId:destination.reservationId,verifyHandoff:async()=>true});
  assert.ok(moved.ok);
  assert.equal((await leftLedger.inspect()).ledger.slots.length,0);
- assert.equal((await rightLedger.inspect()).ledger.slots[0].state,'reserved');
+ assert.equal((await rightLedger.inspect()).ledger.slots[0].state,'committed');
+ assert.equal((await right.cancelAdmissionReservation(destination)).reason,'invalid-reservation');
+ assert.equal((await right.join({accountId:X,sessionId:C,accountGrant:moved.grant,reservationId:destination.reservationId})).reason,'invalid-reservation');
  assert.ok((await right.join({accountId:X,sessionId:C,accountGrant:moved.grant,reservationId:destination.reservationId,transferId})).ok);
  assert.equal((await rightLedger.inspect()).ledger.slots[0].state,'active');
  const receipts=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
@@ -1327,4 +1329,33 @@ test('failed durable slot writes roll back admission and disconnect checkpoints'
   assert.deepEqual(await ledger.inspect(),slots);
   assert.equal((await room.readSnapshot(A)).reason,'room-quarantined');
  }
+});
+
+test('cancelled durable destination reservation prevents ownership migration and keeps source intent recoverable',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000,other='other-room';
+ const make=id=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true,
+  requireCapacityReservation:true,requireDurableCapacity:true});
+ const left=make(roomId),right=make(other);
+ const source=(await left.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:source.reservationId})).ok);
+ const target=(await right.reserveAdmission({accountId:X,sessionId:C})).reservation;
+ assert.ok((await right.cancelAdmissionReservation(target)).ok);
+ const transferId='transfer_capacity_cancel1';
+ const request={destination:{roomId:other,roomEpoch:1,sessionId:C},position:{x:200,y:0,z:20},transferId,verifyHandoff:async()=>true};
+ assert.equal((await left.handoffTo(A,request)).reason,'invalid-handoff');
+ assert.ok((await left.readSnapshot(A)).ok);
+ const failed=await left.handoffTo(A,{...request,destinationReservationId:target.reservationId});
+ assert.equal(failed.reason,'handoff-recovery-required');
+ const sourceStore=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ assert.ok((await sourceStore.load(X,1,{accountGrant:grant})).ok);
+ assert.equal((await sourceStore.readHandoffIntent(X,transferId)).intent.status,'prepared');
+ assert.equal((await sourceStore.readHandoffReceipt(X,transferId)).reason,'handoff-receipt-not-found');
+ assert.equal((await createDurableRoomCapacityLedger({storage,roomId:other}).inspect()).ledger.slots.length,0);
+ assert.ok((await sourceStore.cancelHandoffIntent(grant,transferId)).ok);
 });
