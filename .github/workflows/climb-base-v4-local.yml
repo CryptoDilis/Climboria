@@ -20,7 +20,7 @@ jobs:
       run:
         working-directory: base/v4-local
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
@@ -142,23 +142,23 @@ jobs:
           grep -Fx '# pass 8' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
           grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
           grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v4-local-successor-provenance-experiment
           path: ${{ runner.temp }}/v4-successor-experiment/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: v4-local-combined-governance-experiment
           path: ${{ runner.temp }}/v4-combined-governance-experiment/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v4-local-reproducible-artifacts
           path: ${{ runner.temp }}/v4-artifacts/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: v4-local-isolated-receipt-failure-evidence
@@ -168,7 +168,7 @@ jobs:
             ${{ runner.temp }}/v4-successor-experiment/negative-bootstrap-receipts.json
             ${{ runner.temp }}/v4-successor-experiment/split-provenance-receipts.json
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: v4-local-genesis-tests
