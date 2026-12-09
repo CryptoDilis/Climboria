@@ -1558,3 +1558,44 @@ test('explicit HP-only downed capacity recovery preserves checkpoint and respawn
  assert.equal((await next.readSnapshot(session)).snapshot.health,500);
  assert.equal((await first.readSnapshot(B)).reason,'room-quarantined');
 });
+
+test('HP-only recovery refuses inventory-bound death and preserves the entire mixed batch',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const storage=fakeStorage(),clock=()=>40000;
+ const fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ assert.ok((await store.acquireFence(0)).ok);
+ const grants=[],savedRows=[];
+ for(const [accountId,sessionId,downed] of [[X,A,false],[Y,B,true]]){
+  const identity={reservationId:'reservation_bound_'+sessionId,accountId,sessionId,roomId,roomEpoch:1};
+  const grant=(await fence.acquire(accountId,{roomId,roomEpoch:1,sessionId})).grant;
+  assert.ok((await ledger.reserve(identity)).ok);
+  const checkpoint={version:1,accountId,roomId,savedAtMs:40000,hp:downed?0:500,
+   downedAt:downed?40000:null,lastAttack:null,lastAttempt:null,
+   ...(downed?{deathId:'death_inventory_bound_0001'}:{}),
+   movement:{roomId,position:{x:200,y:0,z:20},stamina:200000,exhausted:false,downed}};
+  const saved=await store.saveBatch([{accountId,expectedRevision:0,checkpoint}],{
+   epoch:1,accountGrants:[grant],effect:tx=>ledger.activateInTransaction(tx,identity,grant)});
+  assert.ok(saved.ok);
+  grants.push(grant);
+  savedRows.push(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(roomId)+':'+accountId)));
+ }
+ const prior=await ledger.inspect();
+ assert.ok((await store.acquireFence(1)).ok);
+ const plan=[{accountId:X,sessionId:'session_bound_recovered_01',reservationId:'reservation_bound_recovered_01'},
+  {accountId:Y,sessionId:'session_bound_recovered_02',reservationId:'reservation_bound_recovered_02'}];
+ for(const requests of [plan,[...plan].reverse()]){
+  const result=await store.recoverActiveCapacityEpoch(1,2,requests,{includeUnboundDowned:true});
+  assert.equal(result.reason,'capacity-recovery-account-conflict');
+  assert.deepEqual((await ledger.inspect()).ledger,prior.ledger);
+  for(const [i,grant] of grants.entries()){
+   assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),true);
+   assert.deepEqual(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(roomId)+':'+grant.accountId)),savedRows[i]);
+  }
+ }
+ assert.equal((await store.recoverActiveCapacityEpoch(1,2,plan,{includeUnboundDowned:'true'})).reason,'invalid-capacity-epoch-recovery');
+ assert.deepEqual((await ledger.inspect()).ledger,prior.ledger);
+});
