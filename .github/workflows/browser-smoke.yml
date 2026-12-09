@@ -939,6 +939,16 @@ jobs:
                 if(await tabs.evaluate(el=>getComputedStyle(el).position)!=='fixed')throw new Error('Swap mobile navigation must stay fixed at the bottom');
                 if(await swap.locator('.hero').isVisible()||await swap.locator('.ad-slot').first().isVisible())throw new Error('Swap mobile view must remove the tall hero and ad placeholder from the primary trading fold');
                 if(await swap.locator('html').getAttribute('data-climboria-swap-network')!=='base'||!await swap.locator('#getQuote').isDisabled())throw new Error('Compact Swap must default to Base');
+                const descriptions=await swap.evaluate(()=>{
+                  const expected={basePriceAvailability:['basePriceStatus'],basePriceSubmit:['basePriceStatus','basePriceNotice'],getQuote:['quoteStatus','quoteWarning'],prepareSwap:['quoteStatus','quoteWarning']};
+                  return Object.entries(expected).map(([id,ids])=>{
+                    const control=document.getElementById(id);
+                    const actual=(control?.getAttribute('aria-describedby')||'').trim().split(/\s+/);
+                    return {id,ok:actual.length===ids.length&&ids.every((target,i)=>target===actual[i]&&document.querySelectorAll('[id="'+target+'"]').length===1&&Boolean(document.getElementById(target)?.textContent.trim()))};
+                  });
+                });
+                if(descriptions.some(item=>!item.ok))throw new Error('Missing or invalid Swap quote accessibility descriptions at '+width+'px: '+JSON.stringify(descriptions));
+                if(await swap.locator('#quoteStatus').getAttribute('role')!=='status')throw new Error('Swap quote status must expose its status role');
                  await swap.locator('#chainSolana').tap();
                  const trade=swap.locator('.premium-trade-layout');
                 if(!await trade.locator('.card').isVisible())throw new Error('Swap should open directly on the compact swap form');
