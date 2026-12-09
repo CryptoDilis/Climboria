@@ -1359,3 +1359,80 @@ test('cancelled durable destination reservation prevents ownership migration and
  assert.equal((await createDurableRoomCapacityLedger({storage,roomId:other}).inspect()).ledger.slots.length,0);
  assert.ok((await sourceStore.cancelHandoffIntent(grant,transferId)).ok);
 });
+
+test('empty durable capacity ledger requires explicit successor epoch reconciliation',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),clock=()=>40000,fence=createCrossRoomAccountFence({storage});
+ const make=expectedRoomEpoch=>createTransactionalRoomPrototype({roomId,storage,clock,
+  collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch,requireAccountFence:true,
+  requireCapacityReservation:true,requireDurableCapacity:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ const first=make(0);
+ const reservation=(await first.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,roomEpoch:1,sessionId:A})).grant;
+ assert.ok((await first.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:reservation.reservationId})).ok);
+ assert.ok((await first.disconnect(A)).ok);
+ assert.equal((await ledger.inspect()).ledger.slots.length,0);
+ assert.equal((await ledger.reconcileEmptyEpoch(1,2)).reason,'room-fence-lost');
+ const next=make(1);
+ assert.equal((await next.reserveAdmission({accountId:Y,sessionId:B})).reason,'capacity-reconciliation-required');
+ assert.ok((await next.reconcileEmptyCapacityEpoch()).ok);
+ assert.equal((await ledger.inspect()).ledger.roomEpoch,2);
+ assert.equal((await next.reconcileEmptyCapacityEpoch()).reason,'capacity-epoch-conflict');
+ assert.equal((await first.reserveAdmission({accountId:Y,sessionId:B})).reason,'room-quarantined');
+ const replacement=(await next.reserveAdmission({accountId:Y,sessionId:B})).reservation;
+ assert.equal(replacement.roomEpoch,2);
+ const nextGrant=(await fence.acquire(Y,{roomId,roomEpoch:2,sessionId:B})).grant;
+ assert.ok((await next.join({accountId:Y,sessionId:B,accountGrant:nextGrant,reservationId:replacement.reservationId})).ok);
+ assert.equal((await ledger.inspect()).ledger.slots[0].state,'active');
+ assert.equal((await next.reconcileEmptyCapacityEpoch()).reason,'capacity-reconciliation-required');
+});
+test('empty epoch recovery preserves every nonempty durable slot state',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ for(const state of ['reserved','committed','active']){
+  const storage=fakeStorage(),clock=()=>40000;
+  const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+  const fence=createCrossRoomAccountFence({storage});
+  const ledger=createDurableRoomCapacityLedger({storage,roomId});
+  assert.ok((await store.acquireFence(0)).ok);
+  const identity={reservationId:'reservation_epoch_0001',accountId:X,sessionId:A,roomId,roomEpoch:1};
+  const grant=(await fence.acquire(X,{roomId,roomEpoch:1,sessionId:A})).grant;
+  assert.ok((await ledger.reserve(identity)).ok);
+  if(state==='committed')assert.equal(await storage.transaction(tx=>ledger.bindTransferInTransaction(tx,identity,grant,'transfer_epoch_0001')),true);
+  if(state==='active')assert.equal(await storage.transaction(tx=>ledger.activateInTransaction(tx,identity,grant)),true);
+  assert.ok((await store.acquireFence(1)).ok);
+  const prior=await ledger.inspect();
+  assert.equal(prior.ledger.slots[0].state,state);
+  assert.equal((await ledger.reconcileEmptyEpoch(1,2)).reason,'capacity-reconciliation-required');
+  assert.deepEqual(await ledger.inspect(),prior);
+ }
+});
+test('empty epoch recovery is bounded by exact predecessor and rolls back failed writes',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const base=fakeStorage(),clock=()=>40000;let fail=false;
+ const storage={transaction:fn=>base.transaction(tx=>fn({...tx,put:async(key,value)=>{
+  if(fail&&key.startsWith('game:room-capacity:'))throw Error('capacity epoch write failed');
+  return tx.put(key,value);
+ }}))};
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ assert.ok((await store.acquireFence(0)).ok);
+ const identity={reservationId:'reservation_epoch_0002',accountId:X,sessionId:A,roomId,roomEpoch:1};
+ assert.ok((await ledger.reserve(identity)).ok);assert.ok((await ledger.cancel(identity)).ok);
+ assert.ok((await store.acquireFence(1)).ok);
+ assert.equal((await ledger.reconcileEmptyEpoch(1,3)).reason,'invalid-capacity-epoch-recovery');
+ const before=await ledger.inspect();
+ fail=true;
+ assert.equal((await ledger.reconcileEmptyEpoch(1,2)).reason,'capacity-storage-unavailable');
+ assert.deepEqual(await ledger.inspect(),before);
+ fail=false;
+ const results=await Promise.all([ledger.reconcileEmptyEpoch(1,2),ledger.reconcileEmptyEpoch(1,2)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ assert.equal(results.filter(r=>r.reason==='capacity-epoch-conflict').length,1);
+ assert.equal((await ledger.inspect()).ledger.roomEpoch,2);
+});
