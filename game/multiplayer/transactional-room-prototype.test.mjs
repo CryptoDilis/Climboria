@@ -994,3 +994,48 @@ test('same-room recovery accepts current successor epoch but rejects skipped epo
  assert.ok((await store.acquireFence(2)).ok);
  assert.equal((await fence.recoverSameRoom(a,next)).reason,'room-epoch-conflict');
 });
+
+test('fenced reciprocal handoff readmits into existing room from latest durable checkpoint',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const other='other-room';
+ let now=40000;
+ const clock=()=>now;
+ const make=id=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true});
+ const left=make(roomId),right=make(other);
+ const leftStore=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const rightStore=createCombatCheckpointStore({storage,roomId:other,clock,requireAccountFence:true});
+ const a=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ const b=(await fence.acquire(Y,{roomId:other,sessionId:B,roomEpoch:1})).grant;
+ assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:a})).ok);
+ assert.ok((await right.join({sessionId:B,accountId:Y,accountGrant:b})).ok);
+ assert.ok((await left.disconnect(A)).ok);
+ const saved=await leftStore.load(X,1,{accountGrant:a});
+ const moved=await leftStore.handoff({accountGrant:a,expectedRevision:saved.revision,
+  destination:{roomId:other,roomEpoch:1,sessionId:C},position:{x:200,y:0,z:20},verifyHandoff:async()=>true});
+ assert.ok(moved.ok);
+ assert.ok((await right.join({sessionId:C,accountId:X,accountGrant:moved.grant})).ok);
+ assert.ok((await right.input(C,{x:1,z:0,sequence:0})).ok);
+ now+=100;
+ assert.ok((await right.tick()).ok);
+ const latest=(await right.readSnapshot(C)).snapshot;
+ assert.ok(latest.position.x>200);
+ assert.ok((await right.disconnect(C)).ok);
+ const durable=await rightStore.load(X,1,{accountGrant:moved.grant});
+ const returned=await rightStore.handoff({accountGrant:moved.grant,expectedRevision:durable.revision,
+  destination:{roomId,roomEpoch:1,sessionId:A},position:latest.position,
+  verifyHandoff:async()=>true,allowReciprocalReturn:true});
+ assert.ok(returned.ok);
+ assert.ok(returned.revision>saved.revision);
+ assert.equal((await left.join({sessionId:A,accountId:X,accountGrant:a})).reason,'invalid-account-grant');
+ const joined=await left.join({sessionId:A,accountId:X,accountGrant:returned.grant});
+ assert.ok(joined.ok);
+ assert.deepEqual(joined.snapshot.position,latest.position);
+ assert.equal(joined.snapshot.health,latest.health);
+ assert.ok((await left.readSnapshot(A)).ok);
+ assert.ok((await right.readSnapshot(B)).ok);
+ assert.equal((await right.readSnapshot(C)).reason,'unknown-session');
+});
