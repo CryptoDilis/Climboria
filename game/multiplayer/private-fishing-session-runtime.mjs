@@ -27,6 +27,9 @@ export function createPrivateFishingSessionRuntime({storage,resolveSession,siteI
   sampleWalkableGround:contact.sampleWalkableGround,collision:contact.collision});
  const catalog=createPrivateFishingCatalog({limits,chooseIndex});
  const sessions=new Map(),busy=new Set();
+ // One bounded server-observed sprint pulse per admitted session. This is
+ // historical evidence, not current stamina, input authority or a reward.
+ const sprintObservations=new Map();
  function external(session){
   if(!idOk(session))return null;
   try{
@@ -51,7 +54,7 @@ export function createPrivateFishingSessionRuntime({storage,resolveSession,siteI
   resolveTransfer:()=>null,resolveSeed:()=>null,resolveItem:(id,room)=>catalog.resolveItem(id)??resolveOtherItem(id,room),
   durableFishing:fishing.settlement,clock});
  function detach(session){
-  sessions.delete(session);fishing.cancel(session);movement.disconnect(session);
+  sessions.delete(session);sprintObservations.delete(session);fishing.cancel(session);movement.disconnect(session);
  }
  function attach(session){
   const account=external(session);
@@ -66,13 +69,27 @@ export function createPrivateFishingSessionRuntime({storage,resolveSession,siteI
   if(!active(session))return deny('fishing-session-denied');
   if(!packet||typeof packet!=='object'||Array.isArray(packet)||
    Object.keys(packet).some(k=>!['x','z','sequence','sprint'].includes(k)))return deny('invalid-fishing-input');
-  return movement.input(session,packet);
+  const result=movement.input(session,packet);
+  if(!result.ok)return result;
+  const prior=sprintObservations.get(session);
+  sprintObservations.delete(session);
+  if(packet.sprint===true&&(packet.x!==0||packet.z!==0)){
+   const snapshot=movement.snapshot(session,ROOM);
+   if(snapshot)sprintObservations.set(session,{sequence:packet.sequence,minimumStamina:snapshot.stamina});
+  }else if(prior&&packet.sprint!==true&&packet.x===0&&packet.z===0){
+   return {...result,sprintObservation:{...prior,stopSequence:packet.sequence}};
+  }
+  return result;
  }
  // Called by private server scheduler ONLY; packet handlers never call tick.
  function tick(){
   for(const session of sessions.keys())if(!active(session))detach(session);
   const moved=movement.tick();
   if(!moved.ok){for(const session of sessions.keys())fishing.cancel(session);return moved}
+  for(const [session,observation] of sprintObservations){
+   const snapshot=movement.snapshot(session,ROOM);
+   if(snapshot)observation.minimumStamina=Math.min(observation.minimumStamina,snapshot.stamina);
+  }
   return {ok:true,movement:moved,fishing:fishing.tick()};
  }
  async function action(session,run){

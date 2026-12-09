@@ -135,9 +135,9 @@ async function run(id,mobile){
    await context.route(HOST+url,route=>route.fulfill({path:resolve(path),contentType:type}));
   const page=await context.newPage(),errors=[],sockets=[];
   page.on('pageerror',e=>errors.push(String(e.message).replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,200)));
-  page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[],inputs:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
+  page.on('websocket',socket=>{const record={url:socket.url(),closed:false,events:[],inputs:[],sprintObservations:[]};sockets.push(record);socket.on('close',()=>{record.closed=true});
    const note=(direction,payload)=>{try{const p=JSON.parse(payload);if(direction==='send'&&['begin','reel','recover','status','position','inspect','input'].includes(p.type))record.events.push({direction,type:p.type,...(p.type==='input'?{x:p.x,z:p.z,sequence:p.sequence}:{})});else if(direction==='receive'&&p.type==='result')record.events.push({direction,ok:p.ok,phase:p.phase,reason:p.reason,...(p.position?{position:p.position,observedAtMs:p.observedAtMs}:{})});if(record.events.length>40)record.events.shift()}catch{}};
-   socket.on('framesent',({payload})=>{note('send',payload);try{const p=JSON.parse(payload);if(p.type==='input')record.inputs.push({x:p.x,z:p.z,sequence:p.sequence,sprint:p.sprint})}catch{}});socket.on('framereceived',({payload})=>note('receive',payload))});
+   socket.on('framesent',({payload})=>{note('send',payload);try{const p=JSON.parse(payload);if(p.type==='input')record.inputs.push({x:p.x,z:p.z,sequence:p.sequence,sprint:p.sprint})}catch{}});socket.on('framereceived',({payload})=>{note('receive',payload);try{const p=JSON.parse(payload);if(p.type==='result'&&p.ok===true&&p.sprintObservation)record.sprintObservations.push(p.sprintObservation)}catch{}})});
   const nav=await page.goto(HOST+'/__fishing_browser_ci__');assert.equal(nav.status(),200);
   const peer=await nav.serverAddr();assert.equal(peer?.ipAddress,'127.0.0.1');assert.equal(peer?.port,4179);
   await page.waitForFunction(()=>typeof window.startFixture==='function');
@@ -300,7 +300,7 @@ async function run(id,mobile){
   if(mobile)await page.locator('[data-fishing-sprint="'+sprintDirection.axis+'"]').tap({timeout:8000});
   else{await page.locator('[data-fishing-move="'+sprintDirection.axis+'"]').focus();await page.keyboard.press('Shift+'+sprintDirection.key)}
   try{
-   await page.waitForFunction(p=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-p.x,qa.read().position.z-p.z)>.01&&qa.observed().minStamina<200,beforeSprint,{timeout:8000,polling:50});
+   await page.waitForFunction(p=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-p.x,qa.read().position.z-p.z)>.01 ,beforeSprint,{timeout:8000,polling:50});
   }catch(error){
    const evidence=await page.evaluate(()=>({position:qa.read().position,stamina:qa.read().stamina,
     minimum:qa.observed().minStamina,canMove:qa.read().canMove,motion:qa.read().motion,
@@ -312,12 +312,19 @@ async function run(id,mobile){
   const sx=afterSprint.p.x-beforeSprint.x,sz=afterSprint.p.z-beforeSprint.z;
   assert.ok(sx*sprintDirection.ux+sz*sprintDirection.uz>0);
   assert.ok(Math.hypot(sx,sz)<=2.750001,'sprint must respect server input expiry and speed');
-  assert.ok(afterSprint.minimum<200&&afterSprint.minimum>=197,'one sprint pulse has bounded server stamina charge');
+  // The live HUD may already show regenerated stamina when the post-stop
+  // position arrives. The exact neutral ACK carries the actual tick minimum.
+  assert.ok(Number.isFinite(afterSprint.stamina.stamina)&&afterSprint.stamina.stamina>=0&&afterSprint.stamina.stamina<=200);
   const pulses=sockets[0].inputs.slice(sprintInputs);
   assert.equal(pulses.length,2);assert.equal(pulses[0].sprint,true);
   assert.equal(pulses[0].x,sprintDirection.ux*.5);assert.equal(pulses[0].z,sprintDirection.uz*.5);
   assert.equal(pulses[1].sprint,false);assert.equal(pulses[1].x,0);assert.equal(pulses[1].z,0);
   assert.equal(pulses[1].sequence,pulses[0].sequence+1);
+  assert.equal(sockets[0].sprintObservations.length,1);
+  const sprintObservation=sockets[0].sprintObservations[0];
+  assert.equal(sprintObservation.sequence,pulses[0].sequence);
+  assert.equal(sprintObservation.stopSequence,pulses[1].sequence);
+  assert.ok(sprintObservation.minimumStamina<200&&sprintObservation.minimumStamina>=197,'one sprint pulse has bounded authoritative stamina charge');
   await page.waitForFunction(()=>qa.observed().sprint.seconds>0&&qa.visual().clipName===null,{},{timeout:3000,polling:25});
   const sprintVisual=await page.evaluate(()=>({s:qa.observed().sprint,event:qa.read().sprintPresentation,position:qa.visual().position}));
   assert.equal(sprintVisual.event,1);assert.equal(sprintVisual.s.starts,1);assert.equal(sprintVisual.s.legChanged,true);

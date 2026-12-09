@@ -381,17 +381,19 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     destinationAdmissionCheckpointCommitted:Object.hasOwn(row,'admissionRevision'),destinationAdmissionConfirmed:false};
   })}catch{return invalid('handoff-receipt-unavailable')}
  }
- // Only ordinary living checkpoints with no transfer history are eligible
- // for this first occupied-room recovery path. State is never rewritten here.
- async function recoverActiveCapacityEpoch(previousEpoch,nextEpoch,plan){
+ // Ordinary living checkpoints are eligible by default. An explicit private
+ // HP-only recovery may include downed checkpoints without an inventory death
+ // binding. Transfer history and bound deaths remain excluded. No state rewrite.
+ async function recoverActiveCapacityEpoch(previousEpoch,nextEpoch,plan,{includeUnboundDowned=false}={}){
   if(!accountFence)return invalid('capacity-recovery-disabled');
+  if(typeof includeUnboundDowned!=='boolean')return invalid('invalid-capacity-epoch-recovery');
   const ledger=createDurableRoomCapacityLedger({storage,roomId});
   return ledger.reconcileActiveEpoch(previousEpoch,nextEpoch,plan,async(tx,prior)=>{
    const now=clock();
    if(!tick(now))return false;
    const stored=read(await tx.get(key(prior.accountId)),prior.accountId,now);
-   if(!stored.ok||!stored.checkpoint||stored.checkpoint.downedAt!==null||
-      stored.revision>=Number.MAX_SAFE_INTEGER)return false;
+   if(!stored.ok||!stored.checkpoint||stored.revision>=Number.MAX_SAFE_INTEGER)return false;
+   if(stored.checkpoint.downedAt!==null&&(!includeUnboundDowned||Object.hasOwn(stored.checkpoint,'deathId')))return false;
    // Transfer journal recovery must be handled separately, even when its
    // historical record is resolved. Never silently supersede that evidence.
    return await tx.get(intentKey(prior.accountId))===undefined&&

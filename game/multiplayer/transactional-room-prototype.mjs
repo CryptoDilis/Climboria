@@ -129,13 +129,14 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   });
  }
  // Trusted coordinator supplies one new session and reservation ID per
- // ordinary active predecessor slot. No socket is admitted by recovery.
- function reconcileActiveCapacityEpoch(plan){
+ // ordinary active predecessor slot. Optional HP-only downed recovery never
+ // includes inventory-bound deaths. No socket is admitted by recovery.
+ function reconcileActiveCapacityEpoch(plan,{includeUnboundDowned=false}={}){
   const requests=Array.isArray(plan)&&plan.length<=32?
    plan.map(p=>({accountId:p?.accountId,sessionId:p?.sessionId,reservationId:p?.reservationId})):null;
   return enqueue(async()=>{
    if(!capacityLedger||expectedRoomEpoch<1)return deny('capacity-recovery-disabled');
-   if(!requests||!requests.length)return deny('invalid-capacity-epoch-recovery');
+   if(!requests||!requests.length||typeof includeUnboundDowned!=='boolean')return deny('invalid-capacity-epoch-recovery');
    if(sessions.size||active.size||admissionReservations.size||activeCapacitySlots.size||revisions.size)
     return deny('capacity-reconciliation-required');
    if(epoch===null){
@@ -143,7 +144,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     if(!acquired.ok)return fail();
     epoch=acquired.epoch;
    }
-   const result=await store.recoverActiveCapacityEpoch(expectedRoomEpoch,epoch,requests);
+   const result=await store.recoverActiveCapacityEpoch(expectedRoomEpoch,epoch,requests,{includeUnboundDowned});
    if(!result.ok)return result;
    for(const entry of result.recovered){
     const reservation=Object.freeze({...entry.reservation});
