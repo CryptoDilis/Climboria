@@ -47,22 +47,33 @@ export function createPrivateFishingSocketLifecycle({gateway,clock=()=>Date.now(
   try{entry.socket.send(JSON.stringify(packet));return true}
   catch{close(entry.session.id,1011,'fishing-send-failed');return false}
  }
- function schedule(){
+ function schedule(delay=TICK_MS){
   if(failed||running||timer!==null||!sockets.size)return;
-  try{timer=setTimer(run,TICK_MS)}catch{quarantine()}
+  try{timer=setTimer(run,delay)}catch{quarantine()}
  }
  function run(){
   timer=null;if(failed||running||!sockets.size)return;
   running=true;
+  let started=null;
   try{
    const at=now();if(at===null)return;
+   started=at;
    for(const [id,e] of sockets)if(at>=e.deadline)close(id,1000,'fishing-session-expired');
    if(sockets.size){
     const result=gateway.tick();
     if(result?.ok!==true){quarantine();return}
    }
   }catch{quarantine()}
-  finally{running=false;schedule()}
+  finally{
+   running=false;
+   // Schedule from the tick start, not its completion: synchronous terrain
+   // and contact work must not accumulate on top of the nominal cadence.
+   // Never synthesize missed ticks or run a catch-up loop after a long stall.
+   if(!failed&&sockets.size&&started!==null){
+    const ended=now();
+    if(ended!==null)schedule(Math.max(1,TICK_MS-(ended-started)));
+   }
+  }
  }
  async function connect(ticket,socket){
   if(failed||now()===null)return deny('fishing-room-unavailable');

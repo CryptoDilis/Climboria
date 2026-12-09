@@ -56,3 +56,24 @@ test('gateway message limit closes only offending socket',async()=>{
  await a.emit('message',{data:'limited'});assert.equal(a.closes[0].code,1008);assert.equal(a.listeners.size,0);
  assert.equal(b.closes.length,0);assert.equal(f.timers.size,1);f.step();assert.equal(f.stats().ticks,1);
 });
+
+test('scheduler compensates for tick work without replaying missed ticks',async()=>{
+ let now=1000,serial=0,ticks=0,work=20;
+ const timers=new Map();
+ const gateway={reviewedForProduction:false,tick(){ticks++;now+=work;return {ok:true}},
+  async connect(){return {ok:true,id:sid(1),site:{id:'moonpool'},snapshot:{position:{x:1,y:2,z:3}},expiresInMs:60000,
+   receive:async()=>({ok:true}),close(){}}}};
+ const lifecycle=createPrivateFishingSocketLifecycle({gateway,clock:()=>now,
+  setTimer:(fn,delay)=>{const id=++serial;timers.set(id,{fn,delay});return id},clearTimer:id=>timers.delete(id)});
+ const socket={addEventListener(){},removeEventListener(){},send(){},close(){}};
+ assert.ok((await lifecycle.connect('verified',socket)).ok);
+ function runNext(expectedDelay,extra=0){
+  assert.equal(timers.size,1);const [id,entry]=[...timers][0];
+  assert.equal(entry.delay,expectedDelay);timers.delete(id);now+=entry.delay+extra;entry.fn();
+ }
+ runNext(50);assert.equal(ticks,1);
+ work=80;runNext(30);assert.equal(ticks,2);
+ work=0;runNext(1,200);assert.equal(ticks,3);
+ runNext(50);assert.equal(ticks,4);
+ lifecycle.quarantine();assert.equal(timers.size,0);
+});
