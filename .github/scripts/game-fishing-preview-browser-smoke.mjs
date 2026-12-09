@@ -302,7 +302,10 @@ async function run(id,mobile){
   try{
    await page.waitForFunction(p=>qa.read().canMove&&qa.read().position&&Math.hypot(qa.read().position.x-p.x,qa.read().position.z-p.z)>.01&&qa.observed().minStamina<200,beforeSprint,{timeout:8000,polling:50});
   }catch(error){
-   console.error('Fishing native sprint diagnostic',JSON.stringify({mobile,events:sockets[0].events,inputs:sockets[0].inputs.slice(sprintInputs)}));throw error;
+   const evidence=await page.evaluate(()=>({position:qa.read().position,stamina:qa.read().stamina,
+    minimum:qa.observed().minStamina,canMove:qa.read().canMove,motion:qa.read().motion,
+    error:qa.read().error,sprintPresentation:qa.read().sprintPresentation,visualSprint:qa.observed().sprint}));
+   console.error('Fishing native sprint diagnostic',JSON.stringify({mobile,beforeSprint,...evidence,events:sockets[0].events,inputs:sockets[0].inputs.slice(sprintInputs)}));throw error;
   }
   const afterSprint=await page.evaluate(()=>({p:qa.read().position,v:qa.visual(),stamina:qa.read().stamina,minimum:qa.observed().minStamina}));
   assert.deepEqual(afterSprint.p,afterSprint.v.position);
