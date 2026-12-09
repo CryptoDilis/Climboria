@@ -128,6 +128,30 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return capacityLedger.reconcileEmptyEpoch(expectedRoomEpoch,epoch);
   });
  }
+ // Trusted coordinator supplies one new session and reservation ID per
+ // ordinary active predecessor slot. No socket is admitted by recovery.
+ function reconcileActiveCapacityEpoch(plan){
+  const requests=Array.isArray(plan)&&plan.length<=32?
+   plan.map(p=>({accountId:p?.accountId,sessionId:p?.sessionId,reservationId:p?.reservationId})):null;
+  return enqueue(async()=>{
+   if(!capacityLedger||expectedRoomEpoch<1)return deny('capacity-recovery-disabled');
+   if(!requests||!requests.length)return deny('invalid-capacity-epoch-recovery');
+   if(sessions.size||active.size||admissionReservations.size||activeCapacitySlots.size||revisions.size)
+    return deny('capacity-reconciliation-required');
+   if(epoch===null){
+    const acquired=await store.acquireFence(expectedRoomEpoch);
+    if(!acquired.ok)return fail();
+    epoch=acquired.epoch;
+   }
+   const result=await store.recoverActiveCapacityEpoch(expectedRoomEpoch,epoch,requests);
+   if(!result.ok)return result;
+   for(const entry of result.recovered){
+    const reservation=Object.freeze({...entry.reservation});
+    admissionReservations.set(reservation.reservationId,reservation);
+   }
+   return result;
+  });
+ }
  function reserveAdmission(identity){
   const accountId=identity?.accountId,sessionId=identity?.sessionId;
   return enqueue(async()=>{
@@ -474,5 +498,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reserveAdmission,cancelAdmissionReservation,reconcileEmptyCapacityEpoch,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reserveAdmission,cancelAdmissionReservation,reconcileEmptyCapacityEpoch,reconcileActiveCapacityEpoch,reviewedForProduction:false});
 }
