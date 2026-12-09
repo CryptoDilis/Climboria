@@ -113,6 +113,21 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  // mode require a server-issued reservation. Optional durable ledger writes
  // precede local ACKs; epoch rollover blocks old ledger reuse until reconciled.
  // Neither mode alone is a cross-room commitment or inventory authorization.
+ // Trusted restart coordinator must explicitly reconcile an empty prior
+ // ledger. Occupied, committed and reserved rows remain blocked.
+ function reconcileEmptyCapacityEpoch(){
+  return enqueue(async()=>{
+   if(!capacityLedger||expectedRoomEpoch<1)return deny('capacity-recovery-disabled');
+   if(sessions.size||active.size||admissionReservations.size||activeCapacitySlots.size||revisions.size)
+    return deny('capacity-reconciliation-required');
+   if(epoch===null){
+    const acquired=await store.acquireFence(expectedRoomEpoch);
+    if(!acquired.ok)return fail();
+    epoch=acquired.epoch;
+   }
+   return capacityLedger.reconcileEmptyEpoch(expectedRoomEpoch,epoch);
+  });
+ }
  function reserveAdmission(identity){
   const accountId=identity?.accountId,sessionId=identity?.sessionId;
   return enqueue(async()=>{
@@ -459,5 +474,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reserveAdmission,cancelAdmissionReservation,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reserveAdmission,cancelAdmissionReservation,reconcileEmptyCapacityEpoch,reviewedForProduction:false});
 }
