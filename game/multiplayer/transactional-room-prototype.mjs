@@ -16,10 +16,12 @@ import {projectVerifiedWeaponDamage} from './private-weapon-combat-projection.mj
 import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 import {createCrossRoomAccountFence} from './cross-room-account-fence.mjs';
+import {createDurableRoomCapacityLedger} from './durable-room-capacity-ledger.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false,requireAccountFence=false,requireCapacityReservation=false}={}){
- if(typeof requireCapacityReservation!=='boolean'||(requireCapacityReservation&&(!requireAccountFence||personalStorage!==null))||
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false,requireAccountFence=false,requireCapacityReservation=false,requireDurableCapacity=false}={}){
+ if(typeof requireDurableCapacity!=='boolean'||(requireDurableCapacity&&!requireCapacityReservation)||
+    typeof requireCapacityReservation!=='boolean'||(requireCapacityReservation&&(!requireAccountFence||personalStorage!==null))||
     typeof requireAccountFence!=='boolean'||(requireAccountFence&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0||expectedRoomEpoch>=Number.MAX_SAFE_INTEGER))||
     (personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
     typeof atomicLootClaim!=='boolean'||(atomicLootClaim&&(!atomicInventoryDeath||typeof personalStorage?.claimDeathDropInTransaction!=='function'))||
@@ -34,7 +36,8 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
  const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence});
  const accountFence=requireAccountFence?createCrossRoomAccountFence({storage}):null;
- const grants=new Map(),admissionReservations=new Map();
+ const capacityLedger=requireDurableCapacity?createDurableRoomCapacityLedger({storage,roomId}):null;
+ const grants=new Map(),admissionReservations=new Map(),activeCapacitySlots=new Map();
  const sessions=new Map(),active=new Map(),revisions=new Map(),deathIds=new Map();
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
@@ -107,9 +110,9 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     (allowLegacy&&checkpoint.deathId===undefined));
  }
  // Private room-local capacity reservation. All admissions in this opt-in
- // mode require a server-issued reservation. State is intentionally ephemeral:
- // epoch rollover invalidates old reservations; no timeout/replay automation.
- // This is not a durable cross-room commitment or inventory authorization.
+ // mode require a server-issued reservation. Optional durable ledger writes
+ // precede local ACKs; epoch rollover blocks old ledger reuse until reconciled.
+ // Neither mode alone is a cross-room commitment or inventory authorization.
  function reserveAdmission(identity){
   const accountId=identity?.accountId,sessionId=identity?.sessionId;
   return enqueue(async()=>{
@@ -125,6 +128,10 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    const reservationId='reservation_'+globalThis.crypto.randomUUID();
    if(!idOk(reservationId)||admissionReservations.has(reservationId))return fail();
    const reservation=Object.freeze({reservationId,accountId,sessionId,roomId,roomEpoch:epoch});
+   if(capacityLedger){
+    const saved=await capacityLedger.reserve(reservation);
+    if(!saved.ok)return saved;
+   }
    admissionReservations.set(reservationId,reservation);
    return {ok:true,reservation:{...reservation}};
   });
@@ -138,6 +145,10 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!r||r.accountId!==accountId||r.sessionId!==sessionId||reservationRoom!==roomId||
       r.roomEpoch!==reservationEpoch||r.roomEpoch!==epoch)return deny('invalid-reservation');
    // Only the trusted coordinator may cancel after resolving any handoff.
+   if(capacityLedger){
+    const cancelled=await capacityLedger.cancel(r);
+    if(!cancelled.ok)return cancelled;
+   }
    admissionReservations.delete(reservationId);
    return {ok:true};
   });
@@ -205,8 +216,17 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     // checkpoint, before publishing the in-memory session or success ACK.
     checks={...checks,effect:tx=>store.recordAdmissionInTransaction(tx,grant,transferId,stored.revision)};
    }
+   const reservedSlot=admissionReservations.get(reservationId);
+   if(capacityLedger){
+    const priorEffect=checks?.effect;
+    checks={...checks,effect:async tx=>{
+     if(priorEffect&&await priorEffect(tx)!==true)return false;
+     return capacityLedger.activateInTransaction(tx,reservedSlot,grant);
+    }};
+   }
    if(requireAccountFence)grants.set(accountId,grant);
    if(!await persist([accountId],checks))return fail();
+   if(capacityLedger)activeCapacitySlots.set(accountId,reservedSlot);
    sessions.set(sessionId,accountId);active.set(accountId,sessionId);
    if(requireCapacityReservation)admissionReservations.delete(reservationId);
    return {ok:true,snapshot:snapshot(sessionId)};
@@ -316,11 +336,22 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return {ok:true,respawned:result.respawned};
   });
  }
+ // Compose release with the detached checkpoint, and with intent preparation
+ // when present. A failed effect rolls back all durable writes; room quarantines.
+ function withCapacityRelease(accountId,checks){
+  if(!capacityLedger)return checks;
+  const slot=activeCapacitySlots.get(accountId),grant=grants.get(accountId),priorEffect=checks?.effect;
+  return {...checks,effect:async tx=>{
+   if(priorEffect&&await priorEffect(tx)!==true)return false;
+   return capacityLedger.releaseInTransaction(tx,slot,grant);
+  }};
+ }
  function disconnect(sessionId){
   return enqueue(async()=>{
    const accountId=sessions.get(sessionId);
    if(!accountId)return deny('unknown-session');
-   if(!lifecycle.disconnect(sessionId)||!await persist([accountId]))return fail();
+   if(!lifecycle.disconnect(sessionId)||!await persist([accountId],withCapacityRelease(accountId)))return fail();
+   activeCapacitySlots.delete(accountId);
    sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
    // A later admission may carry a newer durable checkpoint after a room
    // handoff. Never retain disconnected state as authority in fenced mode.
@@ -354,7 +385,8 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    const nextRevision=revisions.get(accountId)+1;
    const intentChecks=transferId===null?undefined:{effect:tx=>store.prepareHandoffInTransaction(tx,{
     accountGrant:grant,transferId,sourceRevision:nextRevision,destination:next,position:spawn,allowReciprocalReturn})};
-   if(!lifecycle.disconnect(sessionId)||!await persist([accountId],intentChecks))return fail();
+   if(!lifecycle.disconnect(sessionId)||!await persist([accountId],withCapacityRelease(accountId,intentChecks)))return fail();
+   activeCapacitySlots.delete(accountId);
    const expectedRevision=revisions.get(accountId);
    sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
    if(!lifecycle.evictInactiveAccount(accountId))return fail();
