@@ -465,3 +465,52 @@ test('durable admission evidence commits only with exact destination checkpoint 
  assert.equal(await storage.transaction(tx=>target.pendingAdmissionInTransaction(tx,moved.grant,transferId,loaded.revision)),false);
  assert.equal((await save(transferId)).ok,false);
 });
+
+test('prepared handoff intent survives recreation and binds exact destination, revision and transfer identity',async()=>{
+ const {source,target,request,grant,epoch,storage,targetEpoch}=await handoffFixture();
+ const transferId='transfer_prepared_0001';
+ const sourceRevision=2;
+ const saved=await source.load(A,epoch,{accountGrant:grant});
+ const prepare=tx=>source.prepareHandoffInTransaction(tx,{accountGrant:grant,transferId,sourceRevision,
+  destination:request.destination,position:request.position});
+ assert.ok((await source.saveBatch([{accountId:A,expectedRevision:1,checkpoint:saved.checkpoint}],{epoch,accountGrants:[grant],effect:prepare})).ok);
+ const restored=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,requireAccountFence:true});
+ const initial=await restored.readHandoffIntent(A,transferId);
+ assert.equal(initial.intent.status,'prepared');assert.equal(initial.sourceOwnershipCurrent,true);
+ assert.equal((await target.readHandoffIntent(A,transferId)).reason,'handoff-intent-not-found');
+ const move={...request,expectedRevision:sourceRevision,transferId,requirePreparedIntent:true};
+ assert.equal((await restored.handoff({...move,transferId:'transfer_prepared_wrong'})).reason,'handoff-intent-conflict');
+ assert.equal((await restored.handoff({...move,expectedRevision:1})).reason,'handoff-intent-conflict');
+ assert.equal((await restored.handoff({...move,position:{...request.position,x:201}})).reason,'handoff-intent-conflict');
+ assert.equal((await restored.handoff({...move,transferId:null,requirePreparedIntent:false})).reason,'handoff-intent-conflict');
+ const moved=await restored.handoff(move);assert.ok(moved.ok);
+ const final=await restored.readHandoffIntent(A,transferId);
+ assert.equal(final.intent.status,'committed');assert.equal(final.sourceOwnershipCurrent,false);
+ assert.equal((await restored.readHandoffReceipt(A,transferId)).ownershipCurrent,true);
+ assert.equal((await target.load(A,targetEpoch,{accountGrant:moved.grant})).revision,moved.revision);
+ assert.equal((await restored.cancelHandoffIntent(grant,transferId)).reason,'handoff-intent-conflict');
+});
+test('intent preparation and resolution writes roll back atomically; cancellation is explicit',async()=>{
+ let failStatus=null;
+ const {source,request,grant,epoch,storage}=await handoffFixture((key,value)=>key.startsWith('game:combat:handoff-intent:')&&value.status===failStatus);
+ const transferId='transfer_prepared_0002';
+ const saved=await source.load(A,epoch,{accountGrant:grant});
+ const prepare=()=>source.saveBatch([{accountId:A,expectedRevision:1,checkpoint:saved.checkpoint}],{
+  epoch,accountGrants:[grant],effect:tx=>source.prepareHandoffInTransaction(tx,{accountGrant:grant,transferId,
+   sourceRevision:2,destination:request.destination,position:request.position})});
+ failStatus='prepared';assert.equal((await prepare()).ok,false);
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).revision,1);
+ assert.equal((await source.readHandoffIntent(A,transferId)).reason,'handoff-intent-not-found');
+ failStatus=null;assert.ok((await prepare()).ok);
+ const move={...request,expectedRevision:2,transferId,requirePreparedIntent:true};
+ failStatus='committed';assert.equal((await source.handoff(move)).reason,'handoff-unavailable');
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).revision,2);
+ assert.equal((await source.readHandoffIntent(A,transferId)).intent.status,'prepared');
+ assert.equal((await source.readHandoffReceipt(A,transferId)).reason,'handoff-receipt-not-found');
+ assert.equal(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(request.destination.roomId)+':'+A)),undefined);
+ failStatus=null;
+ assert.ok((await source.cancelHandoffIntent(grant,transferId)).ok);
+ assert.equal((await source.readHandoffIntent(A,transferId)).intent.status,'cancelled');
+ assert.equal((await source.handoff(move)).reason,'handoff-intent-conflict');
+ assert.equal((await source.cancelHandoffIntent(grant,transferId)).reason,'handoff-intent-conflict');
+});
