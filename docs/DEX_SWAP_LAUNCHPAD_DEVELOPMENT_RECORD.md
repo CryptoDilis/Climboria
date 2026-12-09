@@ -4898,3 +4898,7 @@ GitHub pull request read indicates `mergeable_state=clean` for this exact head, 
 ### 2026-12-09 — DEX market search and sort accessible names
 - Commit `a6f183ff24f8016db3ae4e83521a601ce4726e23` adds explicit network-specific accessible names to existing Base and Solana search and sort controls and Solana refresh button in dex/index.html. No visual layout, market routing, data, wallet or execution changes.
 - Separate draft candidate while Swap PR #1502 head `5eff82c` finishes CI; browser smoke 48345815737 passed including 360/390px touch targets. NEXT: verify new DEX candidate CI and reconcile both branches without overwriting concurrent development records. No deployment or merge; execution gates unchanged.
+
+### 2026-12-09 — DEX accessible market control regression coverage (PR #1503)
+- Prior exact head `76064c77`: seven CI workflows passed; browser smoke and read-only quote regression remained in progress when checked. Swap PR #1502 exact head `5eff82c`: five CI workflows passed, Solana widget mount canary still in progress.
+- Commit `55166e8a506040e918da964c42b9d4b7f710f69e` extends existing desktop DEX browser smoke with exact accessible role/name, unique matching control, expected DOM id and visibility assertions for both network search/sort pairs and Solana refresh. No existing assertion removed or relaxed; no production source change in this test commit. NEXT: verify new exact-head CI, then reconcile concurrent drafts against current main; continue market research usability. No merge, deployment or execution gate changes.
