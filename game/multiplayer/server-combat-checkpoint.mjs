@@ -48,6 +48,8 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
     (typeof requireAccountFence!=='boolean'||typeof clock!=='function'))throw Error('Explicit transactional server storage required');
  const key=id=>'game:combat:v1:'+encodeURIComponent(roomId)+':'+id;
  const fenceKey='game:combat:fence:v1:'+encodeURIComponent(roomId);
+ // Bounded latest committed handoff receipt per account, not an admission ACK.
+ const receiptKey=id=>'game:combat:handoff-receipt:v1:'+id;
  const validEpoch=n=>Number.isSafeInteger(n)&&n>0;
  const accountFence=requireAccountFence?createCrossRoomAccountFence({storage}):null;
  // Server-only grants are copied before the first await and must match every
@@ -177,11 +179,11 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
  // Both room fences and all account state must share this transaction store.
  // Reciprocal return requires the exact retirement generation from the
  // current source room; multi-hop and post-recovery returns remain denied.
- async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff,allowReciprocalReturn=false}={}){
+ async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null}={}){
   const now=clock(),grant=copyGrant(accountGrant);
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
-  if(typeof allowReciprocalReturn!=='boolean'||!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
+  if((transferId!==null&&!idOk(transferId))||typeof allowReciprocalReturn!=='boolean'||!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
      !Number.isSafeInteger(expectedRevision)||expectedRevision<1||expectedRevision>=Number.MAX_SAFE_INTEGER||
      !next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
      !validEpoch(next.roomEpoch)||!idOk(next.sessionId)||!point(spawn)||!tick(now)||typeof verifyHandoff!=='function')
@@ -189,6 +191,14 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
   const accountId=grant.accountId,destinationKey='game:combat:v1:'+encodeURIComponent(next.roomId)+':'+accountId;
   const destinationFence='game:combat:fence:v1:'+encodeURIComponent(next.roomId);
   try{return await storage.transaction(async tx=>{
+   if(transferId!==null){
+    const previous=await tx.get(receiptKey(accountId));
+    if(previous!==undefined){
+     if(!validReceipt(previous,accountId))return invalid('invalid-handoff-receipt');
+     if(previous.transferId===transferId)return invalid('handoff-already-recorded');
+     if(previous.destinationGrant.generation>grant.generation)return invalid('handoff-receipt-ahead');
+    }
+   }
    if(!await verifyFence(tx,grant.roomEpoch)||await tx.get(destinationFence)!==next.roomEpoch)return invalid('room-fence-lost');
    if(!await verifyAccounts(tx,[accountId],grant.roomEpoch,[grant]))return invalid('account-fence-lost');
    const sourceRaw=await tx.get(key(accountId)),prior=read(sourceRaw,accountId,now);
@@ -221,8 +231,36 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    await tx.put(destinationKey,{revision:destinationRevision,checkpoint:migrated});
    // A retired source row must never decode as a playable checkpoint.
    await tx.put(key(accountId),{revision:expectedRevision+1,transferredTo:next.roomId,generation:moved.grant.generation});
-   return {ok:true,grant:moved.grant,revision:destinationRevision};
+   if(transferId!==null)await tx.put(receiptKey(accountId),{version:1,transferId,accountId,sourceRoomId:roomId,
+    sourceRevision:expectedRevision,sourceGeneration:grant.generation,destinationGrant:moved.grant,
+    destinationRevision,committedAtMs:now});
+   return {ok:true,grant:moved.grant,revision:destinationRevision,...(transferId===null?{}:{transferId})};
   })}catch{return invalid('handoff-unavailable')}
  }
- return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect,handoff});
+ function validReceipt(row,id){
+  const g=row?.destinationGrant;
+  return !!row&&row.version===1&&row.accountId===id&&idOk(row.transferId)&&
+   typeof row.sourceRoomId==='string'&&row.sourceRoomId.length>0&&row.sourceRoomId.length<=128&&
+   validEpoch(row.sourceRevision)&&validEpoch(row.sourceGeneration)&&validEpoch(row.destinationRevision)&&
+   tick(row.committedAtMs)&&g?.accountId===id&&idOk(g.sessionId)&&
+   typeof g.roomId==='string'&&g.roomId.length>0&&g.roomId.length<=128&&g.roomId!==row.sourceRoomId&&
+   validEpoch(g.roomEpoch)&&validEpoch(g.generation)&&g.generation===row.sourceGeneration+1;
+ }
+ // Trusted coordinator recovery read only. A receipt is historical evidence
+ // of storage commit, not proof of current ownership or destination admission.
+ // Only the latest receipt is retained. Absence does NOT prove non-commit.
+ async function readHandoffReceipt(accountId,transferId){
+  if(!accountFence||!idOk(accountId)||!idOk(transferId))return invalid('invalid-handoff-receipt-request');
+  try{return await storage.transaction(async tx=>{
+   const row=await tx.get(receiptKey(accountId));
+   if(row===undefined)return invalid('handoff-receipt-not-found');
+   if(!validReceipt(row,accountId))return invalid('invalid-handoff-receipt');
+   if(row.transferId!==transferId||row.sourceRoomId!==roomId)return invalid('handoff-receipt-not-found');
+   const g=copyGrant(row.destinationGrant);
+   const ownershipCurrent=await accountFence.checkInTransaction(tx,g)&&
+    await tx.get('game:combat:fence:v1:'+encodeURIComponent(g.roomId))===g.roomEpoch;
+   return {ok:true,receipt:structuredClone(row),ownershipCurrent,destinationAdmissionConfirmed:false};
+  })}catch{return invalid('handoff-receipt-unavailable')}
+ }
+ return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect,handoff,readHandoffReceipt});
 }
