@@ -65,9 +65,9 @@ export function encodeBase58(bytes) {
     while (carry) { digits.push(carry % 58); carry = Math.floor(carry / 58); }
   }
   let encoded = "1".repeat(zeros);
-  // Only suppress the placeholder digit for an entirely zero-valued input.
-  if (!(digits.length === 1 && digits[0] === 0)) {
-    for (let i = digits.length - 1; i >= 0; i--) encoded += alphabet[digits[i]];
+  for (let i = digits.length - 1; i >= 0; i--) {
+    if (zeros && i === 0 && digits[i] === 0) continue;
+    encoded += alphabet[digits[i]];
   }
   return encoded;
 }
