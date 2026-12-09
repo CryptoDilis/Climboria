@@ -494,3 +494,35 @@ export function inspectReportedBaseStaticDenimProtocolSignedOutput(expected,evid
   transactionSignatureVerified:false,transactionSenderRecovered:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,providerIndependenceVerified:false,executionReady:false,executable:false});
 }
+
+// Selected reported origin transitions, not proof of L1 parent linkage.
+// Source: base/base@8ab2a3f18bfb969da43708b889d528a5669c39a5,
+// crates/consensus/derive/src/attributes/stateful.rs.
+export function inspectReportedBaseStaticDenimOriginAncestry(entries,endpoint){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({entries,endpoint});
+ const ancestry=inspectReportedBaseStaticDenimProtocolAncestry(s.entries,s.endpoint);
+ let previous=null,transitions=0;
+ for(const e of s.entries){
+  const r=inspectReportedJovianL1InfoDeposit(e.header.transactionsRoot,e.l1InfoRaw,e.l1InfoProof);
+  const current={hash:r.reportedL1OriginHash,number:BigInt(r.reportedL1OriginNumber),
+   timestamp:BigInt(r.reportedL1OriginTimestamp),sequence:BigInt(r.reportedL1SequenceNumber)};
+  if(previous){
+   if(current.number===previous.number){
+    if(current.hash!==previous.hash||current.timestamp!==previous.timestamp||
+       current.sequence!==previous.sequence+1n)fail();
+   }else{
+    if(current.number!==previous.number+1n||current.hash===previous.hash||
+       current.timestamp<=previous.timestamp||current.sequence!==0n)fail();
+    transitions++;
+   }
+  }
+  previous=current;
+ }
+ return Object.freeze({...ancestry,reportedL1OriginTransitionsConsistent:true,
+  reportedL1OriginTransitionCount:transitions,reportedL1AdjacentPairsChecked:s.entries.length-1,
+  l1OriginParentLinkAuthenticated:false,l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
+  walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
