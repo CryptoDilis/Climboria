@@ -526,3 +526,21 @@ export function inspectReportedBaseStaticDenimOriginAncestry(entries,endpoint){
   authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
   walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Origin-consistent signed output diagnostic. No L1 header authentication.
+export function inspectReportedBaseStaticDenimOriginSignedOutput(expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output});
+ const signed=inspectReportedBaseStaticDenimProtocolSignedOutput(s.expected,s.evidence,s.rawTransaction,s.transactionProof,s.receiptProof,s.entries,s.output);
+ const origin=inspectReportedBaseStaticDenimOriginAncestry(s.entries,s.evidence.finalizedBlock);
+ if(origin.reportedAncestryStartHash!==signed.computedHeaderHash||
+    origin.reportedAncestryEndpointHash!==signed.reportedOutputBlockHash||
+    origin.reportedAncestryDistance!==signed.reportedAncestryDistance||
+    origin.reportedL1AdjacentPairsChecked!==s.entries.length-1||
+    origin.reportedProtocolHeaderCount!==s.entries.length)fail();
+ return Object.freeze({...signed,...origin,reportedStaticDenimOriginSignedOutputMatches:true,
+  l1OriginParentLinkAuthenticated:false,l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  baseTimeExecutionVerified:false,authenticatedCheckpointVerified:false,l1OutputCommitmentAuthenticated:false,
+  receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
