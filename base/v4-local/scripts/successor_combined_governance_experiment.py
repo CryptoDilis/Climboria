@@ -286,6 +286,11 @@ def run(root,out,maps,baseline,directory):
                 "stageSourceSha256":hashlib.sha256(stage_source.encode()).hexdigest(),
                 "receiptsSha256":hashlib.sha256(receipt_path.read_bytes()).hexdigest()})
             require(report["transactionCount"]==16,"combined receipt count")
+            # Preserve the exact generated compiler inputs alongside their recorded hashes.
+            for source, hash_key in ((token, "tokenSourceSha256"), (generated, "stageSourceSha256")):
+                exported = directory / source.name
+                exported.write_bytes(source.read_bytes())
+                require(hashlib.sha256(exported.read_bytes()).hexdigest() == report[hash_key], "exported generated source hash mismatch")
             (directory/"combined-governance-report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
             print("V4_SUCCESSOR_COMBINED_GOVERNANCE_EXPERIMENT",json.dumps(report,sort_keys=True),flush=True)
             return report
