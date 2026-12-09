@@ -1088,3 +1088,54 @@ test('denied source handoff leaves detached checkpoint recoverable without autom
  assert.ok(durable.ok);
  assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:a})).ok);
 });
+
+test('fenced room reservations share the 32-slot capacity with active admissions',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const options={roomId,storage,clock,collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true,requireCapacityReservation:true};
+ assert.throws(()=>createTransactionalRoomPrototype({...options,requireAccountFence:false}));
+ const room=createTransactionalRoomPrototype(options);
+ const players=Array.from({length:33},(_,i)=>({accountId:'account_reservation_'+String(i).padStart(4,'0'),sessionId:'session_reservation_'+String(i).padStart(4,'0')}));
+ const results=await Promise.all(players.map(p=>room.reserveAdmission(p)));
+ assert.equal(results.filter(r=>r.ok).length,32);
+ assert.equal(results[32].reason,'room-capacity');
+ const first=results[0].reservation,second=results[1].reservation;
+ const grant=(await fence.acquire(first.accountId,{roomId,sessionId:first.sessionId,roomEpoch:first.roomEpoch})).grant;
+ assert.equal((await room.reserveAdmission(players[0])).reason,'reservation-conflict');
+ assert.equal((await room.join({...players[0],accountGrant:grant})).reason,'invalid-reservation');
+ assert.equal((await room.join({...players[0],accountGrant:grant,reservationId:second.reservationId})).reason,'invalid-reservation');
+ assert.equal((await room.cancelAdmissionReservation({...second,roomEpoch:2})).reason,'invalid-reservation');
+ assert.ok((await room.join({...players[0],accountGrant:grant,reservationId:first.reservationId})).ok);
+ assert.equal((await room.cancelAdmissionReservation(first)).reason,'invalid-reservation');
+ assert.equal((await room.reserveAdmission(players[32])).reason,'room-capacity');
+ assert.ok((await room.cancelAdmissionReservation(second)).ok);
+ assert.ok((await room.reserveAdmission(players[32])).ok);
+ assert.ok((await room.disconnect(first.sessionId)).ok);
+ assert.ok((await room.reserveAdmission(players[0])).ok);
+});
+test('destination reservation permits coordinated handoff admission and rejects prior epoch tokens',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const other='other-room';
+ const make=(id,expectedRoomEpoch)=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch,requireAccountFence:true,requireCapacityReservation:true});
+ const left=make(roomId,0),right=make(other,0);
+ const source=(await left.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:source.roomEpoch})).grant;
+ assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:source.reservationId})).ok);
+ const destination=(await right.reserveAdmission({accountId:X,sessionId:C})).reservation;
+ const moved=await left.handoffTo(A,{destination:{roomId:other,sessionId:C,roomEpoch:destination.roomEpoch},
+  position:{x:200,y:0,z:20},verifyHandoff:async()=>true});
+ assert.ok(moved.ok);
+ assert.equal((await right.join({accountId:X,sessionId:C,accountGrant:moved.grant})).reason,'invalid-reservation');
+ assert.ok((await right.join({accountId:X,sessionId:C,accountGrant:moved.grant,reservationId:destination.reservationId})).ok);
+ const old=(await right.reserveAdmission({accountId:Y,sessionId:B})).reservation;
+ const replacement=make(other,1);
+ const fresh=(await replacement.reserveAdmission({accountId:Y,sessionId:B})).reservation;
+ assert.equal(fresh.roomEpoch,2);
+ assert.equal((await right.cancelAdmissionReservation(old)).reason,'room-quarantined');
+ assert.equal((await replacement.cancelAdmissionReservation(old)).reason,'invalid-reservation');
+ assert.ok((await replacement.cancelAdmissionReservation(fresh)).ok);
+});

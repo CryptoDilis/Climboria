@@ -18,8 +18,9 @@ import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
 import {createCrossRoomAccountFence} from './cross-room-account-fence.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false,requireAccountFence=false}={}){
- if(typeof requireAccountFence!=='boolean'||(requireAccountFence&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0||expectedRoomEpoch>=Number.MAX_SAFE_INTEGER))||
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false,requireAccountFence=false,requireCapacityReservation=false}={}){
+ if(typeof requireCapacityReservation!=='boolean'||(requireCapacityReservation&&(!requireAccountFence||personalStorage!==null))||
+    typeof requireAccountFence!=='boolean'||(requireAccountFence&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0||expectedRoomEpoch>=Number.MAX_SAFE_INTEGER))||
     (personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
     typeof atomicLootClaim!=='boolean'||(atomicLootClaim&&(!atomicInventoryDeath||typeof personalStorage?.claimDeathDropInTransaction!=='function'))||
     typeof atomicInventoryDeath!=='boolean'||(atomicInventoryDeath&&(!atomicInventoryRespawn||!requireRegisteredTarget||typeof personalStorage?.dropOnDeathInTransaction!=='function'))||
@@ -33,7 +34,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
  const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence});
  const accountFence=requireAccountFence?createCrossRoomAccountFence({storage}):null;
- const grants=new Map();
+ const grants=new Map(),admissionReservations=new Map();
  const sessions=new Map(),active=new Map(),revisions=new Map(),deathIds=new Map();
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
@@ -105,8 +106,44 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    (checkpoint.downedAt===null||state.deathId===checkpoint.deathId||
     (allowLegacy&&checkpoint.deathId===undefined));
  }
+ // Private room-local capacity reservation. All admissions in this opt-in
+ // mode require a server-issued reservation. State is intentionally ephemeral:
+ // epoch rollover invalidates old reservations; no timeout/replay automation.
+ // This is not a durable cross-room commitment or inventory authorization.
+ function reserveAdmission(identity){
+  const accountId=identity?.accountId,sessionId=identity?.sessionId;
+  return enqueue(async()=>{
+   if(!requireCapacityReservation)return deny('reservation-disabled');
+   if(!idOk(accountId)||!idOk(sessionId)||active.has(accountId)||sessions.has(sessionId))return deny('invalid-or-active-session');
+   for(const r of admissionReservations.values())if(r.accountId===accountId||r.sessionId===sessionId)return deny('reservation-conflict');
+   if(sessions.size+admissionReservations.size>=32)return deny('room-capacity');
+   if(epoch===null){
+    const acquired=await store.acquireFence(expectedRoomEpoch);
+    if(!acquired.ok)return fail();
+    epoch=acquired.epoch;
+   }
+   const reservationId='reservation_'+globalThis.crypto.randomUUID();
+   if(!idOk(reservationId)||admissionReservations.has(reservationId))return fail();
+   const reservation=Object.freeze({reservationId,accountId,sessionId,roomId,roomEpoch:epoch});
+   admissionReservations.set(reservationId,reservation);
+   return {ok:true,reservation:{...reservation}};
+  });
+ }
+ function cancelAdmissionReservation(identity){
+  const reservationId=identity?.reservationId,accountId=identity?.accountId,sessionId=identity?.sessionId;
+  const reservationRoom=identity?.roomId,reservationEpoch=identity?.roomEpoch;
+  return enqueue(async()=>{
+   if(!requireCapacityReservation)return deny('reservation-disabled');
+   const r=admissionReservations.get(reservationId);
+   if(!r||r.accountId!==accountId||r.sessionId!==sessionId||reservationRoom!==roomId||
+      r.roomEpoch!==reservationEpoch||r.roomEpoch!==epoch)return deny('invalid-reservation');
+   // Only the trusted coordinator may cancel after resolving any handoff.
+   admissionReservations.delete(reservationId);
+   return {ok:true};
+  });
+ }
  function join(identity){
-  const sessionId=identity?.sessionId,accountId=identity?.accountId;
+  const sessionId=identity?.sessionId,accountId=identity?.accountId,reservationId=identity?.reservationId;
   // Trusted caller supplies an already acquired grant. No automatic transfer
   // or release; cross-room durable state migration is deliberately separate.
   const g=identity?.accountGrant;
@@ -115,6 +152,10 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!idOk(sessionId)||!idOk(accountId)||sessions.has(sessionId)||active.has(accountId))
     return deny('invalid-or-active-session');
    if(sessions.size>=32||(!revisions.has(accountId)&&revisions.size>=128))return deny('room-capacity');
+   if(requireCapacityReservation){
+    const r=admissionReservations.get(reservationId);
+    if(!r||r.accountId!==accountId||r.sessionId!==sessionId||r.roomEpoch!==epoch)return deny('invalid-reservation');
+   }
    if(requireAccountFence){
     if(!grant||grant.accountId!==accountId||grant.sessionId!==sessionId||grant.roomId!==roomId||grant.roomEpoch!==(epoch??expectedRoomEpoch+1))return deny('invalid-account-grant');
     if(!await storage.transaction(tx=>accountFence.checkInTransaction(tx,grant)))return deny('invalid-account-grant');
@@ -160,6 +201,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(requireAccountFence)grants.set(accountId,grant);
    if(!await persist([accountId],checks))return fail();
    sessions.set(sessionId,accountId);active.set(accountId,sessionId);
+   if(requireCapacityReservation)admissionReservations.delete(reservationId);
    return {ok:true,snapshot:snapshot(sessionId)};
   });
  }
@@ -373,5 +415,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reserveAdmission,cancelAdmissionReservation,reviewedForProduction:false});
 }
