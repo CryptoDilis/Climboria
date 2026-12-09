@@ -61,9 +61,14 @@ export function createServerFishingCast({movement,sites,resolveOwner,verifyConta
    lastObservation:observed.observedAtMs,elapsed:0,delay,biteAt:null});
   return {ok:true,reason:'cast-started'};
  }
- function validObservation(sessionId,c,now){
-  const o=observe(sessionId,c.site,now);
-  return o&&o.accountId===c.accountId&&distance(o.point,c.origin)<=MAX_DRIFT?o:null;
+ function validObservation(sessionId,c,now,diagnostic=null){
+  const o=observe(sessionId,c.site,now,diagnostic);
+  if(!o)return null;
+  if(o.accountId!==c.accountId||distance(o.point,c.origin)>MAX_DRIFT){
+   if(diagnostic){diagnostic.reason=o.accountId!==c.accountId?'owner-changed':'cast-drift';diagnostic.ageMs=now-o.observedAtMs}
+   return null;
+  }
+  return o;
  }
  function tick(){
   const now=clock();
@@ -89,9 +94,11 @@ export function createServerFishingCast({movement,sites,resolveOwner,verifyConta
  function reel(sessionId){
   const c=casts.get(sessionId);
   if(!c)return deny('no-active-cast');
-  const now=clock(),o=validObservation(sessionId,c,now);
+  const now=clock(),diagnostic={reason:null,ageMs:null},o=validObservation(sessionId,c,now,diagnostic);
   if(!o||now<c.lastTick||now-c.lastTick>MAX_AGE||o.observedAtMs<c.lastObservation||
    (c.biteAt!==null&&now-c.biteAt>=BITE_WINDOW)){
+   const reason=!o?diagnostic.reason:now<c.lastTick?'clock-regression':now-c.lastTick>MAX_AGE?'tick-age':o.observedAtMs<c.lastObservation?'observation-regression':'bite-expired';
+   console.warn('private-fishing-reel-denied',JSON.stringify({reason,ageMs:o?now-o.observedAtMs:diagnostic.ageMs,tickAgeMs:time(now)?now-c.lastTick:null}));
    casts.delete(sessionId);return deny('cast-no-longer-valid');
   }
   if(c.biteAt===null)return deny('bite-not-ready');
