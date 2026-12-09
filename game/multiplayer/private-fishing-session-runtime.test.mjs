@@ -76,3 +76,25 @@ test('unprovisioned inventory does not mint; pending catch recovered after trust
  assert.equal((await other.inspect(C)).backpack.stacks[0].quantity,1);
  assert.equal((await other.recover(C)).completionId,null);
 });
+
+ test('neutral input reports only its own preceding server-observed sprint minimum after regeneration',()=>{
+ const f=fixture(),r=f.make();assert.ok(r.attach(A).ok);assert.ok(r.attach(B).ok);
+ assert.equal(r.position(A).stamina,200);
+ assert.deepEqual(r.input(A,{x:.5,z:0,sequence:0,sprint:true}),{ok:true});
+ f.advance(r,1);
+ assert.equal(r.position(A).stamina,198.8);
+ assert.equal(r.position(B).stamina,200);
+ assert.equal(r.input(A,{x:0,z:0,sequence:0,sprint:false}).ok,false);
+ assert.deepEqual(r.input(B,{x:0,z:0,sequence:0,sprint:false}),{ok:true});
+ // Let the sprint input expire naturally and allow authoritative regeneration.
+ f.advance(r,10);
+ assert.equal(r.position(A).stamina,200);
+ const stop=r.input(A,{x:0,z:0,sequence:1,sprint:false});
+ assert.equal(stop.ok,true);assert.equal(stop.sprintObservation.sequence,0);
+ assert.equal(stop.sprintObservation.stopSequence,1);
+ assert.ok(stop.sprintObservation.minimumStamina<200&&stop.sprintObservation.minimumStamina>=197);
+ assert.deepEqual(r.input(A,{x:0,z:0,sequence:2,sprint:false}),{ok:true});
+ assert.ok(r.input(A,{x:.5,z:0,sequence:3,sprint:true}).ok);
+ r.detach(A);assert.ok(r.attach(C).ok);
+ assert.deepEqual(r.input(C,{x:0,z:0,sequence:0,sprint:false}),{ok:true});
+});
