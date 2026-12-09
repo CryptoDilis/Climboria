@@ -53,3 +53,20 @@ test('unreviewed contact and malformed authored sites are denied',()=>{
  assert.throws(()=>createServerFishingCast({}),/Explicit server movement/);
  const f=fixture();f.contact(false);assert.equal(f.fishing.begin(A,'bank').ok,false);
 });
+
+test('private begin diagnostics distinguish stale observations from terrain and owner denial without changing client response',t=>{
+ const warnings=t.mock.method(console,'warn',()=>{});
+ const f=fixture();
+ f.jump(101);
+ assert.deepEqual(f.fishing.begin(A,'bank'),{ok:false,reason:'unverified-fishing-contact'});
+ assert.deepEqual(warnings.mock.calls.at(-1).arguments,['private-fishing-begin-denied',JSON.stringify({reason:'snapshot-age',ageMs:101})]);
+ f.advance();f.contact(false);
+ assert.deepEqual(f.fishing.begin(A,'bank'),{ok:false,reason:'unverified-fishing-contact'});
+ assert.deepEqual(warnings.mock.calls.at(-1).arguments,['private-fishing-begin-denied',JSON.stringify({reason:'terrain-contact',ageMs:0})]);
+ f.contact(true);f.registered(false);
+ assert.deepEqual(f.fishing.begin(A,'bank'),{ok:false,reason:'unverified-fishing-contact'});
+ assert.deepEqual(warnings.mock.calls.at(-1).arguments,['private-fishing-begin-denied',JSON.stringify({reason:'owner-unverified',ageMs:null})]);
+ f.registered(true);
+ assert.ok(f.fishing.begin(A,'bank').ok);
+ assert.equal(warnings.mock.callCount(),3);
+});
