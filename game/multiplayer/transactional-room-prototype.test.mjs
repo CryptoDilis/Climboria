@@ -1436,3 +1436,75 @@ test('empty epoch recovery is bounded by exact predecessor and rolls back failed
  assert.equal(results.filter(r=>r.reason==='capacity-epoch-conflict').length,1);
  assert.equal((await ledger.inspect()).ledger.roomEpoch,2);
 });
+
+test('ordinary occupied room recovery preserves checkpoints and rotates all grants atomically',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const make=expectedRoomEpoch=>createTransactionalRoomPrototype({roomId,storage,clock,
+  collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch,requireAccountFence:true,
+  requireCapacityReservation:true,requireDurableCapacity:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId}),store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const first=make(0),old=[];
+ for(const [accountId,sessionId] of [[X,A],[Y,B]]){
+  const r=(await first.reserveAdmission({accountId,sessionId})).reservation;
+  const grant=(await fence.acquire(accountId,{roomId,roomEpoch:1,sessionId})).grant;
+  assert.ok((await first.join({accountId,sessionId,accountGrant:grant,reservationId:r.reservationId})).ok);
+  old.push({grant,saved:await store.load(accountId,1,{accountGrant:grant})});
+ }
+ const plan=[{accountId:X,sessionId:'session_recovered_0001',reservationId:'reservation_recovered_0001'},
+  {accountId:Y,sessionId:'session_recovered_0002',reservationId:'reservation_recovered_0002'}];
+ const next=make(1);
+ assert.equal((await next.reconcileActiveCapacityEpoch(plan.slice(0,1))).reason,'capacity-reconciliation-required');
+ const prior=await ledger.inspect();
+ assert.equal(prior.ledger.slots.length,2);
+ assert.equal((await next.reconcileActiveCapacityEpoch([{...plan[0],accountId:'account_unknown_0001'},plan[1]])).reason,'capacity-recovery-plan-conflict');
+ assert.deepEqual(await ledger.inspect(),prior);
+ const recovered=await next.reconcileActiveCapacityEpoch(plan);
+ assert.ok(recovered.ok);
+ assert.equal(recovered.recovered.length,2);
+ assert.equal((await ledger.inspect()).ledger.roomEpoch,2);
+ assert.ok((await ledger.inspect()).ledger.slots.every(s=>s.state==='reserved'));
+ assert.equal((await first.readSnapshot(A)).reason,'room-quarantined');
+ for(const [i,{grant,reservation}] of recovered.recovered.entries()){
+  assert.equal(grant.generation,old[i].grant.generation+1);
+  assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,old[i].grant)),false);
+  const saved=await store.load(grant.accountId,2,{accountGrant:grant});
+  assert.deepEqual(saved,old[i].saved);
+  assert.ok((await next.join({accountId:grant.accountId,sessionId:grant.sessionId,accountGrant:grant,reservationId:reservation.reservationId})).ok);
+ }
+ assert.ok((await ledger.inspect()).ledger.slots.every(s=>s.state==='active'));
+});
+test('active recovery rollback preserves prior grants if final capacity write fails',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const base=fakeStorage(),clock=()=>40000;let fail=false;
+ const storage={transaction:fn=>base.transaction(tx=>fn({...tx,put:async(key,value)=>{
+  if(fail&&key.startsWith('game:room-capacity:'))throw Error('capacity recovery write failed');
+  return tx.put(key,value);
+ }}))};
+ const ledger=createDurableRoomCapacityLedger({storage,roomId}),fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const first=createTransactionalRoomPrototype({roomId,storage,clock,
+  collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true,
+  requireCapacityReservation:true,requireDurableCapacity:true});
+ const r=(await first.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,roomEpoch:1,sessionId:A})).grant;
+ assert.ok((await first.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:r.reservationId})).ok);
+ assert.ok((await store.acquireFence(1)).ok);
+ const plan=[{accountId:X,sessionId:'session_recovered_0003',reservationId:'reservation_recovered_0003'}];
+ const prior=await ledger.inspect();
+ fail=true;
+ assert.equal((await store.recoverActiveCapacityEpoch(1,2,plan)).reason,'capacity-storage-unavailable');
+ assert.deepEqual(await ledger.inspect(),prior);
+ assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),true);
+ fail=false;
+ const results=await Promise.all([store.recoverActiveCapacityEpoch(1,2,plan),store.recoverActiveCapacityEpoch(1,2,plan)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ assert.equal(results.filter(r=>r.reason==='capacity-epoch-conflict').length,1);
+ assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),false);
+});
