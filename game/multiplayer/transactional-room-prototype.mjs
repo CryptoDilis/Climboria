@@ -273,6 +273,13 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!accountId)return deny('unknown-session');
    if(!lifecycle.disconnect(sessionId)||!await persist([accountId]))return fail();
    sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
+   // A later admission may carry a newer durable checkpoint after a room
+   // handoff. Never retain disconnected state as authority in fenced mode.
+   // Eviction follows the successful commit above; legacy rooms unchanged.
+   if(requireAccountFence){
+    if(!lifecycle.evictInactiveAccount(accountId))return fail();
+    revisions.delete(accountId);deathIds.delete(accountId);
+   }
    return {ok:true};
   });
  }
