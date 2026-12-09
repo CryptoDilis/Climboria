@@ -14,12 +14,13 @@ permissions:
 jobs:
   genesis:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Full compiler reproduction and all signed local evidence gates must finish.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: base/v4-local
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
@@ -50,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           forge test --fuzz-runs 256 -vv | tee "$RUNNER_TEMP/v4-genesis-tests.log"
-          grep -Eq '448 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
+          grep -Eq '479 tests passed, 0 failed, 0 skipped' "$RUNNER_TEMP/v4-genesis-tests.log"
           test "$(grep -c 'runs: 256' "$RUNNER_TEMP/v4-genesis-tests.log")" -eq 20
           for label in V4_ATOMIC_GENESIS_CALL_GAS V4_STAGED_CONSTRUCTION_CALL_GAS V4_STAGED_BINDING_CALL_GAS; do
             grep -Eq "$label: [1-9][0-9]*" "$RUNNER_TEMP/v4-genesis-tests.log"
@@ -104,12 +105,70 @@ jobs:
           V4_REVIEW_BUNDLE="$RUNNER_TEMP/v4-artifacts" \
           V4_SYNTHETIC_REVIEW_TRUST="$RUNNER_TEMP/v4-fixture-trust.json" \
           node --test scripts/review_bundle_verify.test.mjs
-      - uses: actions/upload-artifact@v4
+      - name: Regression test local receipt polling
+        run: python3 -m unittest discover -s scripts -p 'test_successor_local_receipts.py' -v
+      - name: Measure isolated consent-controller compiler size
+        run: python3 scripts/consent_controller_size_experiment.py
+      - name: Authenticate signed successor evidence with synthetic review keys
+        run: |
+          set -euo pipefail
+          V4_SUCCESSOR_EVIDENCE_DIR="$RUNNER_TEMP/v4-successor-experiment" \
+            node --test --test-reporter=tap scripts/successor_signed_evidence.test.mjs | tee "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# pass 28' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/v4-successor-experiment/signed-evidence-tests.log"
+      - name: Authenticate compact execution companion evidence
+        run: |
+          set -euo pipefail
+          export V4_COMPACT_EVIDENCE_DIR="$RUNNER_TEMP/v4-combined-governance-experiment"
+          node -e 'const r=require(process.env.V4_COMPACT_EVIDENCE_DIR+"/compact-bootstrap-execution.json");if(r.checkout!==process.argv[1])process.exit(1)' "$(git rev-parse HEAD)"
+          node --test --test-reporter=tap scripts/successor_compact_signed_evidence.test.mjs | tee "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
+          grep -Fx '# pass 20' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-signed-evidence-tests.log"
+      - name: Authenticate isolated compact distribution branch
+        run: |
+          set -euo pipefail
+          export V4_COMPACT_EVIDENCE_DIR="$RUNNER_TEMP/v4-combined-governance-experiment"
+          node --test --test-reporter=tap scripts/successor_compact_distribution_evidence.test.mjs | tee "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
+          grep -Fx '# pass 8' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-distribution-signed-evidence-tests.log"
+      - name: Authenticate isolated compact legacy branch
+        run: |
+          set -euo pipefail
+          export V4_COMPACT_EVIDENCE_DIR="$RUNNER_TEMP/v4-combined-governance-experiment"
+          node --test --test-reporter=tap scripts/successor_compact_legacy_evidence.test.mjs | tee "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# pass 8' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# fail 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+          grep -Fx '# skipped 0' "$V4_COMPACT_EVIDENCE_DIR/compact-legacy-signed-evidence-tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v4-local-successor-provenance-experiment
+          path: ${{ runner.temp }}/v4-successor-experiment/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: v4-local-combined-governance-experiment
+          path: ${{ runner.temp }}/v4-combined-governance-experiment/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v4-local-reproducible-artifacts
           path: ${{ runner.temp }}/v4-artifacts/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: v4-local-isolated-receipt-failure-evidence
+          path: |
+            ${{ runner.temp }}/v4-successor-experiment/atomic-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/reproduced-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/negative-bootstrap-receipts.json
+            ${{ runner.temp }}/v4-successor-experiment/split-provenance-receipts.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: v4-local-genesis-tests
