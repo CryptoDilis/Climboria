@@ -26,6 +26,12 @@ test("mocked approved endpoint uses only GET and ignores stale results",async()=
  n.basePriceAmount.value="0.1";const pending=n.basePriceForm.handlers.submit({preventDefault(){}});n.basePriceAmount.handlers.input();resume(new Response(JSON.stringify(response)));await pending;assert.equal(n.basePriceResult.children.length,0);
  const next=n.basePriceForm.handlers.submit({preventDefault(){}});resume(new Response(JSON.stringify(response)));await next;
  assert.ok(n.basePriceResult.children.some(x=>x.textContent==="Provider fee: 0.00015 USDC"));
+ const receiptRows=n.basePriceResult.children.filter(x=>x.textContent.startsWith("Received locally (UTC): "));
+ assert.equal(receiptRows.length,1);
+ const receiptMatch=/^Received locally \(UTC\): (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) — not a provider update time\.$/.exec(receiptRows[0].textContent);
+ assert.ok(receiptMatch);
+ assert.ok(Math.abs(Date.now()-Date.parse(receiptMatch[1]))<5000);
+
  assert.deepEqual(Object.fromEntries(new URL(urls[0]).searchParams),{chainId:"8453",sellToken:intent.sellToken,buyToken:intent.buyToken,sellAmount:"100000"});
  n.basePriceDirection.handlers.change();assert.equal(n.basePriceAmount.value,"");assert.equal(n.basePriceResult.children.length,0);
 });
