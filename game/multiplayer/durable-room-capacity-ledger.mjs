@@ -114,6 +114,44 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
    return {ok:true,roomEpoch:nextEpoch};
   })}catch{return deny('capacity-storage-unavailable')}
  }
+ // All-or-nothing successor recovery for ordinary active slots only.
+ // The trusted checkpoint adapter verifies each account in the same
+ // transaction. No committed/reserved/mixed/transfer-bound rows reclaimed.
+ async function reconcileActiveEpoch(previousEpoch,nextEpoch,plan,verifyCheckpoint){
+  if(!epochOk(previousEpoch)||!epochOk(nextEpoch)||nextEpoch!==previousEpoch+1||
+     !Array.isArray(plan)||!plan.length||plan.length>CAPACITY||typeof verifyCheckpoint!=='function')
+   return deny('invalid-capacity-epoch-recovery');
+  const requests=plan.map(p=>({accountId:p?.accountId,sessionId:p?.sessionId,reservationId:p?.reservationId}));
+  if(requests.some(p=>!idOk(p.accountId)||!idOk(p.sessionId)||!idOk(p.reservationId))||
+     ['accountId','sessionId','reservationId'].some(k=>new Set(requests.map(p=>p[k])).size!==requests.length))
+   return deny('invalid-capacity-epoch-recovery');
+  try{return await storage.transaction(async tx=>{
+   if(await tx.get(fenceKey)!==nextEpoch)return deny('room-fence-lost');
+   const row=await tx.get(key);
+   if(!validRow(row))return deny('invalid-capacity-ledger');
+   if(row.roomEpoch!==previousEpoch)return deny('capacity-epoch-conflict');
+   if(row.slots.length!==requests.length||row.slots.some(s=>s.state!=='active'||Object.hasOwn(s,'transferId')))
+    return deny('capacity-reconciliation-required');
+   const prepared=[];
+   for(const r of requests){
+    const slot=row.slots.find(s=>s.accountId===r.accountId);
+    if(!slot||row.slots.some(s=>s.sessionId===r.sessionId||s.reservationId===r.reservationId))
+     return deny('capacity-recovery-plan-conflict');
+    const prior={accountId:slot.accountId,roomId,roomEpoch:previousEpoch,sessionId:slot.sessionId,generation:slot.generation};
+    if(!await fence.checkInTransaction(tx,prior)||await verifyCheckpoint(tx,{...prior})!==true)
+     return deny('capacity-recovery-account-conflict');
+    prepared.push({prior,reservation:{...r,roomId,roomEpoch:nextEpoch}});
+   }
+   const recovered=[];
+   for(const {prior,reservation} of prepared){
+    const moved=await fence.transferInTransaction(tx,prior,{roomId,roomEpoch:nextEpoch,sessionId:reservation.sessionId});
+    if(!moved.ok)throw Error('Account recovery changed');
+    recovered.push({reservation,grant:moved.grant});
+   }
+   await tx.put(key,{...row,roomEpoch:nextEpoch,slots:recovered.map(r=>({...r.reservation,state:'reserved'}))});
+   return {ok:true,roomEpoch:nextEpoch,recovered};
+  })}catch{return deny('capacity-storage-unavailable')}
+ }
  async function inspect(){
   try{return await storage.transaction(async tx=>{
    const raw=await tx.get(key),epoch=await tx.get(fenceKey);
@@ -122,5 +160,5 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
    return {ok:true,ledger:structuredClone(raw),epochCurrent:raw.roomEpoch===epoch};
   })}catch{return deny('capacity-storage-unavailable')}
  }
- return Object.freeze({reserve,cancel,bindTransferInTransaction,canActivateInTransaction,activateInTransaction,releaseInTransaction,reconcileEmptyEpoch,inspect,reviewedForProduction:false});
+ return Object.freeze({reserve,cancel,bindTransferInTransaction,canActivateInTransaction,activateInTransaction,releaseInTransaction,reconcileEmptyEpoch,reconcileActiveEpoch,inspect,reviewedForProduction:false});
 }
