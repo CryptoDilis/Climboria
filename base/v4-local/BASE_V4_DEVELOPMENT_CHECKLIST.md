@@ -1,5 +1,5 @@
 # CLIMB Base V4 — consolidated development checklist
-Updated 2026-12-09 PHT. Scope: Base token and associated local security/custody development only. **TESTNET_NO_GO / MAINNET_NO_GO.** This is a living checklist: every subsequent checkpoint must update completed changes, precise commit/PR/CI evidence, unresolved blockers and exact next work. A checkmark means the specified local scope is verified, NOT independently audited, merged, deployed, or production-ready. Pending candidates do not count as verified.
+Updated 2026-12-10 PHT. Scope: Base token and associated local security/custody development only. **TESTNET_NO_GO / MAINNET_NO_GO.** This is a living checklist: every subsequent checkpoint must update completed changes, precise commit/PR/CI evidence, unresolved blockers and exact next work. A checkmark means the specified local scope is verified, NOT independently audited, merged, deployed, or production-ready. Pending candidates do not count as verified.
 
 Current handoff: [production acceptance index](V4_PRODUCTION_ACCEPTANCE_INDEX.md). See the most recent dated entry below for exact CI evidence and outstanding work.
 
@@ -528,3 +528,23 @@ Verified implementation checkpoint: `1d4d1867487302884c3a1cdb34425108bed3c6a0`, 
 No additional source defect established in SR-02 through SR-06 within the inspected scope. This does not establish absence of defects. Remaining engineering coverage includes the full generated controller and composed binding/authorization, all governance/staking/distribution reserve policies and their integration, complete dependency/build provenance, and the exact production-specific implementation once approved terms and chain configuration exist. No actual custody, provider, network or holder evidence has been obtained by these reviews. Independent assurance remains unfulfilled; do not mark B31 complete from maintainer review or green CI.
 
 Additional acceptance references: [owner decisions](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7540335561), [D2 dependency](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7540574244), [D1 receipt reconciliation](SUCCESSOR_TRANSACTION_QUALIFICATION.md), [B29 cutoff chronology](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7541463912), [C6/C7 calendar and funding](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7541496504). All 12 grouped requirements remain OPEN. Local checklist 40/52 (76.92%); historical 57/89 unreconciled. Next focus on defensive review coverage of remaining governance/staking/distribution policy components rather than repeating the same worksheets. No new execution, canonical contract/pin changes, real funds, merge or public deployment in this documentation checkpoint. TESTNET_NO_GO / MAINNET_NO_GO.
+
+
+### Extended maintainer review and production qualification gap — 2026-12-10 PHT
+
+Latest verified head before this record: `2f1ae92e6ce094028f28af9b01a546235942a7f0`, [CI 48339896036](https://github.com/CryptoDilis/Climboria/actions/runs/48339896036), job 148431113014 SUCCESS, actual checkout 747fb6d888249ff3af4b451ff64e74c37d62b8bc. Actual logs confirm 479 Foundry cases across 54 suites and 64 signed evidence cases (28+20+8+8), zero failed/skipped in those groups. Archive metadata recorded in SR-10; archive bytes not newly inspected.
+
+| Extended scope | Recorded disposition |
+|---|---|
+| SR-07 staking | Scoped principal/reward source and accounting evidence review; [record](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7556716689) |
+| SR-08 governance | Scoped synthetic voting, treasury and milestone policy review; [record](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7556785863) |
+| SR-09 distribution | Scoped community and marketing budget review; [record](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7557614107) |
+| SR-10 controller build | CI build qualification only; selected runtime 24,548 bytes, 28-byte static headroom; [record](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7557702536) |
+| SR-11 binding | Scoped integrated authorization evidence assessment; [record](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7557756124) |
+| Production qualification | NOT COMPLETE; local-only source and synthetic execution are not production acceptance |
+
+No new source defect was established within these scoped reviews. Do not infer absence of defects, a comprehensive generated-source review, independent audit, or production readiness. No new execution was performed during the reviews; previously verified CI and receipt evidence is reused, not counted again.
+
+Remaining engineering coverage that can proceed without real assets: actual generated controller and specialized policy source/artifact verification, complete dependency/build provenance and scope reconciliation. Production-specific design requires approved economics and calendar terms (A6/A7), authenticated migration and custody evidence (B29/B30), exact production assurance (B31), provider and funding decisions (C6/C7), network qualification and DEX readiness (D1/D2). Public-network release and finalized metadata (D3–D5) remain blocked. See [production acceptance index](V4_PRODUCTION_ACCEPTANCE_INDEX.md) for the existing requirements; this record does not modify their acceptance criteria. Owner request for assistant-led review is not independent assurance.
+
+Grouped local checklist remains 40/52 (76.92%); historical 57/89 unreconciled. Do not raise the count for repeated review of existing evidence. Next substantive engineering checkpoint should be actual generated artifact/source inspection, if available, rather than another review summary. No contract or canonical pin changes, funds, merge, or deployment. TESTNET_NO_GO / MAINNET_NO_GO.
