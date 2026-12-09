@@ -544,3 +544,39 @@ export function inspectReportedBaseStaticDenimOriginSignedOutput(expected,eviden
   baseTimeExecutionVerified:false,authenticatedCheckpointVerified:false,l1OutputCommitmentAuthenticated:false,
   receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Narrow post-Merge Ethereum execution-header layouts, not a fork schedule.
+// Field order pinned to go-ethereum@c76d4bb6f04a2720920872fa60fddb5241f33bc1
+// core/types/block.go. Unsupported later header fields fail closed.
+export function inspectReportedEthereumL1Header(header,layout){
+ const b=structuredClone(header);
+ if(!b||typeof b!=="object"||Array.isArray(b)||
+    (layout!=="20-field"&&layout!=="21-field")||
+    Object.hasOwn(b,"blockAccessListHash")||Object.hasOwn(b,"slotNumber")||
+    b.sha3Uncles!=="0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347")fail();
+ const computed=headerHash(b,layout);
+ if(b.hash!==computed)fail();
+ return Object.freeze({reportedEthereumL1HeaderHashMatches:true,reportedEthereumL1HeaderLayout:layout,
+  reportedEthereumL1HeaderHash:computed,reportedEthereumL1ParentHash:b.parentHash,
+  reportedEthereumL1Number:b.number,reportedEthereumL1Timestamp:b.timestamp,reportedEthereumL1StateRoot:b.stateRoot,
+  l1HeaderForkVerified:false,l1HeaderAuthenticated:false,l1OriginAuthenticated:false,
+  l1OriginParentLinkAuthenticated:false,l1StateRootAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
+
+// Bind the L1 origin named by the committed L1-info deposit to a separately
+// reported execution header. Hash agreement does not establish canonicality.
+export function inspectReportedDenimL1OriginHeader(entry,l1Header,l1Layout){
+ const s=structuredClone({entry,l1Header,l1Layout}),e=s.entry;
+ if(!e||typeof e!=="object"||Array.isArray(e))fail();
+ const protocol=inspectReportedBaseStaticDenimProtocolDeposits(e.header,e.l1InfoRaw,e.l1InfoProof,e.rawTransaction,e.proof);
+ const l1=inspectReportedEthereumL1Header(s.l1Header,s.l1Layout);
+ if(l1.reportedEthereumL1HeaderHash!==protocol.reportedL1OriginHash||
+    l1.reportedEthereumL1Number!==protocol.reportedL1OriginNumber||
+    l1.reportedEthereumL1Timestamp!==protocol.reportedL1OriginTimestamp)fail();
+ return Object.freeze({...protocol,...l1,reportedDenimL1OriginHeaderMatches:true,
+  l1HeaderAuthenticated:false,l1OriginAuthenticated:false,l1OriginParentLinkAuthenticated:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
