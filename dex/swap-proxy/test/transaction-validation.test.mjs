@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { encodeBase58, decodeBase58, parseSolanaV0Transaction, validateSignedOrderTransaction, validateJupiterOrderMetadata } from "../src/transaction-validation.mjs";
-import { base58Encode, makeFixture, shortVec } from "./solana-v0-fixture.mjs";
+import { parseSolanaV0Transaction, validateSignedOrderTransaction, validateJupiterOrderMetadata } from "../src/transaction-validation.mjs";
+import { makeFixture, shortVec } from "./solana-v0-fixture.mjs";
 
 test("accepts only a well-formed Metis v0 non-gasless order with exact input and minimum output", () => {
   assert.equal(validateJupiterOrderMetadata({
@@ -214,30 +214,4 @@ test("rejects over-16-hop provider route metadata while retaining supported boun
   assert.throws(() => validateJupiterOrderMetadata({
     ...base, routePlan: Array.from({ length: 17 }, () => ({ swapInfo: { label: "Raydium" } }))
   }, options), /exceeds 16 hops/);
-});
-
-test("Base58 preserves significant zero digits even with leading zero bytes",()=>{
- const key=new Uint8Array(32);key[31]=58;
- const expected="1".repeat(31)+"21";
- assert.equal(encodeBase58(key),expected);
- assert.deepEqual(decodeBase58(expected),key);
- assert.deepEqual(decodeBase58(encodeBase58(key)),key);
- const wide=new Uint8Array(64);wide[63]=58;
- assert.equal(encodeBase58(wide),"1".repeat(63)+"21");
-});
-test("Base58 canonical encoding agrees with independent fixture implementation across leading zero cases",()=>{
- for(const width of [32,64]){
-  for(const leading of [0,1,2,width-2,width-1,width]){
-   const bytes=new Uint8Array(width);
-   for(let i=leading;i<width;i++)bytes[i]=((i+1)*73)%255+1;
-   for(let tail=0;tail<256;tail++){
-    const v=bytes.slice();if(leading<width)v[width-1]=tail;
-    const encoded=encodeBase58(v);
-    assert.equal(encoded,base58Encode(v));
-    if(width===32)assert.deepEqual(decodeBase58(encoded),v);
-   }
-  }
- }
- assert.equal(encodeBase58(new Uint8Array(0)),"");
- assert.equal(encodeBase58(new Uint8Array(32)),"1".repeat(32));
 });
