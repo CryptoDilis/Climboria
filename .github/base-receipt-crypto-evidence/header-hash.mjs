@@ -616,3 +616,26 @@ export function inspectReportedDenimL1OriginHeaderAncestry(entries,endpoint,l1He
   l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Bind the full reported L1 origin header chain to the same signed output
+// evidence. This is not an Ethereum finality or execution verifier.
+export function inspectReportedDenimL1HeaderSignedOutput(expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output,l1Headers){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129||
+    !Array.isArray(l1Headers)||l1Headers.length<1||l1Headers.length>entries.length)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output,l1Headers});
+ const signed=inspectReportedBaseStaticDenimOriginSignedOutput(s.expected,s.evidence,s.rawTransaction,s.transactionProof,s.receiptProof,s.entries,s.output);
+ const l1=inspectReportedDenimL1OriginHeaderAncestry(s.entries,s.evidence.finalizedBlock,s.l1Headers);
+ if(l1.reportedAncestryStartHash!==signed.computedHeaderHash||
+    l1.reportedAncestryEndpointHash!==signed.reportedOutputBlockHash||
+    l1.reportedAncestryDistance!==signed.reportedAncestryDistance||
+    l1.reportedStartL1OriginHash!==signed.reportedStartL1OriginHash||
+    l1.reportedEndpointL1OriginHash!==signed.reportedEndpointL1OriginHash||
+    l1.reportedL1OriginTransitionCount!==signed.reportedL1OriginTransitionCount||
+    l1.reportedL1ParentLinksChecked!==signed.reportedL1OriginTransitionCount)fail();
+ return Object.freeze({...signed,...l1,reportedDenimL1HeaderSignedOutputMatches:true,
+  l1HeaderForkVerified:false,l1HeaderAuthenticated:false,l1StateRootAuthenticated:false,
+  l1OriginParentLinkAuthenticated:false,l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  baseTimeExecutionVerified:false,l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
