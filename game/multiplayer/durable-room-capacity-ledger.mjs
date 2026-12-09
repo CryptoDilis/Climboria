@@ -98,6 +98,22 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
  function activateInTransaction(tx,identity,grant,transferId=null){return transitionInTransaction(tx,identity,grant,true,transferId)}
  function canActivateInTransaction(tx,identity,grant,transferId=null){return transitionInTransaction(tx,identity,grant,true,transferId,true)}
  function releaseInTransaction(tx,identity,grant){return transitionInTransaction(tx,identity,grant,false)}
+ // Explicit empty-ledger recovery only. The current room fence must already
+ // be the immediate successor. Never discard or migrate any slot here.
+ async function reconcileEmptyEpoch(previousEpoch,nextEpoch){
+  if(!epochOk(previousEpoch)||!epochOk(nextEpoch)||nextEpoch!==previousEpoch+1)
+   return deny('invalid-capacity-epoch-recovery');
+  try{return await storage.transaction(async tx=>{
+   if(await tx.get(fenceKey)!==nextEpoch)return deny('room-fence-lost');
+   const row=await tx.get(key);
+   if(row===undefined)return deny('capacity-ledger-not-found');
+   if(!validRow(row))return deny('invalid-capacity-ledger');
+   if(row.roomEpoch!==previousEpoch)return deny('capacity-epoch-conflict');
+   if(row.slots.length!==0)return deny('capacity-reconciliation-required');
+   await tx.put(key,{...row,roomEpoch:nextEpoch});
+   return {ok:true,roomEpoch:nextEpoch};
+  })}catch{return deny('capacity-storage-unavailable')}
+ }
  async function inspect(){
   try{return await storage.transaction(async tx=>{
    const raw=await tx.get(key),epoch=await tx.get(fenceKey);
@@ -106,5 +122,5 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
    return {ok:true,ledger:structuredClone(raw),epochCurrent:raw.roomEpoch===epoch};
   })}catch{return deny('capacity-storage-unavailable')}
  }
- return Object.freeze({reserve,cancel,bindTransferInTransaction,canActivateInTransaction,activateInTransaction,releaseInTransaction,inspect,reviewedForProduction:false});
+ return Object.freeze({reserve,cancel,bindTransferInTransaction,canActivateInTransaction,activateInTransaction,releaseInTransaction,reconcileEmptyEpoch,inspect,reviewedForProduction:false});
 }
