@@ -49,7 +49,9 @@ export function mountPrivateFishingPanel({root,transport,onClose=()=>{},renderVi
    prop(meter,'hidden',!projection);prop(meter,'value',projection?.stamina??0);
   }
   const c=v.catchResult;
-  text(result,v.error??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
+  const errorText=v.error==='unverified-fishing-contact'?
+   (v.movement&&!v.position?'Cast denied — checking your position.':'Cast denied — check your position and cast again.'):v.error;
+  text(result,errorText??(c?.pending?'Catch pending':c?'Received '+c.itemId:'—'));
   // Preserve focus during queued/pending actions; disabled focused elements can
   // emit focusout and cancel the very action that disabled them.
   for(const [id,button] of buttons){
