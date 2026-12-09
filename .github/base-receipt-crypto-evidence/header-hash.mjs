@@ -474,3 +474,23 @@ export function inspectReportedBaseStaticDenimProtocolAncestry(entries,endpoint)
   receiptInclusionProofVerified:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Strict composition, separate from the older metadata-only diagnostic.
+// Both paths consume the same detached snapshot of the reported evidence.
+export function inspectReportedBaseStaticDenimProtocolSignedOutput(expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129)fail();
+ const s=structuredClone({expected,evidence,rawTransaction,transactionProof,receiptProof,entries,output});
+ const signed=inspectReportedBaseStaticDenimSignedOutput(s.expected,s.evidence,s.rawTransaction,s.transactionProof,s.receiptProof,s.entries,s.output);
+ const protocol=inspectReportedBaseStaticDenimProtocolAncestry(s.entries,s.evidence.finalizedBlock);
+ if(protocol.reportedAncestryStartHash!==signed.computedHeaderHash||
+    protocol.reportedAncestryEndpointHash!==signed.reportedOutputBlockHash||
+    protocol.reportedAncestryDistance!==signed.reportedAncestryDistance||
+    protocol.reportedProtocolHeaderCount!==s.entries.length)fail();
+ return Object.freeze({...signed,...protocol,reportedStaticDenimProtocolSignedOutputMatches:true,
+  l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,l1InfoExecutionVerified:false,l1DerivationVerified:false,
+  effectiveForkActivationVerified:false,baseTimeExecutionVerified:false,daFootprintVerified:false,baseFeeTransitionVerified:false,
+  outputRootVersionVerified:false,l1OutputCommitmentAuthenticated:false,messagePasserDeploymentVerified:false,
+  authenticatedCheckpointVerified:false,headerForkVerified:false,receiptHeaderAuthenticated:false,receiptFinalityVerified:false,
+  transactionSignatureVerified:false,transactionSenderRecovered:false,transactionInclusionProofVerified:false,receiptInclusionProofVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,providerIndependenceVerified:false,executionReady:false,executable:false});
+}
