@@ -331,7 +331,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  // terrain verification must be supplied by a trusted read-only coordinator;
  // it must not reenter the room queue or perform network side effects.
  // Destination admission is separate; no automatic retry after uncertainty.
- function handoffTo(sessionId,{destination,position,verifyHandoff,allowReciprocalReturn=false}={}){
+ function handoffTo(sessionId,{destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null}={}){
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
   return enqueue(async()=>{
@@ -339,7 +339,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
       !Number.isSafeInteger(next.roomEpoch)||next.roomEpoch<1||!idOk(next.sessionId)||
       !spawn||!['x','y','z'].every(k=>Number.isFinite(spawn[k])&&Math.abs(spawn[k])<50000)||
-      typeof verifyHandoff!=='function'||typeof allowReciprocalReturn!=='boolean')return deny('invalid-handoff');
+      typeof verifyHandoff!=='function'||typeof allowReciprocalReturn!=='boolean'||(transferId!==null&&!idOk(transferId)))return deny('invalid-handoff');
    const accountId=sessions.get(sessionId),grant=grants.get(accountId);
    if(!accountId||!grant)return deny('unknown-session');
    const current=snapshot(sessionId);
@@ -350,8 +350,8 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!lifecycle.evictInactiveAccount(accountId))return fail();
    revisions.delete(accountId);deathIds.delete(accountId);
    const result=await store.handoff({accountGrant:grant,expectedRevision,destination:next,
-    position:spawn,verifyHandoff,allowReciprocalReturn});
-   if(!result.ok)return {ok:false,reason:'handoff-recovery-required',sourceDetached:true};
+    position:spawn,verifyHandoff,allowReciprocalReturn,transferId});
+   if(!result.ok)return {ok:false,reason:'handoff-recovery-required',sourceDetached:true,...(transferId===null?{}:{transferId})};
    return {...result,sourceDetached:true,destinationAdmissionRequired:true};
   });
  }
