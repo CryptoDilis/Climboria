@@ -1336,3 +1336,41 @@ test("strict v2 fixture rejects malformed JSON, nonstring and oversized input",(
  assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(null));
  assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(" ".repeat(8*1024*1024+1)));
 });
+
+import {computeReportedOrderedTransactionRoot,inspectReportedDenimBlockTransactions} from "./header-hash.mjs";
+test("ordered root reconstructs empty and single-value canonical RLP keys",()=>{
+ assert.equal(computeReportedOrderedTransactionRoot([]),rawHex(digest(encode(Buffer.alloc(0)))));
+ const value=Buffer.from([2,3,4]);
+ assert.equal(computeReportedOrderedTransactionRoot([rawHex(value)]),rawHex(digest(encode([Buffer.from([0x20,0x80]),value]))));
+});
+test("ordered root embeds short child nodes as RLP lists, not byte strings",()=>{
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=[Buffer.from([0x30]),Buffer.from([2])];
+ branch[0]=[Buffer.from([0x31]),Buffer.from([3])];
+ assert.equal(computeReportedOrderedTransactionRoot(["0x02","0x03"]),rawHex(digest(encode(branch))));
+});
+test("ordered root matches independent two-deposit and three-transaction fixtures",()=>{
+ const x=l1HeaderSignedFixture(),first=x.entries[0];
+ const raw=[first.l1InfoRaw,first.rawTransaction,x.raw];
+ const r=inspectReportedDenimBlockTransactions(first,raw);
+ assert.equal(r.reportedCompleteOrderedTransactionRootMatches,true);
+ assert.equal(r.computedOrderedTransactionRoot,first.header.transactionsRoot);
+ assert.equal(r.reportedOrderedTransactionCount,3);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","transactionExecutionVerified","transactionInclusionProofVerified","l1OriginAuthenticated","baseTimeExecutionVerified","effectiveForkActivationVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+ const second=x.entries[1];
+ assert.equal(inspectReportedDenimBlockTransactions(second,[second.l1InfoRaw,second.rawTransaction]).reportedOrderedTransactionCount,2);
+});
+for(const [name,mutate] of [
+ ["missing user transaction",a=>a.pop()],
+ ["extra transaction",a=>a.push("0x01")],
+ ["swapped reserved deposits",a=>[a[0],a[1]]=[a[1],a[0]]],
+ ["different user bytes",a=>a[2]="0x01"],
+ ["sparse list",a=>delete a[2]]
+])test("ordered Denim export rejects "+name,()=>{
+ const x=l1HeaderSignedFixture(),e=x.entries[0],raw=[e.l1InfoRaw,e.rawTransaction,x.raw];mutate(raw);
+ assert.throws(()=>inspectReportedDenimBlockTransactions(e,raw),/Invalid reported Base header/);
+});
+test("ordered transaction root rejects invalid and oversized opaque values",()=>{
+ for(const raw of [null,["0x"],["0x0"],["0xAB"],Array(4097).fill("0x01"),["0x"+"ab".repeat(1024*1024+1)],Array(9).fill("0x"+"ab".repeat(1024*1024))])assert.throws(()=>computeReportedOrderedTransactionRoot(raw),/Invalid reported Base header/);
+});
