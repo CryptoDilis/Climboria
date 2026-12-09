@@ -244,7 +244,32 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    validEpoch(row.sourceRevision)&&validEpoch(row.sourceGeneration)&&validEpoch(row.destinationRevision)&&
    tick(row.committedAtMs)&&g?.accountId===id&&idOk(g.sessionId)&&
    typeof g.roomId==='string'&&g.roomId.length>0&&g.roomId.length<=128&&g.roomId!==row.sourceRoomId&&
-   validEpoch(g.roomEpoch)&&validEpoch(g.generation)&&g.generation===row.sourceGeneration+1;
+   validEpoch(g.roomEpoch)&&validEpoch(g.generation)&&g.generation===row.sourceGeneration+1&&
+   (Object.hasOwn(row,'admissionRevision')||Object.hasOwn(row,'admittedAtMs')?
+    validEpoch(row.admissionRevision)&&row.admissionRevision===row.destinationRevision+1&&
+    tick(row.admittedAtMs)&&row.admittedAtMs>=row.committedAtMs:true);
+ }
+ // Trusted room adapter only. The receipt must match the exact destination
+ // grant and original transferred checkpoint revision. Called inside the
+ // admission checkpoint transaction; false requires rollback by the caller.
+ async function pendingAdmissionInTransaction(tx,grant,transferId,expectedRevision){
+  if(!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!idOk(transferId)||
+     !validEpoch(expectedRevision)||expectedRevision>=Number.MAX_SAFE_INTEGER)return false;
+  const row=await tx.get(receiptKey(grant.accountId)),g=row?.destinationGrant;
+  if(!validReceipt(row,grant.accountId)||row.transferId!==transferId||
+     Object.hasOwn(row,'admissionRevision')||row.destinationRevision!==expectedRevision||
+     g.roomId!==grant.roomId||g.sessionId!==grant.sessionId||g.roomEpoch!==grant.roomEpoch||g.generation!==grant.generation)
+   return false;
+  return await verifyFence(tx,grant.roomEpoch)&&await accountFence.checkInTransaction(tx,grant);
+ }
+ async function recordAdmissionInTransaction(tx,grant,transferId,expectedRevision){
+  if(!await pendingAdmissionInTransaction(tx,grant,transferId,expectedRevision))return false;
+  const now=clock(),row=await tx.get(receiptKey(grant.accountId));
+  if(!tick(now)||now<row.committedAtMs)return false;
+  const stored=read(await tx.get(key(grant.accountId)),grant.accountId,now);
+  if(!stored.ok||!stored.checkpoint||stored.revision!==expectedRevision+1)return false;
+  await tx.put(receiptKey(grant.accountId),{...row,admissionRevision:stored.revision,admittedAtMs:now});
+  return true;
  }
  // Trusted coordinator recovery read only. A receipt is historical evidence
  // of storage commit, not proof of current ownership or destination admission.
@@ -259,8 +284,9 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    const g=copyGrant(row.destinationGrant);
    const ownershipCurrent=await accountFence.checkInTransaction(tx,g)&&
     await tx.get('game:combat:fence:v1:'+encodeURIComponent(g.roomId))===g.roomEpoch;
-   return {ok:true,receipt:structuredClone(row),ownershipCurrent,destinationAdmissionConfirmed:false};
+   return {ok:true,receipt:structuredClone(row),ownershipCurrent,
+    destinationAdmissionCheckpointCommitted:Object.hasOwn(row,'admissionRevision'),destinationAdmissionConfirmed:false};
   })}catch{return invalid('handoff-receipt-unavailable')}
  }
- return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect,handoff,readHandoffReceipt});
+ return Object.freeze({load,saveBatch,acquireFence,checkFence,runAccountEffect,handoff,readHandoffReceipt,pendingAdmissionInTransaction,recordAdmissionInTransaction});
 }
