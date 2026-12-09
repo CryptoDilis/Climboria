@@ -2,6 +2,8 @@
 // A separate verified deployment must explicitly enable this preview.
 export const BASE_PRICE_PREVIEW_ENABLED=false;
 export const BASE_PRICE_PREVIEW_ENDPOINT=null;
+// Local display lifetime only; not provider validity or a firm quote deadline.
+export const BASE_PRICE_PREVIEW_MAX_AGE_MS=30000;
 export const VERIFIED_BASE_PRICE_ENDPOINT="https://base-price.climboria.fun/v1/base/indicative-price";
 export const BASE_PRICE_HEALTH_ENDPOINT="https://base-price.climboria.fun/health";
 export function isPublicPricingReady(data){
@@ -58,7 +60,7 @@ export function previewLabels(intent,data){
  rows.push(["Reported network fee",data.reportedNetworkFee==null?"Unavailable":formatBasePreviewAmount(data.reportedNetworkFee,18)+" ETH (estimate)"]);
  return rows;
 }
-export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE_PREVIEW_ENABLED,endpoint=BASE_PRICE_PREVIEW_ENDPOINT,fetchImpl=(url,options)=>globalThis.fetch(url,options),healthGated=false}={}){
+export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE_PREVIEW_ENABLED,endpoint=BASE_PRICE_PREVIEW_ENDPOINT,fetchImpl=(url,options)=>globalThis.fetch(url,options),healthGated=false,now=()=>Date.now()}={}){
  const form=doc.getElementById("basePriceForm"),direction=doc.getElementById("basePriceDirection"),amount=doc.getElementById("basePriceAmount"),status=doc.getElementById("basePriceStatus"),result=doc.getElementById("basePriceResult"),button=doc.getElementById("basePriceSubmit");
  if(!form||!direction||!amount||!status||!result||!button)return;
  let url=null;
@@ -69,6 +71,22 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
  const check=doc.getElementById("basePriceAvailability");
  const healthMode=healthGated===true&&Boolean(check);
  let healthReady=false,healthCheck=null,current;
+ const view=doc.defaultView;
+ let displayed=null,expiryTimer=null;
+ const clearExpiry=()=>{if(expiryTimer!==null)view?.clearTimeout(expiryTimer);expiryTimer=null;displayed=null;};
+ const expire=expected=>{
+  if(displayed!==expected)return;
+  clearExpiry();result.replaceChildren();
+  status.textContent="Local estimate is over 30 seconds old. Request a fresh indicative price manually.";
+ };
+ const checkExpiry=()=>{
+  if(!displayed)return;
+  const age=now()-displayed.receivedAt;
+  if(age<0||age>=BASE_PRICE_PREVIEW_MAX_AGE_MS)expire(displayed);
+ };
+ doc.addEventListener?.("visibilitychange",()=>{if(doc.visibilityState==="visible")checkExpiry();});
+ view?.addEventListener("focus",checkExpiry);
+ view?.addEventListener("pageshow",checkExpiry);
  // DEX has no Swap network selector; the shared preview remains available there.
  const active=()=>{const chain=doc.documentElement?.dataset?.climboriaSwapNetwork;return chain===undefined||chain==="base";};
  const available=()=>active()&&Boolean(url)&&(!healthMode||healthReady);
@@ -82,7 +100,7 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
   return isPublicPricingReady(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
  };
  if(healthMode)url=new URL(VERIFIED_BASE_PRICE_ENDPOINT);
- const clear=()=>{current?.abort();current=null;result.replaceChildren();button.disabled=!available()||Boolean(healthCheck);status.textContent=available()?"Indicative estimates only. No wallet required.":"Pricing preview is not active. Live provider configuration is pending.";};
+ const clear=()=>{clearExpiry();current?.abort();current=null;result.replaceChildren();button.disabled=!available()||Boolean(healthCheck);status.textContent=available()?"Indicative estimates only. No wallet required.":"Pricing preview is not active. Live provider configuration is pending.";};
  let wasActive=active();
  function syncNetwork(){
   const selected=active();
@@ -134,7 +152,10 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
    if(current!==controller||controller.signal.aborted||!active())return;
    for(const [label,value] of rows){const row=doc.createElement("p");row.textContent=label+": "+value;result.append(row);}
    // Local receipt time is not a provider timestamp or proof of quote validity.
-   const receipt=doc.createElement("p");receipt.textContent="Received locally (UTC): "+new Date().toISOString()+" — not a provider update time.";result.append(receipt);
+   const snapshot={receivedAt:now()};
+   const receipt=doc.createElement("p");receipt.textContent="Received locally (UTC): "+new Date(snapshot.receivedAt).toISOString()+" — not a provider update time.";result.append(receipt);
+   displayed=snapshot;
+   if(view)expiryTimer=view.setTimeout(()=>expire(snapshot),BASE_PRICE_PREVIEW_MAX_AGE_MS);
    status.textContent="Indicative provider estimate only. Not a firm quote, approval or trade.";
   }catch{if(current===controller&&!controller.signal.aborted)status.textContent="Indicative pricing unavailable. No transaction prepared.";}
   finally{if(current===controller){current=null;button.disabled=!available();}}
