@@ -401,3 +401,43 @@ test('reciprocal return rollback preserves original tombstone and current author
  fail=false;
  assert.ok((await target.handoff(back)).ok);
 });
+
+test('latest durable transfer receipt survives store recreation without claiming destination admission',async()=>{
+ const {source,target,storage,grant,epoch,targetEpoch,request}=await handoffFixture();
+ const transferId='transfer_fixture_0001';
+ const moved=await source.handoff({...request,transferId});
+ assert.ok(moved.ok);
+ const restarted=createCombatCheckpointStore({storage,roomId,clock:()=>nowMs,requireAccountFence:true});
+ const result=await restarted.readHandoffReceipt(A,transferId);
+ assert.ok(result.ok);assert.equal(result.ownershipCurrent,true);
+ assert.equal(result.destinationAdmissionConfirmed,false);
+ assert.deepEqual(result.receipt.destinationGrant,moved.grant);
+ assert.equal(result.receipt.sourceRevision,1);
+ assert.equal(result.receipt.destinationRevision,moved.revision);
+ assert.equal((await restarted.handoff({...request,transferId})).reason,'handoff-already-recorded');
+ assert.equal((await restarted.readHandoffReceipt(B,transferId)).reason,'handoff-receipt-not-found');
+ assert.equal((await target.readHandoffReceipt(A,transferId)).reason,'handoff-receipt-not-found');
+ const back={accountGrant:moved.grant,expectedRevision:1,destination:{roomId,roomEpoch:epoch,sessionId:grant.sessionId},
+  position:request.position,verifyHandoff:async()=>true,allowReciprocalReturn:true,transferId:'transfer_fixture_0002'};
+ assert.ok((await target.handoff(back)).ok);
+ assert.equal((await restarted.readHandoffReceipt(A,transferId)).reason,'handoff-receipt-not-found');
+ assert.ok((await target.readHandoffReceipt(A,back.transferId)).ok);
+});
+test('receipt write failure aborts checkpoint retirement and ownership transfer together',async()=>{
+ let fail=false;
+ const {source,target,storage,grant,epoch,request}=await handoffFixture(key=>fail&&key.startsWith('game:combat:handoff-receipt:'));
+ const transferId='transfer_fixture_0003';
+ fail=true;
+ assert.equal((await source.handoff({...request,transferId})).reason,'handoff-unavailable');
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).revision,1);
+ assert.equal((await source.readHandoffReceipt(A,transferId)).reason,'handoff-receipt-not-found');
+ assert.equal(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(request.destination.roomId)+':'+A)),undefined);
+ fail=false;
+ assert.ok((await source.handoff({...request,transferId})).ok);
+ assert.ok((await source.readHandoffReceipt(A,transferId)).ok);
+ await target.acquireFence(1);
+ const historical=await source.readHandoffReceipt(A,transferId);
+ assert.ok(historical.ok);
+ assert.equal(historical.ownershipCurrent,false);
+ assert.equal(historical.destinationAdmissionConfirmed,false);
+});
