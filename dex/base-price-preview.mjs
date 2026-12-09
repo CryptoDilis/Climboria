@@ -133,6 +133,8 @@ export function initBasePricePreview(doc=globalThis.document,{enabled=BASE_PRICE
    const rows=previewLabels(intent,JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
    if(current!==controller||controller.signal.aborted||!active())return;
    for(const [label,value] of rows){const row=doc.createElement("p");row.textContent=label+": "+value;result.append(row);}
+   // Local receipt time is not a provider timestamp or proof of quote validity.
+   const receipt=doc.createElement("p");receipt.textContent="Received locally (UTC): "+new Date().toISOString()+" — not a provider update time.";result.append(receipt);
    status.textContent="Indicative provider estimate only. Not a firm quote, approval or trade.";
   }catch{if(current===controller&&!controller.signal.aborted)status.textContent="Indicative pricing unavailable. No transaction prepared.";}
   finally{if(current===controller){current=null;button.disabled=!available();}}
