@@ -6,6 +6,7 @@
  * revalidate saved ground and collision before allowing the player to return.
  */
 import {createCrossRoomAccountFence} from './cross-room-account-fence.mjs';
+import {createDurableRoomCapacityLedger} from './durable-room-capacity-ledger.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const tick=n=>Number.isSafeInteger(n)&&n>=0;
 const point=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<50000);
@@ -187,21 +188,23 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    validRoom(g.roomId)&&idOk(g.sessionId)&&validEpoch(g.roomEpoch)&&validEpoch(g.generation)&&
    validEpoch(row.sourceRevision)&&row.sourceRevision<Number.MAX_SAFE_INTEGER&&
    d&&validRoom(d.roomId)&&d.roomId!==g.roomId&&validEpoch(d.roomEpoch)&&idOk(d.sessionId)&&
-   point(row.position)&&typeof row.allowReciprocalReturn==='boolean'&&tick(row.preparedAtMs)&&
+   point(row.position)&&typeof row.allowReciprocalReturn==='boolean'&&
+   (row.destinationReservationId===undefined||row.destinationReservationId===null||idOk(row.destinationReservationId))&&tick(row.preparedAtMs)&&
    (row.status==='prepared'?!Object.hasOwn(row,'resolvedAtMs'):
     tick(row.resolvedAtMs)&&row.resolvedAtMs>=row.preparedAtMs);
  }
- function matchesIntent(row,grant,transferId,revision,destination,position,allowReciprocalReturn){
+ function matchesIntent(row,grant,transferId,revision,destination,position,allowReciprocalReturn,destinationReservationId){
   return row.status==='prepared'&&row.transferId===transferId&&sameGrant(row.sourceGrant,grant)&&
    row.sourceRevision===revision&&sameDestination(row.destination,destination)&&
-   samePoint(row.position,position)&&row.allowReciprocalReturn===allowReciprocalReturn;
+   samePoint(row.position,position)&&row.allowReciprocalReturn===allowReciprocalReturn&&
+   (row.destinationReservationId??null)===destinationReservationId;
  }
- async function prepareHandoffInTransaction(tx,{accountGrant,transferId,sourceRevision,destination,position,allowReciprocalReturn=false}={}){
+ async function prepareHandoffInTransaction(tx,{accountGrant,transferId,sourceRevision,destination,position,allowReciprocalReturn=false,destinationReservationId=null}={}){
   const grant=copyGrant(accountGrant),now=clock();
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
   const row={version:1,accountId:grant?.accountId,transferId,status:'prepared',sourceGrant:grant,
-   sourceRevision,destination:next,position:spawn,allowReciprocalReturn,preparedAtMs:now};
+   sourceRevision,destination:next,position:spawn,allowReciprocalReturn,destinationReservationId,preparedAtMs:now};
   if(!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validIntent(row,grant.accountId))return false;
   const id=grant.accountId,previous=await tx.get(intentKey(id)),receipt=await tx.get(receiptKey(id));
   if(previous!==undefined&&(!validIntent(previous,id)||previous.status==='prepared'||
@@ -253,11 +256,11 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
  // Both room fences and all account state must share this transaction store.
  // Reciprocal return requires the exact retirement generation from the
  // current source room; multi-hop and post-recovery returns remain denied.
- async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null,requirePreparedIntent=false}={}){
+ async function handoff({accountGrant,expectedRevision,destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null,requirePreparedIntent=false,destinationReservationId=null}={}){
   const now=clock(),grant=copyGrant(accountGrant);
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
-  if(typeof requirePreparedIntent!=='boolean'||(requirePreparedIntent&&!idOk(transferId))||(transferId!==null&&!idOk(transferId))||typeof allowReciprocalReturn!=='boolean'||!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
+  if((destinationReservationId!==null&&(!idOk(destinationReservationId)||!idOk(transferId)||!requirePreparedIntent))||typeof requirePreparedIntent!=='boolean'||(requirePreparedIntent&&!idOk(transferId))||(transferId!==null&&!idOk(transferId))||typeof allowReciprocalReturn!=='boolean'||!accountFence||!grant||!idOk(grant.accountId)||grant.roomId!==roomId||!validEpoch(grant.roomEpoch)||
      !Number.isSafeInteger(expectedRevision)||expectedRevision<1||expectedRevision>=Number.MAX_SAFE_INTEGER||
      !next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
      !validEpoch(next.roomEpoch)||!idOk(next.sessionId)||!point(spawn)||!tick(now)||typeof verifyHandoff!=='function')
@@ -277,7 +280,7 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
    if(intent!==undefined&&!validIntent(intent,accountId))return invalid('invalid-handoff-intent');
    const prepared=intent?.status==='prepared';
    if((requirePreparedIntent||prepared)&&(!prepared||
-      !matchesIntent(intent,grant,transferId,expectedRevision,next,spawn,allowReciprocalReturn)||
+      !matchesIntent(intent,grant,transferId,expectedRevision,next,spawn,allowReciprocalReturn,destinationReservationId)||
       now<intent.preparedAtMs))return invalid('handoff-intent-conflict');
    if(intent&&!prepared&&intent.transferId===transferId)return invalid('handoff-intent-conflict');
    if(!await verifyFence(tx,grant.roomEpoch)||await tx.get(destinationFence)!==next.roomEpoch)return invalid('room-fence-lost');
@@ -310,6 +313,13 @@ export function createCombatCheckpointStore({storage,roomId,clock=()=>Date.now()
       JSON.stringify(await tx.get(intentKey(accountId)))!==JSON.stringify(intent))throw Error('Handoff state changed');
    const moved=await accountFence.transferInTransaction(tx,grant,next);
    if(!moved.ok)throw Error('Handoff ownership changed');
+   // A durable destination ledger must not be bypassed via the legacy path.
+   const destinationLedgerKey='game:room-capacity:v1:'+encodeURIComponent(next.roomId);
+   if(destinationReservationId!==null||await tx.get(destinationLedgerKey)!==undefined){
+    const ledger=createDurableRoomCapacityLedger({storage,roomId:next.roomId});
+    if(!await ledger.bindTransferInTransaction(tx,{...next,accountId,reservationId:destinationReservationId},moved.grant,transferId))
+     throw Error('Destination capacity reservation changed');
+   }
    await tx.put(destinationKey,{revision:destinationRevision,checkpoint:migrated});
    // A retired source row must never decode as a playable checkpoint.
    await tx.put(key(accountId),{revision:expectedRevision+1,transferredTo:next.roomId,generation:moved.grant.generation});
