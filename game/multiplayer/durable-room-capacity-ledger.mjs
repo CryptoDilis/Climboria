@@ -23,7 +23,9 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
  const validRow=row=>!!row&&row.version===1&&row.roomId===roomId&&epochOk(row.roomEpoch)&&
   Array.isArray(row.slots)&&row.slots.length<=CAPACITY&&
   row.slots.every(r=>validIdentity(r)&&r.roomEpoch===row.roomEpoch&&
-   (r.state==='reserved'&&!Object.hasOwn(r,'generation')||r.state==='active'&&epochOk(r.generation)))&&
+   (r.state==='reserved'&&!Object.hasOwn(r,'generation')&&!Object.hasOwn(r,'transferId')||
+    r.state==='committed'&&epochOk(r.generation)&&idOk(r.transferId)||
+    r.state==='active'&&epochOk(r.generation)&&(!Object.hasOwn(r,'transferId')||idOk(r.transferId))))&&
   ['reservationId','accountId','sessionId'].every(k=>new Set(row.slots.map(r=>r[k])).size===row.slots.length);
  async function read(tx,epoch){
   if(!epochOk(epoch)||await tx.get(fenceKey)!==epoch)return deny('room-fence-lost');
@@ -60,7 +62,7 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
    return {ok:true};
   })}catch{return deny('capacity-storage-unavailable')}
  }
- async function transitionInTransaction(tx,identity,accountGrant,activate){
+ async function transitionInTransaction(tx,identity,accountGrant,activate,transferId=null,readOnly=false){
   const r=copy(identity),g=accountGrant&&{accountId:accountGrant.accountId,sessionId:accountGrant.sessionId,
    roomId:accountGrant.roomId,roomEpoch:accountGrant.roomEpoch,generation:accountGrant.generation};
   if(!validIdentity(r)||!g||!epochOk(g.generation)||
@@ -68,16 +70,33 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
   const loaded=await read(tx,r.roomEpoch);
   if(!loaded.ok||!await fence.checkInTransaction(tx,g))return false;
   const {row}=loaded,i=row.slots.findIndex(s=>same(s,r)&&
-   (activate?s.state==='reserved':s.state==='active'&&s.generation===g.generation));
+   (activate?(transferId===null?s.state==='reserved':s.state==='committed'&&s.transferId===transferId&&s.generation===g.generation):
+    s.state==='active'&&s.generation===g.generation));
   if(i<0)return false;
+  if(readOnly)return true;
   const slots=activate?row.slots.map((s,j)=>i===j?{...s,state:'active',generation:g.generation}:s):
    row.slots.filter((_,j)=>i!==j);
   await write(tx,row,slots);
   return true;
  }
+ // Called only within the ownership/checkpoint transfer transaction, after
+ // the exact destination grant has been staged. Committed slots cannot be
+ // cancelled by the ordinary reservation cancellation path.
+ async function bindTransferInTransaction(tx,identity,grant,transferId){
+  const r=copy(identity);
+  if(!validIdentity(r)||!idOk(transferId)||!grant||!epochOk(grant.generation)||
+     !['accountId','sessionId','roomId','roomEpoch'].every(k=>grant[k]===r[k]))return false;
+  const loaded=await read(tx,r.roomEpoch);
+  if(!loaded.ok||!await fence.checkInTransaction(tx,grant))return false;
+  const {row}=loaded,i=row.slots.findIndex(s=>same(s,r)&&s.state==='reserved');
+  if(i<0)return false;
+  await write(tx,row,row.slots.map((s,j)=>i===j?{...s,state:'committed',generation:grant.generation,transferId}:s));
+  return true;
+ }
  // Caller MUST compose with authoritative admission/disconnect checkpoint
  // commit and throw on false. No stand-alone active slot claim/release.
- function activateInTransaction(tx,identity,grant){return transitionInTransaction(tx,identity,grant,true)}
+ function activateInTransaction(tx,identity,grant,transferId=null){return transitionInTransaction(tx,identity,grant,true,transferId)}
+ function canActivateInTransaction(tx,identity,grant,transferId=null){return transitionInTransaction(tx,identity,grant,true,transferId,true)}
  function releaseInTransaction(tx,identity,grant){return transitionInTransaction(tx,identity,grant,false)}
  async function inspect(){
   try{return await storage.transaction(async tx=>{
@@ -87,5 +106,5 @@ export function createDurableRoomCapacityLedger({storage,roomId}={}){
    return {ok:true,ledger:structuredClone(raw),epochCurrent:raw.roomEpoch===epoch};
   })}catch{return deny('capacity-storage-unavailable')}
  }
- return Object.freeze({reserve,cancel,activateInTransaction,releaseInTransaction,inspect,reviewedForProduction:false});
+ return Object.freeze({reserve,cancel,bindTransferInTransaction,canActivateInTransaction,activateInTransaction,releaseInTransaction,inspect,reviewedForProduction:false});
 }
