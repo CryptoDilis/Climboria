@@ -935,3 +935,64 @@ test("metadata-only ancestry cannot substitute for strict protocol ancestry",()=
  assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.endpoint).reportedStaticDenimAncestryMatches,true);
  assert.throws(()=>protocolAncestry(x));
 });
+
+import {inspectReportedBaseStaticDenimProtocolSignedOutput} from "./header-hash.mjs";
+function denimStrictSignedFixture(count=6){
+ const x=denimSignedOutputFixture(count),e=x.f.evidence;
+ const origin=l1InfoFixture(),protocol=rawBytes(origin.raw),user=rawBytes(x.raw);
+ const first=x.entries[0],metadata=rawBytes(first.rawTransaction),b=first.header;
+ const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+ const txLeaf=encode([Buffer.from([0x20]),user]);
+ const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+ const inner=Array.from({length:17},()=>Buffer.alloc(0));
+ inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+ const node=encode(inner),branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(user))];
+ reseal(x.f);
+ x.tp=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+ first.proof=[rawHex(root),rawHex(node),rawHex(metadataLeaf)];
+ first.l1InfoRaw=origin.raw;first.l1InfoProof=[rawHex(root),rawHex(protocolLeaf)];
+ for(let i=1;i<count;i++){
+  const y=denimProtocolFixture(i),header=y.header;
+  header.parentHash=x.entries[i-1].header.hash;
+  header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=header;reseal(f);
+  x.entries[i]={header,rawTransaction:y.timeRaw,proof:y.timeProof,l1InfoRaw:y.l1Raw,l1InfoProof:y.l1Proof};
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ return x;
+}
+const strictSigned=x=>inspectReportedBaseStaticDenimProtocolSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const count of [1,6])test("strict Denim signed output binds all protocol proofs across "+count+" headers",()=>{
+ const x=denimStrictSignedFixture(count),r=strictSigned(x);
+ for(const flag of ["reportedStaticDenimProtocolSignedOutputMatches","reportedStaticDenimProtocolAncestryMatches","reportedSignedCommitmentsMatch","reportedOutputRootMatches","reportedMessagePasserAccountPathMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedProtocolHeaderCount,count);
+ assert.equal(r.reportedOutputBlockHash,x.output.blockHash);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","providerIndependenceVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing start L1-info proof",x=>x.entries[0].l1InfoProof=[]],
+ ["missing intermediate L1-info proof",x=>delete x.entries[2].l1InfoProof],
+ ["missing endpoint L1-info proof",x=>delete x.entries.at(-1).l1InfoProof],
+ ["wrong L1-info path",x=>x.entries[2].l1InfoProof=x.entries[2].proof],
+ ["wrong signed transaction path",x=>x.tp=x.entries[0].l1InfoProof],
+ ["missing user receipt proof",x=>x.rp=[]],
+ ["missing account proof",x=>x.output.accountProof=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["unrelated valid protocol chain",x=>{const y=denimProtocolChain();x.entries=y.entries;x.f.evidence.finalizedBlock=y.endpoint;}]
+])test("strict Denim signed output rejects "+name,()=>{
+ const x=denimStrictSignedFixture();mutate(x);assert.throws(()=>strictSigned(x));
+});
+test("metadata-only signed output cannot satisfy strict protocol output diagnostic",()=>{
+ const x=denimSignedOutputFixture();
+ assert.equal(denimSignedOutput(x).reportedStaticDenimSignedOutputMatches,true);
+ assert.throws(()=>strictSigned(x));
+});
