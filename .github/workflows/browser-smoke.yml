@@ -995,6 +995,12 @@ jobs:
                 await failed.waitForFunction(()=>document.querySelector('#solanaMobileCards .mobile-market-state')?.textContent.includes('provider unavailable'),null,{timeout:12000});
                 await failed.waitForFunction(()=>document.querySelector('#baseMobileCards .mobile-market-state')?.textContent.includes('provider unavailable'),null,{timeout:12000});
                 if(await failed.locator('#solanaMobileCards .mobile-market-card').count()||await failed.locator('#baseMobileCards .base-mobile-market-card').count())throw new Error('Provider failure must not fabricate market cards at '+width+'px');
+                for(const [view,input,cards] of [['base','#baseSearch','#baseMobileCards'],['solana','#search','#solanaMobileCards']]){
+                  await failed.locator('#dexMobileNav [data-dex-mobile-view="'+view+'"]').tap();
+                  await failed.locator(input).fill('!');
+                  await failed.waitForFunction(selector=>document.querySelector(selector+' .mobile-market-state')?.textContent.includes('provider unavailable'),cards,{timeout:5000});
+                  if(await failed.locator(cards+' .mobile-market-state').textContent().then(t=>t.includes('match your search')))throw new Error('Provider outage must take precedence over search-empty guidance: '+view+' at '+width+'px');
+                }
                 await failed.close();
 
                 const empty = await browser.newPage({viewport:{width,height:844},isMobile:true,hasTouch:true});
@@ -1006,9 +1012,24 @@ jobs:
                 await empty.waitForFunction(()=>document.querySelector('#solanaMobileCards .mobile-market-state')?.textContent.includes('No matching Solana pairs'),null,{timeout:12000});
                 await empty.waitForFunction(()=>document.querySelector('#baseMobileCards .mobile-market-state')?.textContent.includes('No Base pairs match'),null,{timeout:12000});
                 if(await empty.locator('#solanaMobileCards .mobile-market-state').textContent().then(t=>t.includes('provider unavailable'))||await empty.locator('#baseMobileCards .mobile-market-state').textContent().then(t=>t.includes('provider unavailable')))throw new Error('A valid empty provider response must not be labelled as an outage at '+width+'px');
+                for(const [view,input,cards,rows,queryText,defaultText] of [
+                  ['base','#baseSearch','#baseMobileCards','#baseRows','No Base pairs match your search','No Base pairs match this category'],
+                  ['solana','#search','#solanaMobileCards','#rows','No Solana pairs match your search','No matching Solana pairs']
+                ]){
+                  await empty.locator('#dexMobileNav [data-dex-mobile-view="'+view+'"]').tap();
+                  const search=empty.locator(input);
+                  await search.fill('!');
+                  await empty.waitForFunction(({cards,rows,queryText})=>[cards+' .mobile-market-state',rows+' .empty'].every(selector=>document.querySelector(selector)?.textContent.includes(queryText)),{cards,rows,queryText},{timeout:5000});
+                  for(const selector of [cards+' .mobile-market-state',rows+' .empty']){
+                    const message=await empty.locator(selector).textContent();
+                    if(!message.includes('Clear the search')||message.includes('provider unavailable'))throw new Error('Incorrect search guidance: '+view+' at '+width+'px');
+                  }
+                  await search.fill('');
+                  await empty.waitForFunction(({cards,rows,defaultText})=>[cards+' .mobile-market-state',rows+' .empty'].every(selector=>document.querySelector(selector)?.textContent.includes(defaultText)),{cards,rows,defaultText},{timeout:5000});
+                }
                 await empty.close();
               }
-              console.log('PASS mobile Solana/Base loading, provider outage, and valid-empty states at 390px and 360px without synthetic market data.');
+              console.log('PASS mobile Solana/Base loading, provider outage, valid-empty and search guidance states at 390px and 360px with mocked provider responses.');
             } finally { await browser.close(); }
           })().catch(error=>{console.error(error);process.exit(1)});
           JS
