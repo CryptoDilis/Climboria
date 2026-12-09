@@ -1101,3 +1101,57 @@ for(const [name,mutate] of [
 ])test("origin-consistent signed output rejects "+name,()=>{
  const x=originSignedFixture([originStart,[1,4,2,6]]);mutate(x);assert.throws(()=>originSigned(x));
 });
+
+import {inspectReportedEthereumL1Header,inspectReportedDenimL1OriginHeader} from "./header-hash.mjs";
+function ethereumL1Fixture(layout="21-field"){
+ const f=fixture(layout),b=f.evidence.canonicalBlock;
+ b.sha3Uncles="0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347";
+ reseal(f);return b;
+}
+function l1OriginHeaderFixture(layout="21-field",mutateOrigin=()=>{}){
+ const l1Header=ethereumL1Fixture(layout);
+ const x=denimProtocolFixture(0,fields=>{
+  const origin={hash:rawBytes(l1Header.hash),number:BigInt(l1Header.number),timestamp:BigInt(l1Header.timestamp)};
+  mutateOrigin(origin);
+  const word=Buffer.alloc(32),domain=Buffer.alloc(32);
+  word.writeBigUInt64BE(5n,24);domain[31]=1;
+  fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([origin.hash,word]))]));
+  origin.hash.copy(fields[7],100);
+  fields[7].writeBigUInt64BE(origin.timestamp,20);fields[7].writeBigUInt64BE(origin.number,28);
+ });
+ return {entry:{header:x.header,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof,rawTransaction:x.timeRaw,proof:x.timeProof},l1Header,layout};
+}
+const l1OriginHeaderInspect=x=>inspectReportedDenimL1OriginHeader(x.entry,x.l1Header,x.layout);
+for(const layout of ["20-field","21-field"])test("reported Ethereum origin header binds "+layout+" layout",()=>{
+ const x=l1OriginHeaderFixture(layout),r=l1OriginHeaderInspect(x);
+ assert.equal(r.reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(r.reportedDenimL1OriginHeaderMatches,true);
+ assert.equal(r.reportedEthereumL1HeaderHash,x.l1Header.hash);
+ assert.equal(r.reportedEthereumL1Number,x.l1Header.number);
+ assert.equal(r.reportedEthereumL1Timestamp,x.l1Header.timestamp);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1OriginAuthenticated","l1OriginParentLinkAuthenticated","l1StateRootAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["different hash",b=>b.hash=h("f")],
+ ["different parent",b=>b.parentHash=h("f")],
+ ["unknown access list field",b=>b.blockAccessListHash=h("f")],
+ ["unknown slot field",b=>b.slotNumber="0x1"],
+ ["missing requests hash",b=>delete b.requestsHash],
+ ["nonempty ommers",b=>b.sha3Uncles=h("f")],
+ ["noncanonical quantity",b=>b.number="0x010"],
+ ["gas used above limit",b=>b.gasUsed="0xffffffffffffffff"]
+])test("reported Ethereum header rejects "+name,()=>{
+ const b=ethereumL1Fixture();mutate(b);assert.throws(()=>inspectReportedEthereumL1Header(b,"21-field"),/Invalid reported Base header/);
+});
+test("reported Ethereum header rejects mismatched explicit layout",()=>assert.throws(()=>inspectReportedEthereumL1Header(ethereumL1Fixture(),"20-field")));
+for(const [name,mutate] of [
+ ["origin hash",o=>o.hash=Buffer.alloc(32,4)],
+ ["origin number",o=>o.number++],
+ ["origin timestamp",o=>o.timestamp++]
+])test("reported Ethereum origin binding rejects resealed different "+name,()=>{
+ const x=l1OriginHeaderFixture("21-field",mutate);
+ assert.equal(inspectReportedEthereumL1Header(x.l1Header,x.layout).reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(inspectReportedBaseStaticDenimProtocolDeposits(x.entry.header,x.entry.l1InfoRaw,x.entry.l1InfoProof,x.entry.rawTransaction,x.entry.proof).reportedStaticDenimProtocolDepositsMatch,true);
+ assert.throws(()=>l1OriginHeaderInspect(x),/Invalid reported Base header/);
+});
