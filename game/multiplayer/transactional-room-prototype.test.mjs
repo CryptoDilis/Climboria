@@ -1201,3 +1201,66 @@ test('failed destination eligibility preserves prepared source intent for explic
  assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:recovery.reservationId})).ok);
  assert.ok((await left.readSnapshot(A)).ok);
 });
+
+test('persistent room capacity ledger bounds concurrent reservations and survives adapter recreation',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),clock=()=>40000;
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ assert.ok((await store.acquireFence(0)).ok);
+ const create=()=>createDurableRoomCapacityLedger({storage,roomId});
+ const ledger=create();
+ const requests=Array.from({length:33},(_,i)=>({roomId,roomEpoch:1,
+  reservationId:'reservation_ledger_'+String(i).padStart(4,'0'),
+  accountId:'account_ledger_'+String(i).padStart(4,'0'),
+  sessionId:'session_ledger_'+String(i).padStart(4,'0')}));
+ const results=await Promise.all(requests.map(r=>ledger.reserve(r)));
+ assert.equal(results.filter(r=>r.ok).length,32);
+ assert.equal(results[32].reason,'room-capacity');
+ const restarted=create();
+ const snapshot=await restarted.inspect();
+ assert.equal(snapshot.epochCurrent,true);
+ assert.equal(snapshot.ledger.slots.length,32);
+ assert.ok(snapshot.ledger.slots.every(s=>s.state==='reserved'));
+ assert.equal((await restarted.reserve(requests[0])).reason,'reservation-conflict');
+ assert.equal((await restarted.cancel({...requests[0],sessionId:requests[1].sessionId})).reason,'invalid-reservation');
+ assert.ok((await restarted.cancel(requests[0])).ok);
+ assert.ok((await restarted.reserve(requests[32])).ok);
+ assert.ok((await store.acquireFence(1)).ok);
+ assert.equal((await restarted.inspect()).epochCurrent,false);
+ assert.equal((await restarted.cancel(requests[1])).reason,'room-fence-lost');
+ assert.equal((await restarted.reserve({...requests[0],roomEpoch:2})).reason,'capacity-reconciliation-required');
+ assert.equal((await restarted.inspect()).ledger.slots.length,32);
+});
+test('persistent capacity activation and release compose with current account ownership and transaction rollback',async()=>{
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),clock=()=>40000;
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const fence=createCrossRoomAccountFence({storage});
+ assert.ok((await store.acquireFence(0)).ok);
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ const identity={reservationId:'reservation_ledger_active1',accountId:X,sessionId:A,roomId,roomEpoch:1};
+ const grant=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ assert.ok((await ledger.reserve(identity)).ok);
+ assert.equal(await storage.transaction(tx=>ledger.activateInTransaction(tx,identity,{...grant,generation:grant.generation+1})),false);
+ await assert.rejects(storage.transaction(async tx=>{
+  assert.equal(await ledger.activateInTransaction(tx,identity,grant),true);
+  throw Error('injected outer commit failure');
+ }),/injected outer commit failure/);
+ assert.equal((await ledger.inspect()).ledger.slots[0].state,'reserved');
+ assert.equal(await storage.transaction(tx=>ledger.activateInTransaction(tx,identity,grant)),true);
+ const active=(await ledger.inspect()).ledger.slots[0];
+ assert.equal(active.state,'active');assert.equal(active.generation,grant.generation);
+ assert.equal((await ledger.cancel(identity)).reason,'invalid-reservation');
+ assert.equal(await storage.transaction(tx=>ledger.activateInTransaction(tx,identity,grant)),false);
+ await assert.rejects(storage.transaction(async tx=>{
+  assert.equal(await ledger.releaseInTransaction(tx,identity,grant),true);
+  throw Error('injected outer commit failure');
+ }),/injected outer commit failure/);
+ assert.equal((await ledger.inspect()).ledger.slots.length,1);
+ assert.equal(await storage.transaction(tx=>ledger.releaseInTransaction(tx,identity,grant)),true);
+ assert.equal((await ledger.inspect()).ledger.slots.length,0);
+ assert.equal(await storage.transaction(tx=>ledger.releaseInTransaction(tx,identity,grant)),false);
+});
