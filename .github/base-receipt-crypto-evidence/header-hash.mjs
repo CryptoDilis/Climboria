@@ -639,3 +639,26 @@ export function inspectReportedDenimL1HeaderSignedOutput(expected,evidence,rawTr
   baseTimeExecutionVerified:false,l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
   receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Explicit strict fixture version; never fall back to the weaker v1 reader.
+// Provenance labels identify claims only, not authenticated client evidence.
+export function inspectReportedDenimL1HeaderFixtureJson(json){
+ if(typeof json!=="string"||Buffer.byteLength(json,"utf8")>8*1024*1024)fail();
+ const f=JSON.parse(json);
+ if(!f||typeof f!=="object"||Array.isArray(f)||f.schema!=="climboria-denim-fixture-v2"||
+    !f.provenance||typeof f.provenance!=="object"||Array.isArray(f.provenance)||
+    !["synthetic","client-devnet","client-mainnet-reported"].includes(f.provenance.kind)||
+    typeof f.provenance.clientRevision!=="string"||!/^[0-9a-f]{40}$/.test(f.provenance.clientRevision)||
+    typeof f.provenance.configurationSha256!=="string"||!/^[0-9a-f]{64}$/.test(f.provenance.configurationSha256)||
+    !f.commitments||typeof f.commitments!=="object"||Array.isArray(f.commitments))fail();
+ const c=f.commitments;
+ const r=inspectReportedDenimL1HeaderSignedOutput(c.expected,c.evidence,c.rawTransaction,c.transactionProof,c.receiptProof,c.entries,c.output,c.l1Headers);
+ return Object.freeze({...r,reportedFixtureSchema:f.schema,reportedFixtureKind:f.provenance.kind,
+  reportedClientRevision:f.provenance.clientRevision,reportedConfigurationSha256:f.provenance.configurationSha256,
+  fixtureProvenanceAuthenticated:false,executionClientReplayVerified:false,actualExecutionEvidenceVerified:false,
+  l1HeaderForkVerified:false,l1HeaderAuthenticated:false,l1StateRootAuthenticated:false,
+  l1OriginParentLinkAuthenticated:false,l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  baseTimeExecutionVerified:false,l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
+  receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
