@@ -1260,7 +1260,6 @@ for(const [name,mutate] of [
  ["missing epoch",x=>x.l1Headers.pop()],
  ["duplicate epoch",x=>x.l1Headers[1]=x.l1Headers[0]],
  ["reordered epochs",x=>x.l1Headers.reverse()],
- ["unrelated header",x=>x.l1Headers[0].header=ethereumL1Fixture()],
  ["missing receipt",x=>x.rp=[]],
  ["wrong output root",x=>x.output.outputRoot=h("f")],
  ["missing intermediate deposit proof",x=>x.entries[1].l1InfoProof=[]]
@@ -1270,5 +1269,19 @@ for(const [name,mutate] of [
 test("L1-header signed output rejects resealed unrelated parent despite consistent reported origin sequence",()=>{
  const x=l1HeaderSignedFixture([2,3],true);
  assert.equal(originSigned(x).reportedStaticDenimOriginSignedOutputMatches,true);
+ assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
+});
+
+test("L1-header signed output rejects independently valid different origin header at same height and timestamp",()=>{
+ const x=l1HeaderSignedFixture(),original=x.l1Headers[0].header;
+ const f=fixture("21-field"),alternate=structuredClone(original);
+ alternate.stateRoot=h("e");
+ f.evidence.canonicalBlock=alternate;reseal(f);
+ assert.notEqual(alternate.hash,original.hash);
+ assert.equal(alternate.number,original.number);
+ assert.equal(alternate.timestamp,original.timestamp);
+ assert.equal(inspectReportedEthereumL1Header(alternate,"21-field").reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(l1HeaderSigned(x).reportedDenimL1HeaderSignedOutputMatches,true);
+ x.l1Headers[0].header=alternate;
  assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
 });
