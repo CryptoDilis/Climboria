@@ -1508,3 +1508,53 @@ test('active recovery rollback preserves prior grants if final capacity write fa
  assert.equal(results.filter(r=>r.reason==='capacity-epoch-conflict').length,1);
  assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),false);
 });
+
+test('explicit HP-only downed capacity recovery preserves checkpoint and respawn deadline',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const storage=fakeStorage();let now=40000;
+ const clock=()=>now,fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ const make=expectedRoomEpoch=>createTransactionalRoomPrototype({roomId,storage,clock,
+  collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch,
+  requireAccountFence:true,requireCapacityReservation:true,requireDurableCapacity:true});
+ const first=make(0),old=new Map();
+ for(const [accountId,sessionId] of [[X,A],[Y,B]]){
+  const r=(await first.reserveAdmission({accountId,sessionId})).reservation;
+  const grant=(await fence.acquire(accountId,{roomId,roomEpoch:1,sessionId})).grant;
+  assert.ok((await first.join({accountId,sessionId,accountGrant:grant,reservationId:r.reservationId})).ok);
+  old.set(accountId,grant);
+ }
+ for(let i=0;i<100;i++){
+  now=40000+i*950;assert.ok((await first.tick()).ok);
+  assert.equal((await first.attack(A,B)).health,500-5*(i+1));
+ }
+ const deadline=now+5000;
+ const saved=await store.load(Y,1,{accountGrant:old.get(Y)});
+ assert.equal(saved.checkpoint.downedAt,now);
+ const plan=[{accountId:X,sessionId:'session_recovered_hp_01',reservationId:'reservation_recovered_hp_01'},
+  {accountId:Y,sessionId:'session_recovered_hp_02',reservationId:'reservation_recovered_hp_02'}];
+ const next=make(1);
+ assert.equal((await next.reconcileActiveCapacityEpoch(plan)).reason,'capacity-recovery-account-conflict');
+ assert.equal((await ledger.inspect()).ledger.roomEpoch,1);
+ const recovered=await next.reconcileActiveCapacityEpoch(plan,{includeUnboundDowned:true});
+ assert.ok(recovered.ok);
+ for(const {grant,reservation} of recovered.recovered){
+  assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,old.get(grant.accountId))),false);
+  if(grant.accountId===Y)assert.deepEqual(await store.load(Y,2,{accountGrant:grant}),saved);
+  assert.ok((await next.join({accountId:grant.accountId,sessionId:grant.sessionId,accountGrant:grant,reservationId:reservation.reservationId})).ok);
+ }
+ const session=plan[1].sessionId;
+ const snapshot=(await next.readSnapshot(session)).snapshot;
+ assert.equal(snapshot.health,0);assert.equal(snapshot.downed,true);assert.equal(snapshot.respawnAtMs,deadline);
+ assert.equal((await next.input(session,{x:1,z:0,sequence:0})).reason,'inactive-fighter');
+ assert.equal((await next.attack(session,plan[0].sessionId)).reason,'inactive-fighter');
+ now=deadline-1;assert.deepEqual((await next.tick()).respawned,[]);
+ now=deadline;assert.deepEqual((await next.tick()).respawned,[session]);
+ assert.deepEqual((await next.tick()).respawned,[]);
+ assert.equal((await next.readSnapshot(session)).snapshot.health,500);
+ assert.equal((await first.readSnapshot(B)).reason,'room-quarantined');
+});
