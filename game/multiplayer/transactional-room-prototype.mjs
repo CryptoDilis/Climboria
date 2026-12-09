@@ -15,10 +15,12 @@ import {ServerGroundMovement} from './server-ground-movement.mjs';
 import {projectVerifiedWeaponDamage} from './private-weapon-combat-projection.mjs';
 import {ServerHpLifecycle} from './server-hp-lifecycle.mjs';
 import {createCombatCheckpointStore} from './server-combat-checkpoint.mjs';
+import {createCrossRoomAccountFence} from './cross-room-account-fence.mjs';
 const idOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(id);
 const deny=reason=>({ok:false,reason});
-export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false}={}){
- if((personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
+export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),spawn,sampleWalkableGround,collision,storage,personalStorage=null,wearOnHit=false,roomFencing=false,expectedRoomEpoch,requireRegisteredTarget=false,requireInventoryLifecycleOnJoin=false,atomicInventoryRespawn=false,atomicInventoryDeath=false,atomicLootClaim=false,requireAccountFence=false}={}){
+ if(typeof requireAccountFence!=='boolean'||(requireAccountFence&&(!roomFencing||!Number.isSafeInteger(expectedRoomEpoch)||expectedRoomEpoch<0||expectedRoomEpoch>=Number.MAX_SAFE_INTEGER))||
+    (personalStorage!==null&&typeof personalStorage?.combatWeaponSnapshotInTransaction!=='function')||
     typeof atomicLootClaim!=='boolean'||(atomicLootClaim&&(!atomicInventoryDeath||typeof personalStorage?.claimDeathDropInTransaction!=='function'))||
     typeof atomicInventoryDeath!=='boolean'||(atomicInventoryDeath&&(!atomicInventoryRespawn||!requireRegisteredTarget||typeof personalStorage?.dropOnDeathInTransaction!=='function'))||
     typeof atomicInventoryRespawn!=='boolean'||(atomicInventoryRespawn&&(!requireInventoryLifecycleOnJoin||!roomFencing||typeof personalStorage?.respawnAfterDeathInTransaction!=='function'))||
@@ -29,7 +31,9 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  let weaponDamage=null;
  const lifecycle=new ServerHpLifecycle({movement,roomId,clock,collision,
   trustedWeaponDamage:personalStorage?sessionId=>weaponDamage?.sessionId===sessionId?weaponDamage.value:null:null});
- const store=createCombatCheckpointStore({storage,roomId,clock});
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence});
+ const accountFence=requireAccountFence?createCrossRoomAccountFence({storage}):null;
+ const grants=new Map();
  const sessions=new Map(),active=new Map(),revisions=new Map(),deathIds=new Map();
  let epoch=null;
  let tail=Promise.resolve(),pending=0,quarantined=false;
@@ -79,7 +83,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    // lifecycle effects and authorization callbacks still require full writes.
    if(checks.effect||checks.verify)skipUnchanged=false;
   }
-  const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged});
+  const saved=await store.saveBatch(batch,{...checks,epoch,skipUnchanged,accountGrants:requireAccountFence?batch.map(row=>grants.get(row.accountId)):null});
   if(!saved.ok||batch.some(row=>{
    const revision=saved.revisions?.[row.accountId];
    return revision!==row.expectedRevision+1&&!(skipUnchanged&&revision===row.expectedRevision);
@@ -103,10 +107,18 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  }
  function join(identity){
   const sessionId=identity?.sessionId,accountId=identity?.accountId;
+  // Trusted caller supplies an already acquired grant. No automatic transfer
+  // or release; cross-room durable state migration is deliberately separate.
+  const g=identity?.accountGrant;
+  const grant=g?{accountId:g.accountId,roomId:g.roomId,sessionId:g.sessionId,roomEpoch:g.roomEpoch,generation:g.generation}:null;
   return enqueue(async()=>{
    if(!idOk(sessionId)||!idOk(accountId)||sessions.has(sessionId)||active.has(accountId))
     return deny('invalid-or-active-session');
    if(sessions.size>=32||(!revisions.has(accountId)&&revisions.size>=128))return deny('room-capacity');
+   if(requireAccountFence){
+    if(!grant||grant.accountId!==accountId||grant.sessionId!==sessionId||grant.roomId!==roomId||grant.roomEpoch!==(epoch??expectedRoomEpoch+1))return deny('invalid-account-grant');
+    if(!await storage.transaction(tx=>accountFence.checkInTransaction(tx,grant)))return deny('invalid-account-grant');
+   }
    if(roomFencing&&epoch===null){
     const acquired=await store.acquireFence(expectedRoomEpoch);
     if(!acquired.ok)return fail();
@@ -119,7 +131,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     observed={revision:state.revision,deathId:state.deathId};
     return true;
    }:null;
-   const stored=await store.load(accountId,epoch,{verify:verifyAdmission});
+   const stored=await store.load(accountId,epoch,{verify:verifyAdmission,accountGrant:grant});
    if(!stored.ok)return fail();
    if(revisions.has(accountId)){
     if(stored.revision!==revisions.get(accountId))return fail();
@@ -145,6 +157,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
       state.revision===observed.revision&&state.deathId===observed.deathId;
     }};
    }
+   if(requireAccountFence)grants.set(accountId,grant);
    if(!await persist([accountId],checks))return fail();
    sessions.set(sessionId,accountId);active.set(accountId,sessionId);
    return {ok:true,snapshot:snapshot(sessionId)};
@@ -153,7 +166,15 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  function input(sessionId,packet){
   // Copy primitive intent immediately, never retain a mutable packet.
   const intent={x:packet?.x,z:packet?.z,sequence:packet?.sequence,sprint:packet?.sprint??false};
-  return enqueue(async()=>sessions.has(sessionId)?lifecycle.input(sessionId,intent):deny('unknown-session'));
+  return enqueue(async()=>{
+   const accountId=sessions.get(sessionId);
+   if(!accountId)return deny('unknown-session');
+   if(requireAccountFence){
+    const stored=await store.load(accountId,epoch,{accountGrant:grants.get(accountId)});
+    if(!stored.ok||stored.revision!==revisions.get(accountId))return fail();
+   }
+   return lifecycle.input(sessionId,intent);
+  });
  }
  function attack(sessionId,targetId){
   return enqueue(async()=>{
@@ -251,7 +272,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    const accountId=sessions.get(sessionId);
    if(!accountId)return deny('unknown-session');
    if(!lifecycle.disconnect(sessionId)||!await persist([accountId]))return fail();
-   sessions.delete(sessionId);active.delete(accountId);
+   sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
    return {ok:true};
   });
  }
@@ -290,7 +311,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
       throw Error('Loot claimant authorization changed');
     }
     return result;
-   });
+   },{accountGrant:grants.get(accountId)});
    if(!settled.ok)return fail();
    return settled.result;
   },{fencedRead:true});
@@ -309,7 +330,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     if(!checkpoint||revision!==revisions.get(accountId))return false;
     return matchesInventoryLifecycle(await personalStorage.lifecycleSnapshotInTransaction(tx,sessionId),accountId,checkpoint);
    }:null;
-   const stored=await store.load(accountId,epoch,{verify});
+   const stored=await store.load(accountId,epoch,{verify,accountGrant:grants.get(accountId)});
    if(!stored.ok||!stored.checkpoint||stored.revision!==revisions.get(accountId))return fail();
    const current=snapshot(sessionId);
    return current?{ok:true,snapshot:current}:fail();
