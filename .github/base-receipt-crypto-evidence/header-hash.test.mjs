@@ -1285,3 +1285,54 @@ test("L1-header signed output rejects independently valid different origin heade
  x.l1Headers[0].header=alternate;
  assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedDenimL1HeaderFixtureJson} from "./header-hash.mjs";
+function denimL1HeaderFixtureBundle(kind="synthetic"){
+ const x=l1HeaderSignedFixture();
+ return {schema:"climboria-denim-fixture-v2",provenance:{kind,clientRevision:"a".repeat(40),configurationSha256:"b".repeat(64)},
+ commitments:{expected:x.f.expected,evidence:x.f.evidence,rawTransaction:x.raw,transactionProof:x.tp,receiptProof:x.rp,entries:x.entries,output:x.output,l1Headers:x.l1Headers}};
+}
+const inspectV2=f=>inspectReportedDenimL1HeaderFixtureJson(JSON.stringify(f));
+for(const kind of ["synthetic","client-devnet","client-mainnet-reported"])test("strict v2 fixture retains untrusted provenance "+kind,()=>{
+ const f=denimL1HeaderFixtureBundle(kind);
+ f.executionReady=true;f.provenance.authenticated=true;f.commitments.l1HeaderAuthenticated=true;
+ const r=inspectV2(f);
+ assert.equal(r.reportedDenimL1HeaderSignedOutputMatches,true);
+ assert.equal(r.reportedFixtureSchema,f.schema);
+ assert.equal(r.reportedFixtureKind,kind);
+ assert.equal(r.reportedClientRevision,f.provenance.clientRevision);
+ assert.equal(r.reportedConfigurationSha256,f.provenance.configurationSha256);
+ assert.equal(r.reportedL1OriginHeaderCount,2);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["v1 schema",f=>f.schema="climboria-denim-fixture-v1"],
+ ["unknown version",f=>f.schema="climboria-denim-fixture-v3"],
+ ["missing provenance",f=>delete f.provenance],
+ ["invalid provenance kind",f=>f.provenance.kind="authenticated"],
+ ["invalid client revision",f=>f.provenance.clientRevision="latest"],
+ ["invalid configuration digest",f=>f.provenance.configurationSha256="unknown"],
+ ["missing commitments",f=>delete f.commitments],
+ ["missing L1 headers",f=>delete f.commitments.l1Headers],
+ ["missing epoch header",f=>f.commitments.l1Headers.pop()],
+ ["reordered L1 headers",f=>f.commitments.l1Headers.reverse()],
+ ["missing intermediate origin proof",f=>delete f.commitments.entries[1].l1InfoProof],
+ ["missing receipt proof",f=>f.commitments.receiptProof=[]],
+ ["incorrect output root",f=>f.commitments.output.outputRoot=h("f")]
+])test("strict v2 fixture rejects "+name,()=>{
+ const f=denimL1HeaderFixtureBundle();mutate(f);assert.throws(()=>inspectV2(f));
+});
+test("strict fixture versions cannot substitute for one another",()=>{
+ const legacy=denimFixtureBundle();
+ assert.equal(inspectReportedDenimFixtureJson(JSON.stringify(legacy)).reportedStaticDenimSignedOutputMatches,true);
+ assert.throws(()=>inspectV2(legacy));
+ legacy.schema="climboria-denim-fixture-v2";
+ assert.throws(()=>inspectV2(legacy));
+ assert.throws(()=>inspectReportedDenimFixtureJson(JSON.stringify(denimL1HeaderFixtureBundle())));
+});
+test("strict v2 fixture rejects malformed JSON, nonstring and oversized input",()=>{
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson("{"));
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(null));
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(" ".repeat(8*1024*1024+1)));
+});
