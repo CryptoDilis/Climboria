@@ -28,7 +28,7 @@ test("Swap Base-only workspace has exactly one wallet and one health-gated price
 test("uses existing DEX wallet and preview modules without activating Base routing",()=>{
  for(const source of [
   "/dex/base-wallet-session.mjs?v=2",
-  "/dex/base-price-preview.mjs?v=4",
+  "/dex/base-price-preview.mjs?v=5",
   "/swap/base-workspace.mjs?v=1",
   "/swap/base-workspace.css?v=1"
  ])assert.ok(swap.includes(source),source);
