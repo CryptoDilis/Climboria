@@ -959,6 +959,16 @@ jobs:
               const desktopDex=await browser.newPage({viewport:{width:1365,height:900}});
               await desktopDex.goto('http://127.0.0.1:4173/dex/',{waitUntil:'domcontentloaded'});
               await desktopDex.waitForFunction(()=>document.querySelectorAll('#rows tr').length>0,null,{timeout:15000});
+              for(const [id,role,name] of [
+                ['baseSearch','textbox','Search Base markets by token, symbol or contract address'],
+                ['baseSort','combobox','Sort Base markets'],
+                ['search','textbox','Search Solana markets by token, symbol or mint address'],
+                ['sort','combobox','Sort Solana markets'],
+                ['refresh','button','Refresh Solana markets']
+              ]){
+                const control=desktopDex.getByRole(role,{name,exact:true});
+                if(await control.count()!==1||await control.getAttribute('id')!==id||!await control.isVisible())throw new Error('Missing accessible DEX market control: '+id);
+              }
               if(!await desktopDex.locator('#markets .tablewrap').isVisible()||await desktopDex.locator('#solanaMobileCards').isVisible())throw new Error('Desktop market table must remain visible and mobile cards hidden');
               const desktopTable=await desktopDex.locator('#markets .tablewrap table').evaluate(el=>({width:el.getBoundingClientRect().width,minWidth:getComputedStyle(el).minWidth}));
               if(desktopTable.width<600)throw new Error('Desktop market table width unexpectedly changed: '+JSON.stringify(desktopTable));
