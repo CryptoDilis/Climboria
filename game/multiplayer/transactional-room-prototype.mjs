@@ -283,6 +283,36 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return {ok:true};
   });
  }
+ // Private, trusted coordinator entry point. Keep source detachment and
+ // transfer in the same serialized room operation. Never expose to packets.
+ // Only inventory-free prototype rooms may opt in. Eligibility/capacity and
+ // terrain verification must be supplied by a trusted read-only coordinator;
+ // it must not reenter the room queue or perform network side effects.
+ // Destination admission is separate; no automatic retry after uncertainty.
+ function handoffTo(sessionId,{destination,position,verifyHandoff,allowReciprocalReturn=false}={}){
+  const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
+  const spawn=position&&{x:position.x,y:position.y,z:position.z};
+  return enqueue(async()=>{
+   if(!requireAccountFence||personalStorage!==null)return deny('room-handoff-disabled');
+   if(!next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
+      !Number.isSafeInteger(next.roomEpoch)||next.roomEpoch<1||!idOk(next.sessionId)||
+      !spawn||!['x','y','z'].every(k=>Number.isFinite(spawn[k])&&Math.abs(spawn[k])<50000)||
+      typeof verifyHandoff!=='function'||typeof allowReciprocalReturn!=='boolean')return deny('invalid-handoff');
+   const accountId=sessions.get(sessionId),grant=grants.get(accountId);
+   if(!accountId||!grant)return deny('unknown-session');
+   const current=snapshot(sessionId);
+   if(!current||current.downed||current.health<=0)return deny('downed-handoff-disabled');
+   if(!lifecycle.disconnect(sessionId)||!await persist([accountId]))return fail();
+   const expectedRevision=revisions.get(accountId);
+   sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
+   if(!lifecycle.evictInactiveAccount(accountId))return fail();
+   revisions.delete(accountId);deathIds.delete(accountId);
+   const result=await store.handoff({accountGrant:grant,expectedRevision,destination:next,
+    position:spawn,verifyHandoff,allowReciprocalReturn});
+   if(!result.ok)return {ok:false,reason:'handoff-recovery-required',sourceDetached:true};
+   return {...result,sourceDetached:true,destinationAdmissionRequired:true};
+  });
+ }
  // Trusted authenticated caller supplies only intent identity and revision;
  // position/health are taken from the serialized, durable room checkpoint.
  function claimDeathLoot(sessionId,deathId,intentId,revision){
@@ -343,5 +373,5 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    return current?{ok:true,snapshot:current}:fail();
   },{fencedRead:true});
  }
- return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,reviewedForProduction:false});
+ return Object.freeze({join,input,attack,tick,disconnect,readSnapshot,claimDeathLoot,handoffTo,reviewedForProduction:false});
 }
