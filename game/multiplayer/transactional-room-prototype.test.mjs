@@ -1599,3 +1599,60 @@ test('HP-only recovery refuses inventory-bound death and preserves the entire mi
  assert.equal((await store.recoverActiveCapacityEpoch(1,2,plan,{includeUnboundDowned:'true'})).reason,'invalid-capacity-epoch-recovery');
  assert.deepEqual((await ledger.inspect()).ledger,prior.ledger);
 });
+
+test('unclaimed inventory death loot survives private fenced room takeover and settles only once',async()=>{
+ const targetItem={id:'target_restart_bat_001',item:'baseball-bat',quantity:1};
+ let deathId=null,approveRespawn=false;
+ const f=await registeredWeaponFixture({enrollTarget:true,targetBackpack:[targetItem],
+  resolveDeath:(id,room,context)=>context?.accountId===Y?{
+   roomId:room,deathId:id,accountId:Y,actorType:'player',registered:true,verified:true,
+   ...context.transition,selectedStackIds:[targetItem.id]}:null,
+  resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===deathId}),
+  resolveDeathClaim:(session,intentId,room,expected)=>expected?{
+   roomId:room,serverId:session,accountId:session===A?X:Y,deathId,intentId,revision:1,
+   position:expected.position,health:expected.health,safeMovement:true,observedAtMs:expected.observedAtMs}:null,
+  clearDeathLootPath:()=>true
+ });
+ const first=f.create(f.registered,false,true,0,true,true,true,true,true);
+ await joinTwo(first);
+ for(let i=0;i<7;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  const hit=await first.attack(A,B);
+  assert.ok(hit.ok);
+  assert.equal(hit.downed,i===6);
+ }
+ const deathAt=f.clock();
+ const dead=await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B));
+ deathId=dead.deathId;
+ assert.ok(deathId);assert.equal(dead.deathAtMs,deathAt);assert.equal(dead.revision,1);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks.some(s=>s.id===targetItem.id),false);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ f.at(deathAt+100);
+ const recovered=f.create(f.registered,false,true,1,true,true,true,true,true);
+ await joinTwo(recovered);
+ const down=(await recovered.readSnapshot(B)).snapshot;
+ assert.equal(down.health,0);assert.equal(down.respawnAtMs,deathAt+5000);
+ assert.deepEqual(await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B)),dead);
+ assert.equal((await first.claimDeathLoot(A,deathId,'old_room_pending_claim_01',1)).reason,'room-quarantined');
+ assert.ok((await recovered.tick()).ok);
+ const claims=await Promise.all([
+  recovered.claimDeathLoot(A,deathId,'restart_pending_claim_01',1),
+  recovered.claimDeathLoot(A,deathId,'restart_pending_claim_02',1)
+ ]);
+ assert.equal(claims.filter(r=>r.ok).length,1);
+ const owner=await f.registered.inspect(A);
+ assert.equal(owner.revision,2);
+ assert.deepEqual(owner.backpack.stacks.filter(s=>s.id===targetItem.id),[targetItem]);
+ approveRespawn=true;f.at(deathAt+5000);
+ assert.deepEqual((await recovered.tick()).respawned,[B]);
+ assert.deepEqual((await recovered.tick()).respawned,[]);
+ const final=f.create(f.registered,false,true,2,true,true,true,true,true);
+ await joinTwo(final);
+ assert.equal((await final.readSnapshot(B)).snapshot.health,500);
+ assert.deepEqual((await final.tick()).respawned,[]);
+ assert.equal((await final.claimDeathLoot(A,deathId,'restart_pending_claim_03',2)).ok,false);
+ assert.deepEqual((await f.registered.inspect(A)).backpack.stacks.filter(s=>s.id===targetItem.id),[targetItem]);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ assert.equal((await f.registered.inspect(B)).revision,2);
+});
