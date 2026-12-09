@@ -1214,3 +1214,61 @@ test("reported L1 header ancestry rejects internally resealed unrelated L1 paren
  assert.equal(inspectReportedEthereumL1Header(x.l1Headers[1].header,"21-field").reportedEthereumL1HeaderHashMatches,true);
  assert.throws(()=>l1HeaderAncestryInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedDenimL1HeaderSignedOutput} from "./header-hash.mjs";
+function l1HeaderSignedFixture(counts=[2,3],badParent=false){
+ const chain=l1HeaderAncestryFixture(counts,badParent),x=denimStrictSignedFixture(chain.entries.length),e=x.f.evidence;
+ const first=chain.entries[0],b=x.entries[0].header,protocol=rawBytes(first.l1InfoRaw),metadata=rawBytes(first.rawTransaction),user=rawBytes(x.raw);
+ const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+ const txLeaf=encode([Buffer.from([0x20]),user]);
+ const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+ const inner=Array.from({length:17},()=>Buffer.alloc(0));
+ inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+ const node=encode(inner),branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(user))];
+ reseal(x.f);
+ x.tp=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+ x.entries[0]={header:b,rawTransaction:first.rawTransaction,proof:[rawHex(root),rawHex(node),rawHex(metadataLeaf)],l1InfoRaw:first.l1InfoRaw,l1InfoProof:[rawHex(root),rawHex(protocolLeaf)]};
+ for(let i=1;i<chain.entries.length;i++){
+  const entry=chain.entries[i],header=entry.header;
+  header.parentHash=x.entries[i-1].header.hash;
+  header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=header;reseal(f);
+  x.entries[i]=entry;
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ x.l1Headers=chain.l1Headers;
+ return x;
+}
+const l1HeaderSigned=x=>inspectReportedDenimL1HeaderSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output,x.l1Headers);
+for(const counts of [[1],[4],[2,3],[1,1,4]])test("L1-header signed output accepts reported epoch coverage "+counts.join("-"),()=>{
+ const x=l1HeaderSignedFixture(counts),r=l1HeaderSigned(x);
+ for(const flag of ["reportedDenimL1HeaderSignedOutputMatches","reportedDenimL1OriginHeaderAncestryMatches","reportedStaticDenimOriginSignedOutputMatches","reportedOutputRootMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedL1OriginHeaderCount,counts.length);
+ assert.equal(r.reportedL1ParentLinksChecked,counts.length-1);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing epoch",x=>x.l1Headers.pop()],
+ ["duplicate epoch",x=>x.l1Headers[1]=x.l1Headers[0]],
+ ["reordered epochs",x=>x.l1Headers.reverse()],
+ ["unrelated header",x=>x.l1Headers[0].header=ethereumL1Fixture()],
+ ["missing receipt",x=>x.rp=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["missing intermediate deposit proof",x=>x.entries[1].l1InfoProof=[]]
+])test("L1-header signed output rejects "+name,()=>{
+ const x=l1HeaderSignedFixture();mutate(x);assert.throws(()=>l1HeaderSigned(x));
+});
+test("L1-header signed output rejects resealed unrelated parent despite consistent reported origin sequence",()=>{
+ const x=l1HeaderSignedFixture([2,3],true);
+ assert.equal(originSigned(x).reportedStaticDenimOriginSignedOutputMatches,true);
+ assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
+});
