@@ -70,3 +70,20 @@ test('private begin diagnostics distinguish stale observations from terrain and 
  assert.ok(f.fishing.begin(A,'bank').ok);
  assert.equal(warnings.mock.callCount(),3);
 });
+
+test('private reel denial diagnostics preserve fail-closed freshness and contact validation',t=>{
+ const warnings=t.mock.method(console,'warn',()=>{});
+ const f=fixture();
+ assert.ok(f.fishing.begin(A,'bank').ok);
+ for(let i=0;i<18;i++)f.advance();
+ f.jump(101);
+ assert.deepEqual(f.fishing.reel(A),{ok:false,reason:'cast-no-longer-valid'});
+ assert.deepEqual(warnings.mock.calls.at(-1).arguments,['private-fishing-reel-denied',JSON.stringify({reason:'snapshot-age',ageMs:101,tickAgeMs:101})]);
+ assert.equal(f.fishing.reel(A).reason,'no-active-cast');
+ f.advance();
+ assert.ok(f.fishing.begin(A,'bank').ok);
+ for(let i=0;i<18;i++)f.advance();
+ f.contact(false);
+ assert.deepEqual(f.fishing.reel(A),{ok:false,reason:'cast-no-longer-valid'});
+ assert.deepEqual(warnings.mock.calls.at(-1).arguments,['private-fishing-reel-denied',JSON.stringify({reason:'terrain-contact',ageMs:0,tickAgeMs:0})]);
+});
