@@ -1139,3 +1139,31 @@ test('destination reservation permits coordinated handoff admission and rejects 
  assert.equal((await replacement.cancelAdmissionReservation(old)).reason,'invalid-reservation');
  assert.ok((await replacement.cancelAdmissionReservation(fresh)).ok);
 });
+
+test('reserved destination joins record durable admission evidence before successful acknowledgement',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const other='other-room';
+ const make=id=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true,requireCapacityReservation:true});
+ const left=make(roomId),right=make(other),receiptStore=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const source=(await left.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:source.roomEpoch})).grant;
+ assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:source.reservationId})).ok);
+ const destination=(await right.reserveAdmission({accountId:X,sessionId:C})).reservation;
+ const transferId='transfer_admission_0001';
+ const moved=await left.handoffTo(A,{destination:{roomId:other,sessionId:C,roomEpoch:destination.roomEpoch},
+  position:{x:200,y:0,z:20},verifyHandoff:async()=>true,transferId});
+ assert.ok(moved.ok);
+ assert.equal((await receiptStore.readHandoffReceipt(X,transferId)).destinationAdmissionCheckpointCommitted,false);
+ const identity={accountId:X,sessionId:C,accountGrant:moved.grant,reservationId:destination.reservationId};
+ assert.equal((await right.join({...identity,transferId:'transfer_admission_wrong'})).reason,'invalid-transfer-admission');
+ assert.ok((await right.join({...identity,transferId})).ok);
+ const evidence=await receiptStore.readHandoffReceipt(X,transferId);
+ assert.equal(evidence.destinationAdmissionCheckpointCommitted,true);
+ assert.equal(evidence.destinationAdmissionConfirmed,false);
+ assert.equal(evidence.receipt.admissionRevision,moved.revision+1);
+ assert.ok((await right.readSnapshot(C)).ok);
+});
