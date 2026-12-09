@@ -87,6 +87,13 @@ export class ServerHpLifecycle {
    lastAttack:saved.lastAttack,lastAttempt:saved.lastAttempt,sessionId:null,checkpoint:saved.movement});
   return true;
  }
+ // Trusted durable-room adapter may discard only an inactive cached account
+ // after its checkpoint commit. No active player can be removed this way.
+ evictInactiveAccount(accountId){
+  const state=this.#accounts.get(accountId);
+  if(!state||state.sessionId!==null||!state.checkpoint)return false;
+  return this.#accounts.delete(accountId);
+ }
  disconnect(id){
   const s=this.#state(id);if(!s)return false;
   const checkpoint=this.#movement.checkpointForReconnect(id);
