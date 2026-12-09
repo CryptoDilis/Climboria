@@ -1155,3 +1155,62 @@ for(const [name,mutate] of [
  assert.equal(inspectReportedBaseStaticDenimProtocolDeposits(x.entry.header,x.entry.l1InfoRaw,x.entry.l1InfoProof,x.entry.rawTransaction,x.entry.proof).reportedStaticDenimProtocolDepositsMatch,true);
  assert.throws(()=>l1OriginHeaderInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedDenimL1OriginHeaderAncestry} from "./header-hash.mjs";
+function l1HeaderAncestryFixture(counts=[2,3],badParent=false){
+ const entries=[],l1Headers=[];
+ for(let epoch=0;epoch<counts.length;epoch++){
+  const f=fixture("21-field"),b=f.evidence.canonicalBlock;
+  b.sha3Uncles="0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347";
+  b.number="0x"+(16+epoch).toString(16);
+  b.timestamp="0x"+(1700000000+12*epoch).toString(16);
+  if(epoch)b.parentHash=badParent?h("f"):l1Headers[epoch-1].header.hash;
+  reseal(f);l1Headers.push({header:b,layout:"21-field"});
+  for(let seq=0;seq<counts[epoch];seq++){
+   const x=denimProtocolFixture(entries.length,fields=>{
+    const origin=rawBytes(b.hash),word=Buffer.alloc(32),domain=Buffer.alloc(32);
+    word.writeBigUInt64BE(BigInt(seq),24);domain[31]=1;
+    fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([origin,word]))]));
+    origin.copy(fields[7],100);
+    fields[7].writeBigUInt64BE(BigInt(seq),12);
+    fields[7].writeBigUInt64BE(BigInt(b.timestamp),20);
+    fields[7].writeBigUInt64BE(BigInt(b.number),28);
+   });
+   if(entries.length){
+    x.header.parentHash=entries.at(-1).header.hash;
+    const f=fixture("21-field");f.evidence.canonicalBlock=x.header;reseal(f);
+   }
+   entries.push({header:x.header,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+  }
+ }
+ const last=entries.at(-1).header;
+ return {entries,l1Headers,endpoint:{hash:last.hash,number:last.number}};
+}
+const l1HeaderAncestryInspect=x=>inspectReportedDenimL1OriginHeaderAncestry(x.entries,x.endpoint,x.l1Headers);
+for(const counts of [[1],[4],[2,3],[1,1,4]])test("reported L1 header ancestry accepts epoch coverage "+counts.join("-"),()=>{
+ const x=l1HeaderAncestryFixture(counts),r=l1HeaderAncestryInspect(x);
+ assert.equal(r.reportedDenimL1OriginHeaderAncestryMatches,true);
+ assert.equal(r.reportedL1OriginHeaderCount,counts.length);
+ assert.equal(r.reportedL1ParentLinksChecked,counts.length-1);
+ assert.equal(r.reportedL1ParentLinksConsistent,true);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing epoch header",x=>x.l1Headers.pop()],
+ ["duplicate epoch header",x=>x.l1Headers[1]=x.l1Headers[0]],
+ ["reordered epoch headers",x=>x.l1Headers.reverse()],
+ ["extra header",x=>x.l1Headers.push(x.l1Headers[0])],
+ ["sparse header list",x=>delete x.l1Headers[0]],
+ ["invalid layout",x=>x.l1Headers[1].layout="20-field"],
+ ["missing origin proof",x=>x.entries[1].l1InfoProof=[]],
+ ["different endpoint",x=>x.endpoint.hash=h("f")]
+])test("reported L1 header ancestry rejects "+name,()=>{
+ const x=l1HeaderAncestryFixture();mutate(x);assert.throws(()=>l1HeaderAncestryInspect(x));
+});
+test("reported L1 header ancestry rejects internally resealed unrelated L1 parent",()=>{
+ const x=l1HeaderAncestryFixture([2,3],true);
+ assert.equal(originInspect(x).reportedL1OriginTransitionsConsistent,true);
+ assert.equal(inspectReportedEthereumL1Header(x.l1Headers[1].header,"21-field").reportedEthereumL1HeaderHashMatches,true);
+ assert.throws(()=>l1HeaderAncestryInspect(x),/Invalid reported Base header/);
+});
