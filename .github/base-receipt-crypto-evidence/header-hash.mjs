@@ -662,3 +662,61 @@ export function inspectReportedDenimL1HeaderFixtureJson(json){
   baseTimeExecutionVerified:false,l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,
   receiptFinalityVerified:false,tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// Reconstruct an ordered Ethereum transaction trie from raw values. Values are
+// opaque wire bytes here; this does not validate execution or all tx envelopes.
+export function computeReportedOrderedTransactionRoot(rawTransactions){
+ if(!Array.isArray(rawTransactions)||rawTransactions.length>4096)fail();
+ let bytes=0;
+ const rows=[];
+ for(let i=0;i<rawTransactions.length;i++){
+  if(!Object.hasOwn(rawTransactions,i))fail();
+  const value=data(rawTransactions[i],1024*1024,false);
+  bytes+=value.length;
+  if(!value.length||bytes>8*1024*1024)fail();
+  const key=rlpBytes(quantity("0x"+i.toString(16),8));
+  rows.push({key:Array.from(key).flatMap(b=>[b>>>4,b&15]),value});
+ }
+ const hash=b=>Buffer.from(keccak_256(b));
+ const list=parts=>{const body=Buffer.concat(parts);return Buffer.concat([prefix(body.length,192,247),body]);};
+ const compact=(path,leaf)=>{
+  const flag=leaf?2:0,odd=path.length%2;
+  const ns=odd?[flag+1,...path]:[flag,0,...path],out=Buffer.alloc(ns.length/2);
+  for(let i=0;i<out.length;i++)out[i]=(ns[i*2]<<4)|ns[i*2+1];
+  return out;
+ };
+ const ref=node=>node.length<32?node:rlpBytes(hash(node));
+ function build(group,depth){
+  if(group.length===1)return list([rlpBytes(compact(group[0].key.slice(depth),true)),rlpBytes(group[0].value)]);
+  let common=0;
+  while(group.every(x=>x.key.length>depth+common&&x.key[depth+common]===group[0].key[depth+common]))common++;
+  if(common)return list([rlpBytes(compact(group[0].key.slice(depth,depth+common),false)),ref(build(group,depth+common))]);
+  const buckets=Array.from({length:16},()=>[]);
+  let value=Buffer.alloc(0);
+  for(const row of group){
+   if(row.key.length===depth)value=row.value;
+   else buckets[row.key[depth]].push(row);
+  }
+  return list([...buckets.map(bucket=>bucket.length?ref(build(bucket,depth+1)):rlpBytes(Buffer.alloc(0))),rlpBytes(value)]);
+ }
+ return "0x"+hash(rows.length?build(rows,0):rlpBytes(Buffer.alloc(0))).toString("hex");
+}
+
+// Accept a normalized complete ordered transaction export for a single
+// reported Denim header, not a claim that the export came from a real client.
+export function inspectReportedDenimBlockTransactions(entry,rawTransactions){
+ if(!Array.isArray(rawTransactions)||rawTransactions.length<2||rawTransactions.length>4096)fail();
+ const s=structuredClone({entry,rawTransactions}),e=s.entry;
+ if(!e||typeof e!=="object"||Array.isArray(e))fail();
+ const protocol=inspectReportedBaseStaticDenimProtocolDeposits(e.header,e.l1InfoRaw,e.l1InfoProof,e.rawTransaction,e.proof);
+ if(s.rawTransactions[0]!==e.l1InfoRaw||s.rawTransactions[1]!==e.rawTransaction)fail();
+ const root=computeReportedOrderedTransactionRoot(s.rawTransactions);
+ if(root!==e.header.transactionsRoot)fail();
+ return Object.freeze({...protocol,reportedCompleteOrderedTransactionRootMatches:true,
+  reportedOrderedTransactionCount:s.rawTransactions.length,computedOrderedTransactionRoot:root,
+  fixtureProvenanceAuthenticated:false,executionClientReplayVerified:false,actualExecutionEvidenceVerified:false,
+  transactionExecutionVerified:false,transactionInclusionProofVerified:false,
+  l1OriginAuthenticated:false,baseTimeExecutionVerified:false,effectiveForkActivationVerified:false,
+  authenticatedCheckpointVerified:false,receiptFinalityVerified:false,tokenSettlementVerified:false,
+  walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
