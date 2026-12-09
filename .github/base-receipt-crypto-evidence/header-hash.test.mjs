@@ -996,3 +996,58 @@ test("metadata-only signed output cannot satisfy strict protocol output diagnost
  assert.equal(denimSignedOutput(x).reportedStaticDenimSignedOutputMatches,true);
  assert.throws(()=>strictSigned(x));
 });
+
+import {inspectReportedBaseStaticDenimOriginAncestry} from "./header-hash.mjs";
+function originConsistencyFixture(origins){
+ const entries=[];
+ for(let i=0;i<origins.length;i++){
+  const [number,hashByte,timestamp,sequence]=origins[i];
+  const x=denimProtocolFixture(i,fields=>{
+   const hash=Buffer.alloc(32,hashByte),word=Buffer.alloc(32),domain=Buffer.alloc(32);
+   word.writeBigUInt64BE(BigInt(sequence),24);domain[31]=1;
+   fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([hash,word]))]));
+   hash.copy(fields[7],100);
+   fields[7].writeBigUInt64BE(BigInt(sequence),12);
+   fields[7].writeBigUInt64BE(BigInt(timestamp),20);
+   fields[7].writeBigUInt64BE(BigInt(number),28);
+  });
+  const b=x.header;
+  if(i){
+   b.parentHash=entries[i-1].header.hash;
+   const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  }
+  entries.push({header:b,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+ }
+ const b=entries.at(-1).header;
+ return {entries,endpoint:{hash:b.hash,number:b.number}};
+}
+const originInspect=x=>inspectReportedBaseStaticDenimOriginAncestry(x.entries,x.endpoint);
+const originStart=[1,4,2,5];
+for(const [name,origins,transitions] of [
+ ["single header",[originStart],0],
+ ["same epoch",[originStart,[1,4,2,6],[1,4,2,7]],0],
+ ["new epoch",[originStart,[1,4,2,6],[2,5,14,0],[2,5,14,1]],1],
+ ["second rollover",[originStart,[1,4,2,6],[1,4,2,7],[1,4,2,8],[1,4,2,9],[1,4,2,10]],0]
+])test("reported origin consistency accepts "+name,()=>{
+ const r=originInspect(originConsistencyFixture(origins));
+ assert.equal(r.reportedL1OriginTransitionsConsistent,true);
+ assert.equal(r.reportedL1OriginTransitionCount,transitions);
+ assert.equal(r.reportedL1AdjacentPairsChecked,origins.length-1);
+ for(const flag of ["l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,next] of [
+ ["same height different hash",[1,5,2,6]],
+ ["same height different timestamp",[1,4,3,6]],
+ ["repeated sequence",[1,4,2,5]],
+ ["skipped sequence",[1,4,2,7]],
+ ["backward origin",[0,5,1,0]],
+ ["skipped origin",[3,5,14,0]],
+ ["reused hash at new height",[2,4,14,0]],
+ ["new origin nonzero sequence",[2,5,14,1]],
+ ["new origin nonincreasing timestamp",[2,5,2,0]]
+])test("reported origin consistency rejects resealed "+name,()=>{
+ const x=originConsistencyFixture([originStart,next]);
+ assert.equal(protocolAncestry(x).reportedStaticDenimProtocolAncestryMatches,true);
+ assert.throws(()=>originInspect(x),/Invalid reported Base header/);
+});
