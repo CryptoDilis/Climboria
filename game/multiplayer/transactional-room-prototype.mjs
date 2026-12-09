@@ -143,7 +143,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   });
  }
  function join(identity){
-  const sessionId=identity?.sessionId,accountId=identity?.accountId,reservationId=identity?.reservationId;
+  const sessionId=identity?.sessionId,accountId=identity?.accountId,reservationId=identity?.reservationId,transferId=identity?.transferId??null;
   // Trusted caller supplies an already acquired grant. No automatic transfer
   // or release; cross-room durable state migration is deliberately separate.
   const g=identity?.accountGrant;
@@ -151,6 +151,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
   return enqueue(async()=>{
    if(!idOk(sessionId)||!idOk(accountId)||sessions.has(sessionId)||active.has(accountId))
     return deny('invalid-or-active-session');
+   if(transferId!==null&&(!requireAccountFence||personalStorage!==null||!idOk(transferId)))return deny('invalid-transfer-admission');
    if(sessions.size>=32||(!revisions.has(accountId)&&revisions.size>=128))return deny('room-capacity');
    if(requireCapacityReservation){
     const r=admissionReservations.get(reservationId);
@@ -174,6 +175,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    }:null;
    const stored=await store.load(accountId,epoch,{verify:verifyAdmission,accountGrant:grant});
    if(!stored.ok)return fail();
+   if(transferId!==null&&(!stored.checkpoint||!await storage.transaction(tx=>store.pendingAdmissionInTransaction(tx,grant,transferId,stored.revision))))return deny('invalid-transfer-admission');
    if(revisions.has(accountId)){
     if(stored.revision!==revisions.get(accountId))return fail();
    }else{
@@ -197,6 +199,11 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
      return matchesInventoryLifecycle(state,accountId,checkpoint)&&
       state.revision===observed.revision&&state.deathId===observed.deathId;
     }};
+   }
+   if(transferId!==null){
+    // Record evidence only in the transaction committing this admission's
+    // checkpoint, before publishing the in-memory session or success ACK.
+    checks={...checks,effect:tx=>store.recordAdmissionInTransaction(tx,grant,transferId,stored.revision)};
    }
    if(requireAccountFence)grants.set(accountId,grant);
    if(!await persist([accountId],checks))return fail();
