@@ -1051,3 +1051,53 @@ for(const [name,next] of [
  assert.equal(protocolAncestry(x).reportedStaticDenimProtocolAncestryMatches,true);
  assert.throws(()=>originInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedBaseStaticDenimOriginSignedOutput} from "./header-hash.mjs";
+function originSignedFixture(origins){
+ const x=denimStrictSignedFixture(origins.length),e=x.f.evidence;
+ // First origin matches the existing signed fixture; reconstruct descendants.
+ const chain=originConsistencyFixture(origins);
+ for(let i=1;i<origins.length;i++){
+  const entry=chain.entries[i],b=entry.header;
+  b.parentHash=x.entries[i-1].header.hash;
+  b.stateRoot=outputVector.stateRoot;b.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  x.entries[i]=entry;
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ return x;
+}
+const originSigned=x=>inspectReportedBaseStaticDenimOriginSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const [name,origins,transitions] of [
+ ["single header",[originStart],0],
+ ["same origin",[originStart,[1,4,2,6],[1,4,2,7]],0],
+ ["new epoch",[originStart,[1,4,2,6],[2,5,14,0],[2,5,14,1]],1]
+])test("origin-consistent signed output accepts "+name,()=>{
+ const x=originSignedFixture(origins),r=originSigned(x);
+ for(const flag of ["reportedStaticDenimOriginSignedOutputMatches","reportedStaticDenimProtocolSignedOutputMatches","reportedL1OriginTransitionsConsistent","reportedOutputRootMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedL1OriginTransitionCount,transitions);
+ assert.equal(r.reportedL1AdjacentPairsChecked,origins.length-1);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","authenticatedCheckpointVerified","l1OutputCommitmentAuthenticated","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,next] of [
+ ["repeated sequence",[1,4,2,5]],
+ ["same origin hash change",[1,5,2,6]],
+ ["skipped origin",[3,5,14,0]],
+ ["new epoch nonzero sequence",[2,5,14,1]]
+])test("origin-consistent signed output rejects resealed "+name,()=>{
+ const x=originSignedFixture([originStart,next]);
+ assert.equal(strictSigned(x).reportedStaticDenimProtocolSignedOutputMatches,true);
+ assert.throws(()=>originSigned(x),/Invalid reported Base header/);
+});
+for(const [name,mutate] of [
+ ["missing origin proof",x=>x.entries[1].l1InfoProof=[]],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")]
+])test("origin-consistent signed output rejects "+name,()=>{
+ const x=originSignedFixture([originStart,[1,4,2,6]]);mutate(x);assert.throws(()=>originSigned(x));
+});
