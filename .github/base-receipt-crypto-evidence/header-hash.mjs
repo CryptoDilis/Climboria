@@ -580,3 +580,39 @@ export function inspectReportedDenimL1OriginHeader(entry,l1Header,l1Layout){
   l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
   tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
 }
+
+// One reported execution header per distinct origin epoch, ordered by first use.
+// Parent linkage is internal consistency only; no external trust anchor.
+export function inspectReportedDenimL1OriginHeaderAncestry(entries,endpoint,l1Headers){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>129||
+    !Array.isArray(l1Headers)||l1Headers.length<1||l1Headers.length>entries.length)fail();
+ const s=structuredClone({entries,endpoint,l1Headers});
+ const ancestry=inspectReportedBaseStaticDenimOriginAncestry(s.entries,s.endpoint);
+ if(s.l1Headers.length!==ancestry.reportedL1OriginTransitionCount+1)fail();
+ let previous=null,current=null,index=0;
+ for(const e of s.entries){
+  const origin=inspectReportedJovianL1InfoDeposit(e.header.transactionsRoot,e.l1InfoRaw,e.l1InfoProof);
+  if(!current||current.reportedEthereumL1HeaderHash!==origin.reportedL1OriginHash){
+   if(!Object.hasOwn(s.l1Headers,index))fail();
+   const item=s.l1Headers[index++];
+   if(!item||typeof item!=="object"||Array.isArray(item))fail();
+   current=inspectReportedDenimL1OriginHeader(e,item.header,item.layout);
+   if(previous&&(current.reportedEthereumL1ParentHash!==previous.reportedEthereumL1HeaderHash||
+      BigInt(current.reportedEthereumL1Number)!==BigInt(previous.reportedEthereumL1Number)+1n||
+      BigInt(current.reportedEthereumL1Timestamp)<=BigInt(previous.reportedEthereumL1Timestamp)))fail();
+   previous=current;
+  }
+  if(current.reportedEthereumL1HeaderHash!==origin.reportedL1OriginHash||
+     current.reportedEthereumL1Number!==origin.reportedL1OriginNumber||
+     current.reportedEthereumL1Timestamp!==origin.reportedL1OriginTimestamp)fail();
+ }
+ if(index!==s.l1Headers.length)fail();
+ return Object.freeze({...ancestry,reportedDenimL1OriginHeaderAncestryMatches:true,
+  reportedL1OriginHeaderCount:index,reportedL1ParentLinksChecked:index-1,
+  reportedL1ParentLinksConsistent:true,
+  l1HeaderForkVerified:false,l1HeaderAuthenticated:false,l1StateRootAuthenticated:false,
+  l1OriginParentLinkAuthenticated:false,l1OriginAuthenticated:false,l1OriginTransitionsVerified:false,
+  l1InfoExecutionVerified:false,l1DerivationVerified:false,effectiveForkActivationVerified:false,
+  l1OutputCommitmentAuthenticated:false,authenticatedCheckpointVerified:false,receiptFinalityVerified:false,
+  tokenSettlementVerified:false,walletAuthorizationVerified:false,executionReady:false,executable:false});
+}
