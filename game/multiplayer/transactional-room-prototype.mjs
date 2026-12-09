@@ -187,6 +187,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    const stored=await store.load(accountId,epoch,{verify:verifyAdmission,accountGrant:grant});
    if(!stored.ok)return fail();
    if(transferId!==null&&(!stored.checkpoint||!await storage.transaction(tx=>store.pendingAdmissionInTransaction(tx,grant,transferId,stored.revision))))return deny('invalid-transfer-admission');
+   if(capacityLedger&&!await storage.transaction(tx=>capacityLedger.canActivateInTransaction(tx,admissionReservations.get(reservationId),grant,transferId)))return deny('invalid-reservation');
    if(revisions.has(accountId)){
     if(stored.revision!==revisions.get(accountId))return fail();
    }else{
@@ -221,7 +222,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
     const priorEffect=checks?.effect;
     checks={...checks,effect:async tx=>{
      if(priorEffect&&await priorEffect(tx)!==true)return false;
-     return capacityLedger.activateInTransaction(tx,reservedSlot,grant);
+     return capacityLedger.activateInTransaction(tx,reservedSlot,grant,transferId);
     }};
    }
    if(requireAccountFence)grants.set(accountId,grant);
@@ -369,11 +370,12 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
  // terrain verification must be supplied by a trusted read-only coordinator;
  // it must not reenter the room queue or perform network side effects.
  // Destination admission is separate; no automatic retry after uncertainty.
- function handoffTo(sessionId,{destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null}={}){
+ function handoffTo(sessionId,{destination,position,verifyHandoff,allowReciprocalReturn=false,transferId=null,destinationReservationId=null}={}){
   const next=destination&&{roomId:destination.roomId,roomEpoch:destination.roomEpoch,sessionId:destination.sessionId};
   const spawn=position&&{x:position.x,y:position.y,z:position.z};
   return enqueue(async()=>{
    if(!requireAccountFence||personalStorage!==null)return deny('room-handoff-disabled');
+   if((capacityLedger||destinationReservationId!==null)&&(!idOk(transferId)||!idOk(destinationReservationId)))return deny('invalid-handoff');
    if(!next||typeof next.roomId!=='string'||!next.roomId||next.roomId.length>128||next.roomId===roomId||
       !Number.isSafeInteger(next.roomEpoch)||next.roomEpoch<1||!idOk(next.sessionId)||
       !spawn||!['x','y','z'].every(k=>Number.isFinite(spawn[k])&&Math.abs(spawn[k])<50000)||
@@ -384,7 +386,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!current||current.downed||current.health<=0)return deny('downed-handoff-disabled');
    const nextRevision=revisions.get(accountId)+1;
    const intentChecks=transferId===null?undefined:{effect:tx=>store.prepareHandoffInTransaction(tx,{
-    accountGrant:grant,transferId,sourceRevision:nextRevision,destination:next,position:spawn,allowReciprocalReturn})};
+    accountGrant:grant,transferId,sourceRevision:nextRevision,destination:next,position:spawn,allowReciprocalReturn,destinationReservationId})};
    if(!lifecycle.disconnect(sessionId)||!await persist([accountId],withCapacityRelease(accountId,intentChecks)))return fail();
    activeCapacitySlots.delete(accountId);
    const expectedRevision=revisions.get(accountId);
@@ -392,7 +394,7 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!lifecycle.evictInactiveAccount(accountId))return fail();
    revisions.delete(accountId);deathIds.delete(accountId);
    const result=await store.handoff({accountGrant:grant,expectedRevision,destination:next,
-    position:spawn,verifyHandoff,allowReciprocalReturn,transferId,requirePreparedIntent:transferId!==null});
+    position:spawn,verifyHandoff,allowReciprocalReturn,transferId,requirePreparedIntent:transferId!==null,destinationReservationId});
    if(!result.ok)return {ok:false,reason:'handoff-recovery-required',sourceDetached:true,...(transferId===null?{}:{transferId})};
    return {...result,sourceDetached:true,destinationAdmissionRequired:true};
   });
