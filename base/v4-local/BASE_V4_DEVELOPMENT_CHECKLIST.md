@@ -1,6 +1,8 @@
 # CLIMB Base V4 — consolidated development checklist
 Updated 2026-12-03 PHT. Scope: Base token and associated local security/custody development only. **TESTNET_NO_GO / MAINNET_NO_GO.** This is a living checklist: every subsequent checkpoint must update completed changes, precise commit/PR/CI evidence, unresolved blockers and exact next work. A checkmark means the specified local scope is verified, NOT independently audited, merged, deployed, or production-ready. Pending candidates do not count as verified.
 
+Current handoff: [production acceptance index](V4_PRODUCTION_ACCEPTANCE_INDEX.md). See the most recent dated entry below for exact CI evidence and outstanding work.
+
 ## A. Token genesis and economy
 - [x] Owner V4 supply/allocation reconciliation: 888,888,888 CLIMB, six decimals, eight allocation categories, 11 reserves plus direct marketing tranche. #1298, CI 46552954918.
 - [x] Exact local modular genesis and pinned constructor provenance; no public mint; burn-aware candidate #1300 CI 46554402109.
@@ -62,8 +64,8 @@ Updated 2026-12-03 PHT. Scope: Base token and associated local security/custody 
 - [ ] Base Mainnet GO decision and deployment verification.
 - [ ] Official token metadata/CA/logo and finalized on-chain transparency after actual release; no current live-token claims.
 
-## Latest checkpoint and exact next tasks
-Last verified #1370 exact head f7f703ad1cca2f63bd245c7d65d6bc26f09fdf2d CI 47021433902 SUCCESS: 578 counted cases, 81 compiler entries.
+## Historical checkpoint and exact next tasks (retained for provenance)
+Last verified at that checkpoint #1370 exact head f7f703ad1cca2f63bd245c7d65d6bc26f09fdf2d CI 47021433902 SUCCESS: 578 counted cases, 81 compiler entries.
 1. Freeze verified replacement consent evidence and review enforcement alternatives without changing the existing guard.
 2. Evaluate mandatory enforcement vs operational inspection; no unapproved guard or quorum changes.
 3. Obtain actual independent custody, Base transaction constraints, holder eligibility, independent review and liquidity evidence.
@@ -501,3 +503,7 @@ Exact previous head 78edca23c80d7f7fa6ea51cc950483e01c62780e / CI [48136437019](
 
 ### Production economics acceptance reconciliation — 2026-12-09 PHT
 Previous exact head da55a61064c9805549c8844ab44f83e2c8b2e8ca, CI [48138927128](https://github.com/CryptoDilis/Climboria/actions/runs/48138927128), job 147734879913 SUCCESS. Actual logs confirm 479 Foundry /54 suites and 28+20+8+8=64 signed tests, zero failures/skips in these suites. Exact integer arithmetic independently reconciled eight owner allocation rows to 888888888000000 raw, community sub-pools to 266666666400000 and marketing direct/restricted to 62222222160000. Added [production economics acceptance record](V4_ECONOMICS_PRODUCTION_ACCEPTANCE.md) with seven A6 subgates and explicit A7 fee-burn decision boundary. All remain OPEN; no synthetic policy defaults promoted, actual address or custody inferred, or economics changed. No new code/test pass claimed by this documentation commit. Historical 57/89 unreconciled; grouped 40/52 unchanged. Next actual owner policy/custody, independent assurance, network and provider evidence; no repeat CI merely to increase counts. No canonical source/pin changes, funds, deployment, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
+
+
+### Consolidated production acceptance index — 2026-12-09 PHT
+Previous exact head ab87ea0ef015d7ac289d3551a42ec2b78df5e291, CI [48218526025](https://github.com/CryptoDilis/Climboria/actions/runs/48218526025), job 148012427627 SUCCESS; actual logs confirm 479 Foundry across 54 suites and 64 signed cases (28+20+8+8), zero failed/skipped in these suites. Four new archive metadata entries available, not separately downloaded this checkpoint. Added [production acceptance index](V4_PRODUCTION_ACCEPTANCE_INDEX.md) linking all twelve existing open groups to their source evidence, proposed accountable roles and pre/post-release acceptance boundaries. No actual approvals or independent review obtained. All twelve groups remain OPEN; historical 57/89 unreconciled; grouped 40/52 unchanged. Next actionable work requires actual owner decisions, independent assurance, custody/migration evidence and current network/provider evidence; do not repeat documentation-only CI to imply production progress. No canonical contract/pin changes, public deployment, funds, merge or unrelated work. TESTNET_NO_GO / MAINNET_NO_GO.
