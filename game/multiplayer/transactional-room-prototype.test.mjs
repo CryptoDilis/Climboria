@@ -1157,6 +1157,9 @@ test('reserved destination joins record durable admission evidence before succes
  const moved=await left.handoffTo(A,{destination:{roomId:other,sessionId:C,roomEpoch:destination.roomEpoch},
   position:{x:200,y:0,z:20},verifyHandoff:async()=>true,transferId});
  assert.ok(moved.ok);
+ const intent=await receiptStore.readHandoffIntent(X,transferId);
+ assert.equal(intent.intent.status,'committed');
+ assert.equal(intent.sourceOwnershipCurrent,false);
  assert.equal((await receiptStore.readHandoffReceipt(X,transferId)).destinationAdmissionCheckpointCommitted,false);
  const identity={accountId:X,sessionId:C,accountGrant:moved.grant,reservationId:destination.reservationId};
  assert.equal((await right.join({...identity,transferId:'transfer_admission_wrong'})).reason,'invalid-transfer-admission');
@@ -1166,4 +1169,35 @@ test('reserved destination joins record durable admission evidence before succes
  assert.equal(evidence.destinationAdmissionConfirmed,false);
  assert.equal(evidence.receipt.admissionRevision,moved.revision+1);
  assert.ok((await right.readSnapshot(C)).ok);
+});
+
+test('failed destination eligibility preserves prepared source intent for explicit cancellation',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const make=id=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true,requireCapacityReservation:true});
+ const left=make(roomId),right=make('other-room');
+ const source=(await left.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ const grant=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:source.roomEpoch})).grant;
+ assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:source.reservationId})).ok);
+ const target=(await right.reserveAdmission({accountId:X,sessionId:C})).reservation;
+ const transferId='transfer_prepared_room1';
+ const rejected=await left.handoffTo(A,{destination:{roomId:target.roomId,sessionId:C,roomEpoch:target.roomEpoch},
+  position:{x:200,y:0,z:20},transferId,verifyHandoff:async()=>false});
+ assert.equal(rejected.reason,'handoff-recovery-required');
+ assert.equal(rejected.sourceDetached,true);
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const pending=await store.readHandoffIntent(X,transferId);
+ assert.equal(pending.intent.status,'prepared');
+ assert.equal(pending.sourceOwnershipCurrent,true);
+ const saved=await store.load(X,source.roomEpoch,{accountGrant:grant});
+ assert.equal(saved.revision,pending.intent.sourceRevision);
+ assert.ok((await store.cancelHandoffIntent(grant,transferId)).ok);
+ assert.equal((await store.readHandoffIntent(X,transferId)).intent.status,'cancelled');
+ assert.ok((await right.cancelAdmissionReservation(target)).ok);
+ const recovery=(await left.reserveAdmission({accountId:X,sessionId:A})).reservation;
+ assert.ok((await left.join({accountId:X,sessionId:A,accountGrant:grant,reservationId:recovery.reservationId})).ok);
+ assert.ok((await left.readSnapshot(A)).ok);
 });

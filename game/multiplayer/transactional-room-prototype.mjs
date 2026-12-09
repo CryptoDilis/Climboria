@@ -351,13 +351,16 @@ export function createTransactionalRoomPrototype({roomId,clock=()=>Date.now(),sp
    if(!accountId||!grant)return deny('unknown-session');
    const current=snapshot(sessionId);
    if(!current||current.downed||current.health<=0)return deny('downed-handoff-disabled');
-   if(!lifecycle.disconnect(sessionId)||!await persist([accountId]))return fail();
+   const nextRevision=revisions.get(accountId)+1;
+   const intentChecks=transferId===null?undefined:{effect:tx=>store.prepareHandoffInTransaction(tx,{
+    accountGrant:grant,transferId,sourceRevision:nextRevision,destination:next,position:spawn,allowReciprocalReturn})};
+   if(!lifecycle.disconnect(sessionId)||!await persist([accountId],intentChecks))return fail();
    const expectedRevision=revisions.get(accountId);
    sessions.delete(sessionId);active.delete(accountId);grants.delete(accountId);
    if(!lifecycle.evictInactiveAccount(accountId))return fail();
    revisions.delete(accountId);deathIds.delete(accountId);
    const result=await store.handoff({accountGrant:grant,expectedRevision,destination:next,
-    position:spawn,verifyHandoff,allowReciprocalReturn,transferId});
+    position:spawn,verifyHandoff,allowReciprocalReturn,transferId,requirePreparedIntent:transferId!==null});
    if(!result.ok)return {ok:false,reason:'handoff-recovery-required',sourceDetached:true,...(transferId===null?{}:{transferId})};
    return {...result,sourceDetached:true,destinationAdmissionRequired:true};
   });
