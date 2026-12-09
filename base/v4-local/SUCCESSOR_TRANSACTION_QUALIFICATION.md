@@ -2,6 +2,29 @@
 
 Checkpoint: head d2b6d5e9c3ae6357b709b50c7c989433fb63b1ce, CI merge checkout 524cfd7f676db1d641f6b88d72771ff1e610be38, [CI 47403305769](https://github.com/CryptoDilis/Climboria/actions/runs/47403305769), job 145287200434. All 20 successor Solidity cases and all eight signed evidence Node cases passed. The job failed only after test completion because Node emitted the spec reporter rather than TAP; artifact publication was not reached. Reporter explicitly pinned in b08d4fb5ad59f6aee5b584c1b3f2363691e27562; rerun required.
 
+## Superseding local receipt checkpoint — 2026-12-09 PHT
+
+The opening checkpoint above is historical. The subsequent isolated local experiment has already produced verified receipt evidence; do not interpret the historical reporter failure as the current test outcome or rerun the experiment merely to recover the old pending status.
+
+- Frozen receipt inventory: [D1 local transaction qualification evidence](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7527428865), CI 48107368984, exact code head 6f55fa2b5ca073ebdbcce320077bbe7afe3c7ba5. The recorded archive digest and CRC checks covered archives 16190327133 and 16189483885. The recorded inventory includes 219 receipts (123 successful, 96 expected reverts), excluding four read-only observations.
+- Earlier maximum observed receipt gasUsed: 17,071,021; compact maximum: 14,743,048. Earlier and compact maximum archived input sizes: 45,668 and 29,444 bytes respectively. These are different synthetic configurations, not a production gas comparison, transaction gas limit, fee quote or deployment plan.
+- Latest verified documentation head e7e2255cebd9bacc18de53a5ef85f42f75fdf657, [CI 48221213232](https://github.com/CryptoDilis/Climboria/actions/runs/48221213232), job 148021605320: 479 Foundry and 64 signed evidence cases, zero failed/skipped in these suites, as recorded in [exact-head evidence verification](https://github.com/CryptoDilis/Climboria/pull/1370#issuecomment-7539940613). This is distinct from the frozen receipt inventory; no new receipt archive inspection is claimed here.
+
+### Outstanding network evidence
+
+| Qualification dimension | Base Sepolia | Base Mainnet |
+|---|---|---|
+| Effective network upgrade and dated authoritative configuration | OPEN | OPEN |
+| Applicable transaction, block, calldata and creation constraints | OPEN | OPEN |
+| Applicable execution, L1 data and operator fee rules | OPEN | OPEN |
+| RPC limitations, finality and operational monitoring | OPEN | OPEN |
+| Exact reviewed network-specific build, manifest and custody | OPEN | OPEN |
+| Independent review and explicit network-specific authorization | OPEN | OPEN |
+
+Existing DEX development records cite historical pinned Base source and static fork configuration; these are useful background but do not establish effective current network activation, transaction limits or deployment admissibility. No current external network facts verified in this checkpoint. Do not treat local receipt gasUsed as a required production transaction gas limit, or compare it directly with an unauthenticated cap.
+
+D1 remains OPEN. Grouped checklist 40/52 unchanged, historical 57/89 unreconciled. No production readiness, code/pin modification, funds, merge, deployment or new test execution claimed. TESTNET_NO_GO / MAINNET_NO_GO.
+
 ## Measured synthetic London EVM call evidence
 
 | Operation | Nested CALL gas | Calldata bytes | Zero | Nonzero | Historical London intrinsic |
