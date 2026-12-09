@@ -344,3 +344,60 @@ test('downed checkpoint cannot migrate through first-arrival handoff',async()=>{
  assert.equal((await source.handoff({...request,expectedRevision:2})).reason,'downed-handoff-disabled');
  assert.equal((await source.load(A,epoch,{accountGrant:grant})).checkpoint.hp,0);
 });
+
+test('opt-in reciprocal room return preserves latest state and advances retired destination revision',async()=>{
+ const {source,target,grant,initial,epoch,targetEpoch,request}=await handoffFixture();
+ const moved=await source.handoff(request);
+ assert.ok(moved.ok);
+ const loaded=await target.load(A,targetEpoch,{accountGrant:moved.grant});
+ const updated={...loaded.checkpoint,hp:475,movement:{...loaded.checkpoint.movement,stamina:150000}};
+ assert.ok((await target.saveBatch([{accountId:A,expectedRevision:1,checkpoint:updated}],{epoch:targetEpoch,accountGrants:[moved.grant]})).ok);
+ const back={accountGrant:moved.grant,expectedRevision:2,destination:{roomId,roomEpoch:epoch,sessionId:grant.sessionId},
+  position:initial.checkpoint.movement.position,verifyHandoff:async()=>true,allowReciprocalReturn:true};
+ const results=await Promise.all([target.handoff(back),target.handoff(back)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ const returned=results.find(r=>r.ok);
+ assert.equal(returned.revision,3);
+ assert.equal(returned.grant.generation,moved.grant.generation+1);
+ const restored=await source.load(A,epoch,{accountGrant:returned.grant});
+ assert.equal(restored.revision,3);
+ assert.equal(restored.checkpoint.hp,475);
+ assert.equal(restored.checkpoint.movement.stamina,150000);
+ assert.equal(restored.checkpoint.lastAttempt,updated.lastAttempt);
+ assert.deepEqual(restored.checkpoint.movement.position,back.position);
+ assert.equal((await source.load(A,epoch,{accountGrant:grant})).reason,'account-fence-lost');
+ assert.equal((await target.load(A,targetEpoch,{accountGrant:moved.grant})).reason,'account-fence-lost');
+ assert.equal((await source.saveBatch([{accountId:A,expectedRevision:1,checkpoint:initial.checkpoint}],{epoch,accountGrants:[returned.grant]})).reason,'checkpoint-revision-conflict');
+});
+test('reciprocal return refuses incorrect retirement generation and malformed destination rows',async()=>{
+ const {source,target,grant,epoch,request,storage}=await handoffFixture();
+ const moved=await source.handoff(request);
+ assert.ok(moved.ok);
+ const back={accountGrant:moved.grant,expectedRevision:1,destination:{roomId,roomEpoch:epoch,sessionId:grant.sessionId},
+  position:request.position,verifyHandoff:async()=>true,allowReciprocalReturn:true};
+ const key='game:combat:v1:'+encodeURIComponent(roomId)+':'+A;
+ const retired=await storage.transaction(tx=>tx.get(key));
+ for(const invalid of [{...retired,generation:retired.generation-1},{...retired,transferredTo:'unrelated'},
+  {...retired,revision:Number.MAX_SAFE_INTEGER},{...retired,checkpoint:checkpoint()}]){
+  await storage.transaction(tx=>tx.put(key,invalid));
+  assert.equal((await target.handoff(back)).reason,'destination-retirement-conflict');
+ }
+ await storage.transaction(tx=>tx.put(key,retired));
+ assert.ok((await target.handoff(back)).ok);
+});
+test('reciprocal return rollback preserves original tombstone and current authority on source retirement failure',async()=>{
+ let fail=false;
+ const {source,target,grant,epoch,targetEpoch,request,storage}=await handoffFixture((key,value)=>fail&&key==='game:combat:v1:'+encodeURIComponent(request.destination.roomId)+':'+A&&!!value.transferredTo);
+ const moved=await source.handoff(request);
+ assert.ok(moved.ok);
+ const key='game:combat:v1:'+encodeURIComponent(roomId)+':'+A;
+ const retired=await storage.transaction(tx=>tx.get(key));
+ const back={accountGrant:moved.grant,expectedRevision:1,destination:{roomId,roomEpoch:epoch,sessionId:grant.sessionId},
+  position:request.position,verifyHandoff:async()=>true,allowReciprocalReturn:true};
+ fail=true;
+ assert.equal((await target.handoff(back)).reason,'handoff-unavailable');
+ assert.deepEqual(await storage.transaction(tx=>tx.get(key)),retired);
+ assert.equal((await target.load(A,targetEpoch,{accountGrant:moved.grant})).revision,1);
+ fail=false;
+ assert.ok((await target.handoff(back)).ok);
+});
