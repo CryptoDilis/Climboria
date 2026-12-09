@@ -1039,3 +1039,52 @@ test('fenced reciprocal handoff readmits into existing room from latest durable 
  assert.ok((await right.readSnapshot(B)).ok);
  assert.equal((await right.readSnapshot(C)).reason,'unknown-session');
 });
+
+test('source room handoff serializes detachment before transfer and requires separate destination admission',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage});
+ const other='other-room',clock=()=>40000;
+ const make=id=>createTransactionalRoomPrototype({roomId:id,storage,clock,
+  collision:createServerCollisionRegion({roomId:id,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true});
+ const left=make(roomId),right=make(other);
+ const a=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ const b=(await fence.acquire(Y,{roomId:other,sessionId:B,roomEpoch:1})).grant;
+ assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:a})).ok);
+ assert.ok((await right.join({sessionId:B,accountId:Y,accountGrant:b})).ok);
+ const request={destination:{roomId:other,roomEpoch:1,sessionId:C},position:{x:200,y:0,z:20},verifyHandoff:async()=>true};
+ assert.equal((await left.handoffTo(A,{...request,position:{x:NaN,y:0,z:20}})).reason,'invalid-handoff');
+ assert.ok((await left.readSnapshot(A)).ok);
+ const [moved,replay]=await Promise.all([left.handoffTo(A,request),left.handoffTo(A,request)]);
+ assert.ok(moved.ok);assert.equal(moved.sourceDetached,true);assert.equal(moved.destinationAdmissionRequired,true);
+ assert.equal(replay.reason,'unknown-session');
+ assert.equal((await left.readSnapshot(A)).reason,'unknown-session');
+ assert.equal((await left.join({sessionId:A,accountId:X,accountGrant:a})).reason,'invalid-account-grant');
+ assert.ok((await right.join({sessionId:C,accountId:X,accountGrant:moved.grant})).ok);
+ assert.ok((await right.readSnapshot(B)).ok);
+ const returned=await right.handoffTo(C,{destination:{roomId,roomEpoch:1,sessionId:A},
+  position:request.position,verifyHandoff:async()=>true,allowReciprocalReturn:true});
+ assert.ok(returned.ok);
+ assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:returned.grant})).ok);
+ assert.ok((await right.readSnapshot(B)).ok);
+});
+test('denied source handoff leaves detached checkpoint recoverable without automatic replay',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const storage=fakeStorage(),fence=createCrossRoomAccountFence({storage}),clock=()=>40000;
+ const left=createTransactionalRoomPrototype({roomId,storage,clock,
+  collision:createServerCollisionRegion({roomId,coverage:{min:{x:190,y:0,z:10},max:{x:220,y:12,z:40}},solids:[]}),
+  spawn:{x:200,z:20},sampleWalkableGround:()=>0,roomFencing:true,expectedRoomEpoch:0,requireAccountFence:true});
+ const a=(await fence.acquire(X,{roomId,sessionId:A,roomEpoch:1})).grant;
+ const target=createCombatCheckpointStore({storage,roomId:'other-room',clock,requireAccountFence:true});
+ assert.ok((await target.acquireFence(0)).ok);
+ assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:a})).ok);
+ const request={destination:{roomId:'other-room',roomEpoch:1,sessionId:C},position:{x:200,y:0,z:20},verifyHandoff:async()=>false};
+ assert.deepEqual(await left.handoffTo(A,request),{ok:false,reason:'handoff-recovery-required',sourceDetached:true});
+ assert.equal((await left.readSnapshot(A)).reason,'unknown-session');
+ assert.equal((await left.handoffTo(A,request)).reason,'unknown-session');
+ const source=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const durable=await source.load(X,1,{accountGrant:a});
+ assert.ok(durable.ok);
+ assert.ok((await left.join({sessionId:A,accountId:X,accountGrant:a})).ok);
+});
