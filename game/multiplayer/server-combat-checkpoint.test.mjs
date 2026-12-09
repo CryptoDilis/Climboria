@@ -441,3 +441,27 @@ test('receipt write failure aborts checkpoint retirement and ownership transfer 
  assert.equal(historical.ownershipCurrent,false);
  assert.equal(historical.destinationAdmissionConfirmed,false);
 });
+
+test('durable admission evidence commits only with exact destination checkpoint and grant',async()=>{
+ let fail=false;
+ const {source,target,request,targetEpoch,storage}=await handoffFixture((key,value)=>fail&&key.startsWith('game:combat:handoff-receipt:')&&Object.hasOwn(value,'admissionRevision'));
+ const transferId='transfer_admission_0001';
+ const moved=await source.handoff({...request,transferId});
+ assert.ok(moved.ok);
+ const loaded=await target.load(A,targetEpoch,{accountGrant:moved.grant});
+ const change={accountId:A,expectedRevision:loaded.revision,checkpoint:loaded.checkpoint};
+ const save=id=>target.saveBatch([change],{epoch:targetEpoch,accountGrants:[moved.grant],
+  effect:tx=>target.recordAdmissionInTransaction(tx,moved.grant,id,loaded.revision)});
+ assert.equal(await storage.transaction(tx=>target.pendingAdmissionInTransaction(tx,moved.grant,transferId,loaded.revision)),true);
+ assert.equal((await save('transfer_admission_wrong')).ok,false);
+ fail=true;assert.equal((await save(transferId)).ok,false);
+ assert.equal((await target.load(A,targetEpoch,{accountGrant:moved.grant})).revision,loaded.revision);
+ assert.equal((await source.readHandoffReceipt(A,transferId)).destinationAdmissionCheckpointCommitted,false);
+ fail=false;assert.ok((await save(transferId)).ok);
+ const evidence=await source.readHandoffReceipt(A,transferId);
+ assert.equal(evidence.destinationAdmissionCheckpointCommitted,true);
+ assert.equal(evidence.destinationAdmissionConfirmed,false);
+ assert.equal(evidence.receipt.admissionRevision,loaded.revision+1);
+ assert.equal(await storage.transaction(tx=>target.pendingAdmissionInTransaction(tx,moved.grant,transferId,loaded.revision)),false);
+ assert.equal((await save(transferId)).ok,false);
+});
