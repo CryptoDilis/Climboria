@@ -22,24 +22,36 @@ export function createServerFishingCast({movement,sites,resolveOwner,verifyConta
   authored.set(site.id,Object.freeze({id:site.id,x:site.x,y:site.y,z:site.z}));
  }
  const casts=new Map();
- function observe(sessionId,site,now){
-  if(!validId(sessionId)||!time(now))return null;
+ function observe(sessionId,site,now,diagnostic=null){
+  const fail=(reason,ageMs=null)=>{
+   if(diagnostic){diagnostic.reason=reason;diagnostic.ageMs=ageMs}
+   return null;
+  };
+  if(!validId(sessionId)||!time(now))return fail('invalid-observation-request');
   try{
    const owner=resolveOwner(sessionId,ROOM);
-   if(!owner||owner.sessionId!==sessionId||owner.roomId!==ROOM||!validId(owner.accountId)||owner.registered!==true||owner.actorType!=='player')return null;
+   if(!owner||owner.sessionId!==sessionId||owner.roomId!==ROOM||!validId(owner.accountId)||owner.registered!==true||owner.actorType!=='player')return fail('owner-unverified');
    const snap=movement.trustedSnapshot(sessionId,ROOM);
    if(!snap||snap.serverId!==sessionId||snap.roomId!==ROOM||!position(snap.position)||
-    !time(snap.observedAtMs)||snap.observedAtMs>now||now-snap.observedAtMs>MAX_AGE)return null;
+    !time(snap.observedAtMs))return fail('snapshot-unverified');
+   if(snap.observedAtMs>now||now-snap.observedAtMs>MAX_AGE)return fail('snapshot-age',now-snap.observedAtMs);
    const point=Object.freeze({...snap.position});
-   if(distance(point,site)>RANGE||verifyContact(point,site,ROOM)!==true)return null;
+   if(distance(point,site)>RANGE)return fail('site-range',now-snap.observedAtMs);
+   if(verifyContact(point,site,ROOM)!==true)return fail('terrain-contact',now-snap.observedAtMs);
    return {accountId:owner.accountId,point,observedAtMs:snap.observedAtMs};
-  }catch{return null}
+  }catch{return fail('observation-exception')}
  }
  function begin(sessionId,siteId){
   const site=authored.get(siteId),now=clock();
   if(!site)return deny('unknown-fishing-site');
-  const observed=observe(sessionId,site,now);
-  if(!observed)return deny('unverified-fishing-contact');
+  const diagnostic={reason:null,ageMs:null};
+  const observed=observe(sessionId,site,now,diagnostic);
+  if(!observed){
+   // Private server diagnostic only: no identity, coordinates, tokens or
+   // protocol changes. Do not weaken the existing contact or age limits.
+   console.warn('private-fishing-begin-denied',JSON.stringify(diagnostic));
+   return deny('unverified-fishing-contact');
+  }
   if(casts.has(sessionId)||[...casts.values()].some(c=>c.accountId===observed.accountId))return deny('cast-already-active');
   if(casts.size>=32)return deny('cast-capacity');
   let delay;
