@@ -83,10 +83,22 @@ export function createCrossRoomAccountFence({storage}={}) {
    });
   }catch{return deny('storage-unavailable');}
  }
+ // Trusted transaction composition only. Caller owns the surrounding
+ // transaction and MUST throw on any subsequent failure. No nested transaction.
+ async function transferInTransaction(tx,grant,owner) {
+  if(!grantOk(grant)||!ownerOk(owner)||sameOwner(grant,owner))return deny('invalid-owner');
+  const expected=copyGrant(grant),next=copyOwner(owner);
+  const row=await read(tx,expected.accountId);
+  if(!matches(row,expected))return deny('ownership-conflict');
+  if(row.generation>=Number.MAX_SAFE_INTEGER)return deny('generation-exhausted');
+  const generation=row.generation+1;
+  await write(tx,expected.accountId,generation,next);
+  return {ok:true,grant:{accountId:expected.accountId,generation,...next}};
+ }
  async function checkInTransaction(tx,grant) {
   if(!grantOk(grant)) return false;
   const expected=copyGrant(grant);
   return matches(await read(tx,expected.accountId),expected);
  }
- return Object.freeze({acquire,transfer,release,recoverSameRoom,checkInTransaction,reviewedForProduction:false});
+ return Object.freeze({acquire,transfer,release,recoverSameRoom,transferInTransaction,checkInTransaction,reviewedForProduction:false});
 }
