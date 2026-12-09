@@ -463,7 +463,7 @@ input:focus,select:focus{outline:1px solid #d8b66d!important;box-shadow:0 0 0 3p
     </div>
     <div class="base-swap-controls">
      <button id="basePriceAvailability" type="button" aria-describedby="basePriceStatus">Check pricing availability</button>
-     <button id="basePriceSubmit" type="submit" aria-describedby="basePriceStatus basePriceNotice" disabled>Get indicative price</button>
+     <button id="basePriceSubmit" type="submit" disabled aria-describedby="basePriceStatus basePriceNotice">Get indicative price</button>
     </div>
    </form>
    <p id="basePriceStatus" role="status" aria-live="polite">Public pricing must pass a live availability check.</p>
@@ -481,7 +481,7 @@ input:focus,select:focus{outline:1px solid #d8b66d!important;box-shadow:0 0 0 3p
  <label>Priority fee strategy<select id="swapPriority"><option value="auto" selected>Auto · router managed</option></select><small>Jupiter's Meta-Aggregator optimizes priority fees and transaction landing. Manual gas bidding is not exposed on this route.</small></label>
  <label>Network fee cap<input id="swapFeeCap" type="number" min="0" step="any" placeholder="Managed by route" disabled><small>Manual cap unavailable on the current managed-order route.</small></label>
  </div><p class="swap-advanced-note">Base gas settings will be separate when the Base EVM router is integrated. Solana uses SOL for network fees; this is not an EVM gas-gwei setting.</p></details>
- <button class="tab primary" id="getQuote" type="button" aria-describedby="quoteStatus quoteWarning" disabled>Get live quote</button><button class="tab" id="prepareSwap" type="button" aria-describedby="quoteStatus quoteWarning" disabled>Prepare wallet-reviewed swap</button></div>
+ <button class="tab primary" id="getQuote" type="button" disabled aria-describedby="quoteStatus quoteWarning">Get live quote</button><button class="tab" id="prepareSwap" type="button" disabled aria-describedby="quoteStatus quoteWarning">Prepare wallet-reviewed swap</button></div>
 <div class="quote-results" id="quoteResults"><div class="quote-result"><small>Estimated receive</small><b>—</b></div><div class="quote-result"><small>Routing provider</small><b>—</b></div><div class="quote-result"><small>Jupiter fee</small><b>—</b></div></div>
 <details class="mobile-routing-details" open><summary>Routing &amp; network coverage</summary><section class="routing-coverage" aria-label="Climboria routing coverage"><div class="routing-coverage-head"><span>ROUTING NETWORK</span><b>Multi-source architecture</b></div><div class="routing-coverage-grid">
  <div><small>BASE · PRIMARY NETWORK</small><strong>0x · indicative price preview</strong><p>Read-only 0x pricing when the public service reports ready. External Uniswap access is separate from Climboria execution.</p><em>Base trading remains disabled until the backend and wallet flow are verified.</em></div>
