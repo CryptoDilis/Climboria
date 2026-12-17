@@ -589,3 +589,788 @@ for(const [name,timestamp,mutate] of [
  assert.equal(legacyOutput(x).reportedSignedOutputMatches,true);
  assert.throws(()=>staticInspect(x),/Invalid reported Base header/);
 });
+
+import {inspectReportedBaseStaticDenimHeader} from "./header-hash.mjs";
+function denimFixture(offset=0,mutate=()=>{},position=1){
+ const f=fixture("21-field"),b=f.evidence.canonicalBlock;
+ const height=denimHeight+offset,schedule=describePinnedBaseTimestamp(quantityHex(height));
+ b.number=quantityHex(height);b.timestamp=schedule.staticExpectedTimestamp;
+ b.requestsHash=emptyRequests;b.extraData="0x0100000008000000080000000000000101";
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(BigInt(height),24);
+ const domain=Buffer.alloc(32);domain[31]=3;
+ const source=digest(Buffer.concat([domain,digest(word)]));
+ const calldata=Buffer.alloc(36);rawBytes("0x86bdf394").copy(calldata);calldata.writeUInt16BE(schedule.staticExpectedMillisPart,34);
+ const fields=[source,rawBytes("0xdeaddeaddeaddeaddeaddeaddeaddeaddead0001"),
+ rawBytes("0x4200000000000000000000000000000000000030"),qbytes(0),qbytes(0),qbytes(1000000),qbytes(0),calldata];
+ mutate(fields,b);
+ const raw=Buffer.concat([Buffer.from([0x7e]),encode(fields)]);
+ // Two synthetic transaction leaves at indices 0 and 1, with exact trie paths.
+ // The other transaction is opaque synthetic bytes, not execution evidence.
+ const leaf=encode([Buffer.from([position===1?0x31:0x30]),raw]);
+ const other=encode([Buffer.from([position===1?0x30:0x31]),Buffer.alloc(40,42)]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[position===1?0:8]=digest(leaf);branch[position===1?8:0]=digest(other);
+ const root=encode(branch);b.transactionsRoot=rawHex(digest(root));reseal(f);
+ return {b,raw:rawHex(raw),proof:[rawHex(root),rawHex(leaf)]};
+}
+const denimInspect=x=>inspectReportedBaseStaticDenimHeader(x.b,x.raw,x.proof);
+for(const [offset,part] of [[0,0],[1,200],[2,400],[3,600],[4,800],[5,0]])test("static Denim metadata matches slot "+offset,()=>{
+ const x=denimFixture(offset),r=denimInspect(x);
+ assert.equal(r.reportedStaticDenimMetadataMatches,true);
+ assert.equal(r.reportedBaseTimeDepositPathMatches,true);
+ assert.equal(r.reportedBaseTimeMillisPart,part);
+ assert.equal(r.reportedBaseTimeTransactionIndex,"0x1");
+ assert.equal(r.computedHeaderHash,x.b.hash);
+ for(const flag of ["effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["source hash",f=>f[0]=Buffer.alloc(32,1)],
+ ["sender",f=>f[1]=Buffer.alloc(20,1)],
+ ["recipient",f=>f[2]=Buffer.alloc(20,1)],
+ ["mint",f=>f[3]=qbytes(1)],
+ ["noncanonical zero",f=>f[4]=Buffer.from([0])],
+ ["value",f=>f[4]=qbytes(1)],
+ ["gas",f=>f[5]=qbytes(999999)],
+ ["system flag",f=>f[6]=qbytes(1)],
+ ["selector",f=>f[7][0]^=1],
+ ["padding",f=>f[7][4]=1],
+ ["wrong slot",f=>f[7].writeUInt16BE(400,34)],
+ ["unaligned millis",f=>f[7].writeUInt16BE(201,34)],
+ ["extra field",f=>f.push(Buffer.alloc(0))]
+])test("Denim metadata rejects resealed invalid "+name,()=>assert.throws(()=>denimInspect(denimFixture(1,mutate)),/Invalid receipt trie proof/));
+test("Denim metadata at index zero cannot substitute index one",()=>assert.throws(()=>denimInspect(denimFixture(1,()=>{},0)),/Invalid receipt trie proof/));
+for(const [name,mutate] of [
+ ["missing proof",x=>x.proof=[]],
+ ["extra proof",x=>x.proof.push(x.proof[1])],
+ ["wrong header hash",x=>x.b.hash=h("f")],
+ ["wrong typed envelope",x=>x.raw="0x02"+x.raw.slice(4)]
+])test("Denim metadata rejects "+name,()=>{const x=denimFixture(1);mutate(x);assert.throws(()=>denimInspect(x),/Invalid (receipt trie proof|reported Base header)/);});
+test("Denim metadata rejects resealed off-schedule timestamp",()=>assert.throws(()=>denimInspect(denimFixture(1,(_,b)=>b.timestamp=quantityHex(BigInt(b.timestamp)+1n))),/Invalid reported Base header/));
+
+import {inspectReportedBaseStaticDenimAncestry} from "./header-hash.mjs";
+function denimChain(offset=0,count=6){
+ const entries=[];
+ for(let i=0;i<count;i++){
+  const x=denimFixture(offset+i,(_,b)=>{if(i)b.parentHash=entries[i-1].header.hash;});
+  entries.push({header:x.b,rawTransaction:x.raw,proof:x.proof});
+ }
+ const b=entries.at(-1).header;
+ return {entries,endpoint:{hash:b.hash,number:b.number}};
+}
+const denimAncestry=x=>inspectReportedBaseStaticDenimAncestry(x.entries,x.endpoint);
+test("Denim ancestry accepts same-second blocks and second rollover",()=>{
+ const x=denimChain(),r=denimAncestry(x);
+ assert.equal(r.reportedStaticDenimAncestryMatches,true);
+ assert.equal(r.reportedAncestryDistance,5);
+ assert.equal(r.reportedAncestryStartHash,x.entries[0].header.hash);
+ assert.equal(r.reportedAncestryEndpointHash,x.endpoint.hash);
+ for(const flag of ["effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+test("Denim ancestry accepts zero-distance reported endpoint",()=>assert.equal(denimAncestry(denimChain(2,1)).reportedAncestryDistance,0));
+for(const [name,mutate] of [
+ ["missing intermediate",x=>x.entries.splice(1,1)],
+ ["reordered headers",x=>[x.entries[1],x.entries[2]]=[x.entries[2],x.entries[1]]],
+ ["missing metadata proof",x=>x.entries[2].proof=[]],
+ ["substituted metadata",x=>x.entries[2].rawTransaction=x.entries[1].rawTransaction],
+ ["wrong endpoint hash",x=>x.endpoint.hash=h("f")],
+ ["wrong endpoint height",x=>x.endpoint.number=x.entries[0].header.number],
+ ["sparse entries",x=>delete x.entries[1]],
+ ["empty entries",x=>x.entries=[]],
+ ["over limit",x=>x.entries=Array(130).fill(x.entries[0])],
+ ["individually valid unlinked header",x=>{const y=denimFixture(1);x.entries[1]={header:y.b,rawTransaction:y.raw,proof:y.proof};}]
+])test("Denim ancestry rejects "+name,()=>{const x=denimChain();mutate(x);assert.throws(()=>denimAncestry(x),/Invalid (receipt trie proof|reported Base header)/);});
+
+import {inspectReportedBaseStaticDenimSignedOutput} from "./header-hash.mjs";
+function denimSignedOutputFixture(count=6,userIndex=2){
+ const x=signedFixture(),e=x.f.evidence,b=e.canonicalBlock;
+ const entries=[];
+ const first=denimFixture(0);
+ const metadata=rawBytes(first.raw),raw=rawBytes(x.raw);
+ // Index 0 is opaque synthetic protocol bytes, not validated L1-info execution.
+ // Index 1 is BaseTime; index 2 is the signed user transaction.
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ let txProof,metadataProof;
+ if(userIndex===0){
+  const txLeaf=encode([Buffer.from([0x30]),raw]);
+  const metadataLeaf=encode([Buffer.from([0x31]),metadata]);
+  branch[8]=digest(txLeaf);branch[0]=digest(metadataLeaf);
+  const root=encode(branch);
+  txProof=[rawHex(root),rawHex(txLeaf)];metadataProof=[rawHex(root),rawHex(metadataLeaf)];
+  b.transactions=[rawHex(digest(raw)),rawHex(digest(metadata))];
+ }else{
+  const protocol=Buffer.alloc(40,42);
+  const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+  const txLeaf=encode([Buffer.from([0x20]),raw]);
+  const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+  const inner=Array.from({length:17},()=>Buffer.alloc(0));
+  inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+  const node=encode(inner);
+  branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+  const root=encode(branch);
+  txProof=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+  metadataProof=[rawHex(root),rawHex(node),rawHex(metadataLeaf)];
+  b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(raw))];
+  // Rebuild the synthetic receipt trie at the matching user index.
+  const receiptValue=Buffer.concat([Buffer.from([2]),encode([qbytes(1),qbytes(21000),Buffer.alloc(256),[]])]);
+  const receiptNode=encode([Buffer.from([0x20,0x02]),receiptValue]);
+  b.receiptsRoot=rawHex(digest(receiptNode));x.rp=[rawHex(receiptNode)];
+ }
+ b.number=first.b.number;b.timestamp=first.b.timestamp;b.requestsHash=emptyRequests;b.extraData=first.b.extraData;
+ b.transactionsRoot=rawHex(digest(rawBytes(txProof[0])));
+ e.transaction.transactionIndex=e.receipt.transactionIndex=quantityHex(userIndex);
+ e.transaction.blockNumber=e.receipt.blockNumber=b.number;
+ b.stateRoot=outputVector.stateRoot;b.withdrawalsRoot=h("a");reseal(x.f);
+ x.tp=txProof;
+ entries.push({header:b,rawTransaction:first.raw,proof:metadataProof});
+ for(let i=1;i<count;i++){
+  const y=denimFixture(i,(_,header)=>{
+   header.parentHash=entries[i-1].header.hash;
+   header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  });
+  entries.push({header:y.b,rawTransaction:y.raw,proof:y.proof});
+ }
+ const last=entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ x.entries=entries;
+ x.output={version:h("0"),blockNumber:last.number,blockHash:last.hash,stateRoot:last.stateRoot,
+  messagePasserStorageRoot:h("a"),accountRlp:outputVector.accountRlp,accountProof:[...outputVector.accountProof],
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))};
+ return x;
+}
+const denimSignedOutput=x=>inspectReportedBaseStaticDenimSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const count of [1,6])test("Denim signed output binds metadata and receipt across "+count+" headers",()=>{
+ const x=denimSignedOutputFixture(count),r=denimSignedOutput(x);
+ for(const flag of ["reportedStaticDenimSignedOutputMatches","reportedStaticDenimAncestryMatches","reportedSignedCommitmentsMatch","reportedOutputRootMatches","reportedMessagePasserAccountPathMatches","reportedEndpointWithdrawalsRootMatchesAccount"])assert.equal(r[flag],true);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ assert.equal(r.reportedAncestryDistance,count-1);
+ for(const flag of ["effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing metadata proof",x=>x.entries[0].proof=[]],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["missing transaction proof",x=>x.tp=[]],
+ ["missing endpoint account proof",x=>x.output.accountProof=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["wrong output block",x=>x.output.blockHash=h("f")],
+ ["wrong output version",x=>x.output.version=h("1")],
+ ["wrong storage root",x=>x.output.messagePasserStorageRoot=h("f")],
+ ["different reported endpoint",x=>x.f.evidence.finalizedBlock.hash=h("f")],
+ ["missing intermediate",x=>x.entries.splice(2,1)],
+ ["unrelated valid metadata chain",x=>{const y=denimChain();x.entries=y.entries;x.f.evidence.finalizedBlock=y.endpoint;}]
+])test("Denim signed output rejects "+name,()=>{
+ const x=denimSignedOutputFixture();mutate(x);assert.throws(()=>denimSignedOutput(x),/Invalid (receipt trie proof|reported Base header)/);
+});
+
+import {inspectReportedDenimFixtureJson} from "./header-hash.mjs";
+function denimFixtureBundle(kind="synthetic"){
+ const x=denimSignedOutputFixture();
+ return {schema:"climboria-denim-fixture-v1",provenance:{kind,clientRevision:"a".repeat(40),configurationSha256:"b".repeat(64)},
+ commitments:{expected:x.f.expected,evidence:x.f.evidence,rawTransaction:x.raw,transactionProof:x.tp,receiptProof:x.rp,entries:x.entries,output:x.output}};
+}
+for(const kind of ["synthetic","client-devnet","client-mainnet-reported"])test("Denim imported fixture provenance remains untrusted: "+kind,()=>{
+ const f=denimFixtureBundle(kind);
+ f.provenance.authenticated=true;f.actualExecutionEvidenceVerified=true;f.commitments.executionReady=true;
+ const r=inspectReportedDenimFixtureJson(JSON.stringify(f));
+ assert.equal(r.reportedStaticDenimSignedOutputMatches,true);
+ assert.equal(r.reportedFixtureKind,kind);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["wrong schema",f=>f.schema="v2"],
+ ["missing provenance",f=>delete f.provenance],
+ ["unsupported provenance kind",f=>f.provenance.kind="authenticated"],
+ ["invalid revision",f=>f.provenance.clientRevision="latest"],
+ ["invalid config digest",f=>f.provenance.configurationSha256="unknown"],
+ ["missing commitments",f=>delete f.commitments],
+ ["missing metadata",f=>f.commitments.entries[0].proof=[]],
+ ["wrong output",f=>f.commitments.output.outputRoot=h("f")]
+])test("Denim fixture import rejects "+name,()=>{
+ const f=denimFixtureBundle();mutate(f);assert.throws(()=>inspectReportedDenimFixtureJson(JSON.stringify(f)));
+});
+test("Denim fixture import rejects malformed JSON and oversized input",()=>{
+ assert.throws(()=>inspectReportedDenimFixtureJson("{"));
+ assert.throws(()=>inspectReportedDenimFixtureJson(" ".repeat(8*1024*1024+1)));
+ assert.throws(()=>inspectReportedDenimFixtureJson(null));
+});
+
+test("Denim signed output rejects otherwise consistent user transaction at reserved index zero",()=>{
+ const x=denimSignedOutputFixture(1,0);
+ assert.equal(inspectReportedBaseSignedCommitments(x.f.expected,x.f.evidence,"21-field",x.raw,x.tp,x.rp).reportedSignedCommitmentsMatch,true);
+ assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.f.evidence.finalizedBlock).reportedStaticDenimAncestryMatches,true);
+ assert.throws(()=>denimSignedOutput(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedJovianL1InfoDeposit} from "./receipt-mpt.mjs";
+function l1InfoFixture(mutate=()=>{},index=0){
+ const calldata=Buffer.alloc(178);rawBytes("0x3db6be2b").copy(calldata);
+ calldata.writeBigUInt64BE(5n,12);calldata.writeBigUInt64BE(2n,20);calldata.writeBigUInt64BE(1n,28);
+ Buffer.alloc(32,4).copy(calldata,100);
+ const word=Buffer.alloc(32);word.writeBigUInt64BE(5n,24);
+ const domain=Buffer.alloc(32);domain[31]=1;
+ const source=digest(Buffer.concat([domain,digest(Buffer.concat([Buffer.alloc(32,4),word]))]));
+ const fields=[source,rawBytes("0xdeaddeaddeaddeaddeaddeaddeaddead0001"),rawBytes("0x4200000000000000000000000000000000000015"),
+ qbytes(0),qbytes(0),qbytes(1000000),qbytes(0),calldata];
+ mutate(fields);
+ const raw=Buffer.concat([Buffer.from([0x7e]),encode(fields)]);
+ const node=encode([Buffer.from([0x20,index===0?0x80:0x01]),raw]);
+ return {root:rawHex(digest(node)),raw:rawHex(raw),proof:[rawHex(node)]};
+}
+const l1InfoInspect=x=>inspectReportedJovianL1InfoDeposit(x.root,x.raw,x.proof);
+test("reported Jovian L1-info deposit matches source hash and index zero",()=>{
+ const r=l1InfoInspect(l1InfoFixture());
+ assert.equal(r.reportedL1InfoDepositPathMatches,true);
+ assert.equal(r.reportedL1OriginHash,"0x"+"04".repeat(32));
+ assert.equal(r.reportedL1OriginNumber,"0x1");
+ assert.equal(r.reportedL1OriginTimestamp,"0x2");
+ assert.equal(r.reportedL1SequenceNumber,"0x5");
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","transactionInclusionProofVerified","receiptHeaderAuthenticated","receiptFinalityVerified","authenticatedCheckpointVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["source",f=>f[0]=Buffer.alloc(32,1)],
+ ["sender",f=>f[1]=Buffer.alloc(20,1)],
+ ["recipient",f=>f[2]=Buffer.alloc(20,1)],
+ ["mint",f=>f[3]=qbytes(1)],
+ ["value",f=>f[4]=qbytes(1)],
+ ["gas",f=>f[5]=qbytes(999999)],
+ ["system flag",f=>f[6]=qbytes(1)],
+ ["selector",f=>f[7][0]^=1],
+ ["length",f=>f[7]=f[7].subarray(0,177)],
+ ["sequence",f=>f[7].writeBigUInt64BE(6n,12)],
+ ["origin hash",f=>f[7][100]^=1],
+ ["extra field",f=>f.push(Buffer.alloc(0))]
+])test("reported L1-info rejects resealed invalid "+name,()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(mutate)),/Invalid receipt trie proof/));
+test("L1-info deposit at index one cannot substitute index zero",()=>assert.throws(()=>l1InfoInspect(l1InfoFixture(()=>{},1)),/Invalid receipt trie proof/));
+test("L1-info rejects missing path",()=>{const x=l1InfoFixture();x.proof=[];assert.throws(()=>l1InfoInspect(x),/Invalid receipt trie proof/);});
+
+import {inspectReportedBaseStaticDenimProtocolDeposits} from "./header-hash.mjs";
+function denimProtocolFixture(offset=0,mutateL1=()=>{}){
+ const metadata=denimFixture(offset),origin=l1InfoFixture(mutateL1),b=metadata.b;
+ const l1Leaf=encode([Buffer.from([0x30]),rawBytes(origin.raw)]);
+ const timeLeaf=encode([Buffer.from([0x31]),rawBytes(metadata.raw)]);
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(l1Leaf);branch[0]=digest(timeLeaf);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+ return {header:b,l1Raw:origin.raw,l1Proof:[rawHex(root),rawHex(l1Leaf)],
+  timeRaw:metadata.raw,timeProof:[rawHex(root),rawHex(timeLeaf)]};
+}
+const protocolInspect=x=>inspectReportedBaseStaticDenimProtocolDeposits(x.header,x.l1Raw,x.l1Proof,x.timeRaw,x.timeProof);
+for(const offset of [0,1,4,5])test("Denim same-header protocol deposit commitments offset "+offset,()=>{
+ const x=denimProtocolFixture(offset),r=protocolInspect(x);
+ for(const flag of ["reportedStaticDenimProtocolDepositsMatch","reportedL1InfoDepositPathMatches","reportedBaseTimeDepositPathMatches","reportedHeaderHashMatches"])assert.equal(r[flag],true);
+ assert.equal(r.computedHeaderHash,x.header.hash);
+ assert.equal(r.reportedL1InfoTransactionIndex,"0x0");assert.equal(r.reportedBaseTimeTransactionIndex,"0x1");
+ assert.equal(r.reportedBaseTimeMillisPart,(offset%5)*200);
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing L1-info path",x=>x.l1Proof=[]],
+ ["missing BaseTime path",x=>x.timeProof=[]],
+ ["swapped protocol paths",x=>[x.l1Proof,x.timeProof]=[x.timeProof,x.l1Proof]],
+ ["unrelated L1-info proof",x=>x.l1Proof=l1InfoFixture().proof],
+ ["different header hash",x=>x.header.hash=h("f")],
+ ["different transaction root",x=>x.header.transactionsRoot=h("f")],
+ ["other valid block BaseTime",x=>{const y=denimProtocolFixture(2);x.timeRaw=y.timeRaw;x.timeProof=y.timeProof;}]
+])test("Denim protocol composition rejects "+name,()=>{
+ const x=denimProtocolFixture();mutate(x);assert.throws(()=>protocolInspect(x),/Invalid (receipt trie proof|reported Base header)/);
+});
+test("Denim protocol composition rejects future L1 origin timestamp under resealed root",()=>{
+ const x=denimProtocolFixture(0,f=>f[7].writeBigUInt64BE(0xffffffffffffffffn,20));
+ assert.equal(inspectReportedJovianL1InfoDeposit(x.header.transactionsRoot,x.l1Raw,x.l1Proof).reportedL1InfoDepositPathMatches,true);
+ assert.equal(inspectReportedBaseStaticDenimHeader(x.header,x.timeRaw,x.timeProof).reportedStaticDenimMetadataMatches,true);
+ assert.throws(()=>protocolInspect(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedBaseStaticDenimProtocolAncestry} from "./header-hash.mjs";
+function denimProtocolChain(count=6){
+ const entries=[];
+ for(let i=0;i<count;i++){
+  const x=denimProtocolFixture(i),b=x.header;
+  if(i){
+   b.parentHash=entries[i-1].header.hash;
+   const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  }
+  entries.push({header:b,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+ }
+ const last=entries.at(-1).header;
+ return {entries,endpoint:{hash:last.hash,number:last.number}};
+}
+const protocolAncestry=x=>inspectReportedBaseStaticDenimProtocolAncestry(x.entries,x.endpoint);
+for(const count of [1,6])test("Denim protocol ancestry binds both proofs for "+count+" headers",()=>{
+ const x=denimProtocolChain(count),r=protocolAncestry(x);
+ assert.equal(r.reportedStaticDenimProtocolAncestryMatches,true);
+ assert.equal(r.reportedProtocolHeaderCount,count);
+ assert.equal(r.reportedAncestryDistance,count-1);
+ assert.equal(r.reportedAncestryStartHash,x.entries[0].header.hash);
+ assert.equal(r.reportedAncestryEndpointHash,x.endpoint.hash);
+ assert.equal(r.reportedEndpointL1OriginHash,"0x"+"04".repeat(32));
+ for(const flag of ["l1OriginAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","l1OriginTransitionsVerified","effectiveForkActivationVerified","headerForkVerified","baseTimeExecutionVerified","receiptHeaderAuthenticated","transactionInclusionProofVerified","receiptInclusionProofVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing first origin",x=>delete x.entries[0].l1InfoRaw],
+ ["missing intermediate origin proof",x=>x.entries[2].l1InfoProof=[]],
+ ["missing endpoint origin proof",x=>delete x.entries.at(-1).l1InfoProof],
+ ["swapped origin proofs across roots",x=>x.entries[2].l1InfoProof=x.entries[1].l1InfoProof],
+ ["swapped protocol proof kinds",x=>x.entries[2].l1InfoProof=x.entries[2].proof],
+ ["missing BaseTime proof",x=>x.entries[2].proof=[]],
+ ["missing intermediate header",x=>x.entries.splice(2,1)],
+ ["reordered headers",x=>[x.entries[1],x.entries[2]]=[x.entries[2],x.entries[1]]],
+ ["wrong endpoint",x=>x.endpoint.hash=h("f")],
+ ["empty chain",x=>x.entries=[]],
+ ["sparse chain",x=>delete x.entries[1]],
+ ["oversized chain",x=>x.entries=Array(130).fill(x.entries[0])]
+])test("Denim protocol ancestry rejects "+name,()=>{
+ const x=denimProtocolChain();mutate(x);assert.throws(()=>protocolAncestry(x));
+});
+test("metadata-only ancestry cannot substitute for strict protocol ancestry",()=>{
+ const x=denimProtocolChain();delete x.entries[3].l1InfoProof;
+ assert.equal(inspectReportedBaseStaticDenimAncestry(x.entries,x.endpoint).reportedStaticDenimAncestryMatches,true);
+ assert.throws(()=>protocolAncestry(x));
+});
+
+import {inspectReportedBaseStaticDenimProtocolSignedOutput} from "./header-hash.mjs";
+function denimStrictSignedFixture(count=6){
+ const x=denimSignedOutputFixture(count),e=x.f.evidence;
+ const origin=l1InfoFixture(),protocol=rawBytes(origin.raw),user=rawBytes(x.raw);
+ const first=x.entries[0],metadata=rawBytes(first.rawTransaction),b=first.header;
+ const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+ const txLeaf=encode([Buffer.from([0x20]),user]);
+ const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+ const inner=Array.from({length:17},()=>Buffer.alloc(0));
+ inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+ const node=encode(inner),branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(user))];
+ reseal(x.f);
+ x.tp=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+ first.proof=[rawHex(root),rawHex(node),rawHex(metadataLeaf)];
+ first.l1InfoRaw=origin.raw;first.l1InfoProof=[rawHex(root),rawHex(protocolLeaf)];
+ for(let i=1;i<count;i++){
+  const y=denimProtocolFixture(i),header=y.header;
+  header.parentHash=x.entries[i-1].header.hash;
+  header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=header;reseal(f);
+  x.entries[i]={header,rawTransaction:y.timeRaw,proof:y.timeProof,l1InfoRaw:y.l1Raw,l1InfoProof:y.l1Proof};
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ return x;
+}
+const strictSigned=x=>inspectReportedBaseStaticDenimProtocolSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const count of [1,6])test("strict Denim signed output binds all protocol proofs across "+count+" headers",()=>{
+ const x=denimStrictSignedFixture(count),r=strictSigned(x);
+ for(const flag of ["reportedStaticDenimProtocolSignedOutputMatches","reportedStaticDenimProtocolAncestryMatches","reportedSignedCommitmentsMatch","reportedOutputRootMatches","reportedMessagePasserAccountPathMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedProtocolHeaderCount,count);
+ assert.equal(r.reportedOutputBlockHash,x.output.blockHash);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","headerForkVerified","receiptHeaderAuthenticated","receiptFinalityVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","transactionSignatureVerified","transactionSenderRecovered","transactionInclusionProofVerified","receiptInclusionProofVerified","tokenSettlementVerified","walletAuthorizationVerified","providerIndependenceVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing start L1-info proof",x=>x.entries[0].l1InfoProof=[]],
+ ["missing intermediate L1-info proof",x=>delete x.entries[2].l1InfoProof],
+ ["missing endpoint L1-info proof",x=>delete x.entries.at(-1).l1InfoProof],
+ ["wrong L1-info path",x=>x.entries[2].l1InfoProof=x.entries[2].proof],
+ ["wrong signed transaction path",x=>x.tp=x.entries[0].l1InfoProof],
+ ["missing user receipt proof",x=>x.rp=[]],
+ ["missing account proof",x=>x.output.accountProof=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["unrelated valid protocol chain",x=>{const y=denimProtocolChain();x.entries=y.entries;x.f.evidence.finalizedBlock=y.endpoint;}]
+])test("strict Denim signed output rejects "+name,()=>{
+ const x=denimStrictSignedFixture();mutate(x);assert.throws(()=>strictSigned(x));
+});
+test("metadata-only signed output cannot satisfy strict protocol output diagnostic",()=>{
+ const x=denimSignedOutputFixture();
+ assert.equal(denimSignedOutput(x).reportedStaticDenimSignedOutputMatches,true);
+ assert.throws(()=>strictSigned(x));
+});
+
+import {inspectReportedBaseStaticDenimOriginAncestry} from "./header-hash.mjs";
+function originConsistencyFixture(origins){
+ const entries=[];
+ for(let i=0;i<origins.length;i++){
+  const [number,hashByte,timestamp,sequence]=origins[i];
+  const x=denimProtocolFixture(i,fields=>{
+   const hash=Buffer.alloc(32,hashByte),word=Buffer.alloc(32),domain=Buffer.alloc(32);
+   word.writeBigUInt64BE(BigInt(sequence),24);domain[31]=1;
+   fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([hash,word]))]));
+   hash.copy(fields[7],100);
+   fields[7].writeBigUInt64BE(BigInt(sequence),12);
+   fields[7].writeBigUInt64BE(BigInt(timestamp),20);
+   fields[7].writeBigUInt64BE(BigInt(number),28);
+  });
+  const b=x.header;
+  if(i){
+   b.parentHash=entries[i-1].header.hash;
+   const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  }
+  entries.push({header:b,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+ }
+ const b=entries.at(-1).header;
+ return {entries,endpoint:{hash:b.hash,number:b.number}};
+}
+const originInspect=x=>inspectReportedBaseStaticDenimOriginAncestry(x.entries,x.endpoint);
+const originStart=[1,4,2,5];
+for(const [name,origins,transitions] of [
+ ["single header",[originStart],0],
+ ["same epoch",[originStart,[1,4,2,6],[1,4,2,7]],0],
+ ["new epoch",[originStart,[1,4,2,6],[2,5,14,0],[2,5,14,1]],1],
+ ["second rollover",[originStart,[1,4,2,6],[1,4,2,7],[1,4,2,8],[1,4,2,9],[1,4,2,10]],0]
+])test("reported origin consistency accepts "+name,()=>{
+ const r=originInspect(originConsistencyFixture(origins));
+ assert.equal(r.reportedL1OriginTransitionsConsistent,true);
+ assert.equal(r.reportedL1OriginTransitionCount,transitions);
+ assert.equal(r.reportedL1AdjacentPairsChecked,origins.length-1);
+ for(const flag of ["l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,next] of [
+ ["same height different hash",[1,5,2,6]],
+ ["same height different timestamp",[1,4,3,6]],
+ ["repeated sequence",[1,4,2,5]],
+ ["skipped sequence",[1,4,2,7]],
+ ["backward origin",[0,5,1,0]],
+ ["skipped origin",[3,5,14,0]],
+ ["reused hash at new height",[2,4,14,0]],
+ ["new origin nonzero sequence",[2,5,14,1]],
+ ["new origin nonincreasing timestamp",[2,5,2,0]]
+])test("reported origin consistency rejects resealed "+name,()=>{
+ const x=originConsistencyFixture([originStart,next]);
+ assert.equal(protocolAncestry(x).reportedStaticDenimProtocolAncestryMatches,true);
+ assert.throws(()=>originInspect(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedBaseStaticDenimOriginSignedOutput} from "./header-hash.mjs";
+function originSignedFixture(origins){
+ const x=denimStrictSignedFixture(origins.length),e=x.f.evidence;
+ // First origin matches the existing signed fixture; reconstruct descendants.
+ const chain=originConsistencyFixture(origins);
+ for(let i=1;i<origins.length;i++){
+  const entry=chain.entries[i],b=entry.header;
+  b.parentHash=x.entries[i-1].header.hash;
+  b.stateRoot=outputVector.stateRoot;b.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=b;reseal(f);
+  x.entries[i]=entry;
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ return x;
+}
+const originSigned=x=>inspectReportedBaseStaticDenimOriginSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output);
+for(const [name,origins,transitions] of [
+ ["single header",[originStart],0],
+ ["same origin",[originStart,[1,4,2,6],[1,4,2,7]],0],
+ ["new epoch",[originStart,[1,4,2,6],[2,5,14,0],[2,5,14,1]],1]
+])test("origin-consistent signed output accepts "+name,()=>{
+ const x=originSignedFixture(origins),r=originSigned(x);
+ for(const flag of ["reportedStaticDenimOriginSignedOutputMatches","reportedStaticDenimProtocolSignedOutputMatches","reportedL1OriginTransitionsConsistent","reportedOutputRootMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedL1OriginTransitionCount,transitions);
+ assert.equal(r.reportedL1AdjacentPairsChecked,origins.length-1);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","authenticatedCheckpointVerified","l1OutputCommitmentAuthenticated","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,next] of [
+ ["repeated sequence",[1,4,2,5]],
+ ["same origin hash change",[1,5,2,6]],
+ ["skipped origin",[3,5,14,0]],
+ ["new epoch nonzero sequence",[2,5,14,1]]
+])test("origin-consistent signed output rejects resealed "+name,()=>{
+ const x=originSignedFixture([originStart,next]);
+ assert.equal(strictSigned(x).reportedStaticDenimProtocolSignedOutputMatches,true);
+ assert.throws(()=>originSigned(x),/Invalid reported Base header/);
+});
+for(const [name,mutate] of [
+ ["missing origin proof",x=>x.entries[1].l1InfoProof=[]],
+ ["missing receipt proof",x=>x.rp=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")]
+])test("origin-consistent signed output rejects "+name,()=>{
+ const x=originSignedFixture([originStart,[1,4,2,6]]);mutate(x);assert.throws(()=>originSigned(x));
+});
+
+import {inspectReportedEthereumL1Header,inspectReportedDenimL1OriginHeader} from "./header-hash.mjs";
+function ethereumL1Fixture(layout="21-field"){
+ const f=fixture(layout),b=f.evidence.canonicalBlock;
+ b.sha3Uncles="0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347";
+ reseal(f);return b;
+}
+function l1OriginHeaderFixture(layout="21-field",mutateOrigin=()=>{}){
+ const l1Header=ethereumL1Fixture(layout);
+ const x=denimProtocolFixture(0,fields=>{
+  const origin={hash:rawBytes(l1Header.hash),number:BigInt(l1Header.number),timestamp:BigInt(l1Header.timestamp)};
+  mutateOrigin(origin);
+  const word=Buffer.alloc(32),domain=Buffer.alloc(32);
+  word.writeBigUInt64BE(5n,24);domain[31]=1;
+  fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([origin.hash,word]))]));
+  origin.hash.copy(fields[7],100);
+  fields[7].writeBigUInt64BE(origin.timestamp,20);fields[7].writeBigUInt64BE(origin.number,28);
+ });
+ return {entry:{header:x.header,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof,rawTransaction:x.timeRaw,proof:x.timeProof},l1Header,layout};
+}
+const l1OriginHeaderInspect=x=>inspectReportedDenimL1OriginHeader(x.entry,x.l1Header,x.layout);
+for(const layout of ["20-field","21-field"])test("reported Ethereum origin header binds "+layout+" layout",()=>{
+ const x=l1OriginHeaderFixture(layout),r=l1OriginHeaderInspect(x);
+ assert.equal(r.reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(r.reportedDenimL1OriginHeaderMatches,true);
+ assert.equal(r.reportedEthereumL1HeaderHash,x.l1Header.hash);
+ assert.equal(r.reportedEthereumL1Number,x.l1Header.number);
+ assert.equal(r.reportedEthereumL1Timestamp,x.l1Header.timestamp);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1OriginAuthenticated","l1OriginParentLinkAuthenticated","l1StateRootAuthenticated","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["different hash",b=>b.hash=h("f")],
+ ["different parent",b=>b.parentHash=h("f")],
+ ["unknown access list field",b=>b.blockAccessListHash=h("f")],
+ ["unknown slot field",b=>b.slotNumber="0x1"],
+ ["missing requests hash",b=>delete b.requestsHash],
+ ["nonempty ommers",b=>b.sha3Uncles=h("f")],
+ ["noncanonical quantity",b=>b.number="0x010"],
+ ["gas used above limit",b=>b.gasUsed="0xffffffffffffffff"]
+])test("reported Ethereum header rejects "+name,()=>{
+ const b=ethereumL1Fixture();mutate(b);assert.throws(()=>inspectReportedEthereumL1Header(b,"21-field"),/Invalid reported Base header/);
+});
+test("reported Ethereum header rejects mismatched explicit layout",()=>assert.throws(()=>inspectReportedEthereumL1Header(ethereumL1Fixture(),"20-field")));
+for(const [name,mutate] of [
+ ["origin hash",o=>o.hash=Buffer.alloc(32,4)],
+ ["origin number",o=>o.number++],
+ ["origin timestamp",o=>o.timestamp++]
+])test("reported Ethereum origin binding rejects resealed different "+name,()=>{
+ const x=l1OriginHeaderFixture("21-field",mutate);
+ assert.equal(inspectReportedEthereumL1Header(x.l1Header,x.layout).reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(inspectReportedBaseStaticDenimProtocolDeposits(x.entry.header,x.entry.l1InfoRaw,x.entry.l1InfoProof,x.entry.rawTransaction,x.entry.proof).reportedStaticDenimProtocolDepositsMatch,true);
+ assert.throws(()=>l1OriginHeaderInspect(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedDenimL1OriginHeaderAncestry} from "./header-hash.mjs";
+function l1HeaderAncestryFixture(counts=[2,3],badParent=false){
+ const entries=[],l1Headers=[];
+ for(let epoch=0;epoch<counts.length;epoch++){
+  const f=fixture("21-field"),b=f.evidence.canonicalBlock;
+  b.sha3Uncles="0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347";
+  b.number="0x"+(16+epoch).toString(16);
+  b.timestamp="0x"+(1700000000+12*epoch).toString(16);
+  if(epoch)b.parentHash=badParent?h("f"):l1Headers[epoch-1].header.hash;
+  reseal(f);l1Headers.push({header:b,layout:"21-field"});
+  for(let seq=0;seq<counts[epoch];seq++){
+   const x=denimProtocolFixture(entries.length,fields=>{
+    const origin=rawBytes(b.hash),word=Buffer.alloc(32),domain=Buffer.alloc(32);
+    word.writeBigUInt64BE(BigInt(seq),24);domain[31]=1;
+    fields[0]=digest(Buffer.concat([domain,digest(Buffer.concat([origin,word]))]));
+    origin.copy(fields[7],100);
+    fields[7].writeBigUInt64BE(BigInt(seq),12);
+    fields[7].writeBigUInt64BE(BigInt(b.timestamp),20);
+    fields[7].writeBigUInt64BE(BigInt(b.number),28);
+   });
+   if(entries.length){
+    x.header.parentHash=entries.at(-1).header.hash;
+    const f=fixture("21-field");f.evidence.canonicalBlock=x.header;reseal(f);
+   }
+   entries.push({header:x.header,rawTransaction:x.timeRaw,proof:x.timeProof,l1InfoRaw:x.l1Raw,l1InfoProof:x.l1Proof});
+  }
+ }
+ const last=entries.at(-1).header;
+ return {entries,l1Headers,endpoint:{hash:last.hash,number:last.number}};
+}
+const l1HeaderAncestryInspect=x=>inspectReportedDenimL1OriginHeaderAncestry(x.entries,x.endpoint,x.l1Headers);
+for(const counts of [[1],[4],[2,3],[1,1,4]])test("reported L1 header ancestry accepts epoch coverage "+counts.join("-"),()=>{
+ const x=l1HeaderAncestryFixture(counts),r=l1HeaderAncestryInspect(x);
+ assert.equal(r.reportedDenimL1OriginHeaderAncestryMatches,true);
+ assert.equal(r.reportedL1OriginHeaderCount,counts.length);
+ assert.equal(r.reportedL1ParentLinksChecked,counts.length-1);
+ assert.equal(r.reportedL1ParentLinksConsistent,true);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing epoch header",x=>x.l1Headers.pop()],
+ ["duplicate epoch header",x=>x.l1Headers[1]=x.l1Headers[0]],
+ ["reordered epoch headers",x=>x.l1Headers.reverse()],
+ ["extra header",x=>x.l1Headers.push(x.l1Headers[0])],
+ ["sparse header list",x=>delete x.l1Headers[0]],
+ ["invalid layout",x=>x.l1Headers[1].layout="20-field"],
+ ["missing origin proof",x=>x.entries[1].l1InfoProof=[]],
+ ["different endpoint",x=>x.endpoint.hash=h("f")]
+])test("reported L1 header ancestry rejects "+name,()=>{
+ const x=l1HeaderAncestryFixture();mutate(x);assert.throws(()=>l1HeaderAncestryInspect(x));
+});
+test("reported L1 header ancestry rejects internally resealed unrelated L1 parent",()=>{
+ const x=l1HeaderAncestryFixture([2,3],true);
+ assert.equal(originInspect(x).reportedL1OriginTransitionsConsistent,true);
+ assert.equal(inspectReportedEthereumL1Header(x.l1Headers[1].header,"21-field").reportedEthereumL1HeaderHashMatches,true);
+ assert.throws(()=>l1HeaderAncestryInspect(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedDenimL1HeaderSignedOutput} from "./header-hash.mjs";
+function l1HeaderSignedFixture(counts=[2,3],badParent=false){
+ const chain=l1HeaderAncestryFixture(counts,badParent),x=denimStrictSignedFixture(chain.entries.length),e=x.f.evidence;
+ const first=chain.entries[0],b=x.entries[0].header,protocol=rawBytes(first.l1InfoRaw),metadata=rawBytes(first.rawTransaction),user=rawBytes(x.raw);
+ const protocolLeaf=encode([Buffer.from([0x30]),protocol]);
+ const txLeaf=encode([Buffer.from([0x20]),user]);
+ const metadataLeaf=encode([Buffer.from([0x20]),metadata]);
+ const inner=Array.from({length:17},()=>Buffer.alloc(0));
+ inner[1]=digest(metadataLeaf);inner[2]=digest(txLeaf);
+ const node=encode(inner),branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=digest(protocolLeaf);branch[0]=digest(node);
+ const root=encode(branch);
+ b.transactionsRoot=rawHex(digest(root));
+ b.transactions=[rawHex(digest(protocol)),rawHex(digest(metadata)),rawHex(digest(user))];
+ reseal(x.f);
+ x.tp=[rawHex(root),rawHex(node),rawHex(txLeaf)];
+ x.entries[0]={header:b,rawTransaction:first.rawTransaction,proof:[rawHex(root),rawHex(node),rawHex(metadataLeaf)],l1InfoRaw:first.l1InfoRaw,l1InfoProof:[rawHex(root),rawHex(protocolLeaf)]};
+ for(let i=1;i<chain.entries.length;i++){
+  const entry=chain.entries[i],header=entry.header;
+  header.parentHash=x.entries[i-1].header.hash;
+  header.stateRoot=outputVector.stateRoot;header.withdrawalsRoot=h("a");
+  const f=fixture("21-field");f.evidence.canonicalBlock=header;reseal(f);
+  x.entries[i]=entry;
+ }
+ const last=x.entries.at(-1).header;
+ e.finalizedBlock={hash:last.hash,number:last.number};
+ Object.assign(x.output,{blockHash:last.hash,blockNumber:last.number,stateRoot:last.stateRoot,
+  outputRoot:rawHex(digest(Buffer.concat([rawBytes(h("0")),rawBytes(last.stateRoot),rawBytes(h("a")),rawBytes(last.hash)])))});
+ x.l1Headers=chain.l1Headers;
+ return x;
+}
+const l1HeaderSigned=x=>inspectReportedDenimL1HeaderSignedOutput(x.f.expected,x.f.evidence,x.raw,x.tp,x.rp,x.entries,x.output,x.l1Headers);
+for(const counts of [[1],[4],[2,3],[1,1,4]])test("L1-header signed output accepts reported epoch coverage "+counts.join("-"),()=>{
+ const x=l1HeaderSignedFixture(counts),r=l1HeaderSigned(x);
+ for(const flag of ["reportedDenimL1HeaderSignedOutputMatches","reportedDenimL1OriginHeaderAncestryMatches","reportedStaticDenimOriginSignedOutputMatches","reportedOutputRootMatches"])assert.equal(r[flag],true);
+ assert.equal(r.reportedL1OriginHeaderCount,counts.length);
+ assert.equal(r.reportedL1ParentLinksChecked,counts.length-1);
+ assert.equal(r.computedOutputRoot,x.output.outputRoot);
+ for(const flag of ["l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["missing epoch",x=>x.l1Headers.pop()],
+ ["duplicate epoch",x=>x.l1Headers[1]=x.l1Headers[0]],
+ ["reordered epochs",x=>x.l1Headers.reverse()],
+ ["missing receipt",x=>x.rp=[]],
+ ["wrong output root",x=>x.output.outputRoot=h("f")],
+ ["missing intermediate deposit proof",x=>x.entries[1].l1InfoProof=[]]
+])test("L1-header signed output rejects "+name,()=>{
+ const x=l1HeaderSignedFixture();mutate(x);assert.throws(()=>l1HeaderSigned(x));
+});
+test("L1-header signed output rejects resealed unrelated parent despite consistent reported origin sequence",()=>{
+ const x=l1HeaderSignedFixture([2,3],true);
+ assert.equal(originSigned(x).reportedStaticDenimOriginSignedOutputMatches,true);
+ assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
+});
+
+test("L1-header signed output rejects independently valid different origin header at same height and timestamp",()=>{
+ const x=l1HeaderSignedFixture(),original=x.l1Headers[0].header;
+ const f=fixture("21-field"),alternate=structuredClone(original);
+ alternate.stateRoot=h("e");
+ f.evidence.canonicalBlock=alternate;reseal(f);
+ assert.notEqual(alternate.hash,original.hash);
+ assert.equal(alternate.number,original.number);
+ assert.equal(alternate.timestamp,original.timestamp);
+ assert.equal(inspectReportedEthereumL1Header(alternate,"21-field").reportedEthereumL1HeaderHashMatches,true);
+ assert.equal(l1HeaderSigned(x).reportedDenimL1HeaderSignedOutputMatches,true);
+ x.l1Headers[0].header=alternate;
+ assert.throws(()=>l1HeaderSigned(x),/Invalid reported Base header/);
+});
+
+import {inspectReportedDenimL1HeaderFixtureJson} from "./header-hash.mjs";
+function denimL1HeaderFixtureBundle(kind="synthetic"){
+ const x=l1HeaderSignedFixture();
+ return {schema:"climboria-denim-fixture-v2",provenance:{kind,clientRevision:"a".repeat(40),configurationSha256:"b".repeat(64)},
+ commitments:{expected:x.f.expected,evidence:x.f.evidence,rawTransaction:x.raw,transactionProof:x.tp,receiptProof:x.rp,entries:x.entries,output:x.output,l1Headers:x.l1Headers}};
+}
+const inspectV2=f=>inspectReportedDenimL1HeaderFixtureJson(JSON.stringify(f));
+for(const kind of ["synthetic","client-devnet","client-mainnet-reported"])test("strict v2 fixture retains untrusted provenance "+kind,()=>{
+ const f=denimL1HeaderFixtureBundle(kind);
+ f.executionReady=true;f.provenance.authenticated=true;f.commitments.l1HeaderAuthenticated=true;
+ const r=inspectV2(f);
+ assert.equal(r.reportedDenimL1HeaderSignedOutputMatches,true);
+ assert.equal(r.reportedFixtureSchema,f.schema);
+ assert.equal(r.reportedFixtureKind,kind);
+ assert.equal(r.reportedClientRevision,f.provenance.clientRevision);
+ assert.equal(r.reportedConfigurationSha256,f.provenance.configurationSha256);
+ assert.equal(r.reportedL1OriginHeaderCount,2);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","l1HeaderForkVerified","l1HeaderAuthenticated","l1StateRootAuthenticated","l1OriginParentLinkAuthenticated","l1OriginAuthenticated","l1OriginTransitionsVerified","l1InfoExecutionVerified","l1DerivationVerified","effectiveForkActivationVerified","baseTimeExecutionVerified","l1OutputCommitmentAuthenticated","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+});
+for(const [name,mutate] of [
+ ["v1 schema",f=>f.schema="climboria-denim-fixture-v1"],
+ ["unknown version",f=>f.schema="climboria-denim-fixture-v3"],
+ ["missing provenance",f=>delete f.provenance],
+ ["invalid provenance kind",f=>f.provenance.kind="authenticated"],
+ ["invalid client revision",f=>f.provenance.clientRevision="latest"],
+ ["invalid configuration digest",f=>f.provenance.configurationSha256="unknown"],
+ ["missing commitments",f=>delete f.commitments],
+ ["missing L1 headers",f=>delete f.commitments.l1Headers],
+ ["missing epoch header",f=>f.commitments.l1Headers.pop()],
+ ["reordered L1 headers",f=>f.commitments.l1Headers.reverse()],
+ ["missing intermediate origin proof",f=>delete f.commitments.entries[1].l1InfoProof],
+ ["missing receipt proof",f=>f.commitments.receiptProof=[]],
+ ["incorrect output root",f=>f.commitments.output.outputRoot=h("f")]
+])test("strict v2 fixture rejects "+name,()=>{
+ const f=denimL1HeaderFixtureBundle();mutate(f);assert.throws(()=>inspectV2(f));
+});
+test("strict fixture versions cannot substitute for one another",()=>{
+ const legacy=denimFixtureBundle();
+ assert.equal(inspectReportedDenimFixtureJson(JSON.stringify(legacy)).reportedStaticDenimSignedOutputMatches,true);
+ assert.throws(()=>inspectV2(legacy));
+ legacy.schema="climboria-denim-fixture-v2";
+ assert.throws(()=>inspectV2(legacy));
+ assert.throws(()=>inspectReportedDenimFixtureJson(JSON.stringify(denimL1HeaderFixtureBundle())));
+});
+test("strict v2 fixture rejects malformed JSON, nonstring and oversized input",()=>{
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson("{"));
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(null));
+ assert.throws(()=>inspectReportedDenimL1HeaderFixtureJson(" ".repeat(8*1024*1024+1)));
+});
+
+import {computeReportedOrderedTransactionRoot,inspectReportedDenimBlockTransactions} from "./header-hash.mjs";
+test("ordered root reconstructs empty and single-value canonical RLP keys",()=>{
+ assert.equal(computeReportedOrderedTransactionRoot([]),rawHex(digest(encode(Buffer.alloc(0)))));
+ const value=Buffer.from([2,3,4]);
+ assert.equal(computeReportedOrderedTransactionRoot([rawHex(value)]),rawHex(digest(encode([Buffer.from([0x20,0x80]),value]))));
+});
+test("ordered root embeds short child nodes as RLP lists, not byte strings",()=>{
+ const branch=Array.from({length:17},()=>Buffer.alloc(0));
+ branch[8]=[Buffer.from([0x30]),Buffer.from([2])];
+ branch[0]=[Buffer.from([0x31]),Buffer.from([3])];
+ assert.equal(computeReportedOrderedTransactionRoot(["0x02","0x03"]),rawHex(digest(encode(branch))));
+});
+test("ordered root matches independent two-deposit and three-transaction fixtures",()=>{
+ const x=l1HeaderSignedFixture(),first=x.entries[0];
+ const raw=[first.l1InfoRaw,first.rawTransaction,x.raw];
+ const r=inspectReportedDenimBlockTransactions(first,raw);
+ assert.equal(r.reportedCompleteOrderedTransactionRootMatches,true);
+ assert.equal(r.computedOrderedTransactionRoot,first.header.transactionsRoot);
+ assert.equal(r.reportedOrderedTransactionCount,3);
+ for(const flag of ["fixtureProvenanceAuthenticated","executionClientReplayVerified","actualExecutionEvidenceVerified","transactionExecutionVerified","transactionInclusionProofVerified","l1OriginAuthenticated","baseTimeExecutionVerified","effectiveForkActivationVerified","authenticatedCheckpointVerified","receiptFinalityVerified","tokenSettlementVerified","walletAuthorizationVerified","executionReady","executable"])assert.equal(r[flag],false);
+ assert.equal(Object.isFrozen(r),true);
+ const second=x.entries[1];
+ assert.equal(inspectReportedDenimBlockTransactions(second,[second.l1InfoRaw,second.rawTransaction]).reportedOrderedTransactionCount,2);
+});
+for(const [name,mutate] of [
+ ["missing user transaction",a=>a.pop()],
+ ["extra transaction",a=>a.push("0x01")],
+ ["swapped reserved deposits",a=>[a[0],a[1]]=[a[1],a[0]]],
+ ["different user bytes",a=>a[2]="0x01"],
+ ["sparse list",a=>delete a[2]]
+])test("ordered Denim export rejects "+name,()=>{
+ const x=l1HeaderSignedFixture(),e=x.entries[0],raw=[e.l1InfoRaw,e.rawTransaction,x.raw];mutate(raw);
+ assert.throws(()=>inspectReportedDenimBlockTransactions(e,raw),/Invalid reported Base header/);
+});
+test("ordered transaction root rejects invalid and oversized opaque values",()=>{
+ for(const raw of [null,["0x"],["0x0"],["0xAB"],Array(4097).fill("0x01"),["0x"+"ab".repeat(1024*1024+1)],Array(9).fill("0x"+"ab".repeat(1024*1024))])assert.throws(()=>computeReportedOrderedTransactionRoot(raw),/Invalid reported Base header/);
+});
