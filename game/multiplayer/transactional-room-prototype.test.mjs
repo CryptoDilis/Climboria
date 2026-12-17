@@ -1558,3 +1558,101 @@ test('explicit HP-only downed capacity recovery preserves checkpoint and respawn
  assert.equal((await next.readSnapshot(session)).snapshot.health,500);
  assert.equal((await first.readSnapshot(B)).reason,'room-quarantined');
 });
+
+test('HP-only recovery refuses inventory-bound death and preserves the entire mixed batch',async()=>{
+ const {createCrossRoomAccountFence}=await import('./cross-room-account-fence.mjs');
+ const {createCombatCheckpointStore}=await import('./server-combat-checkpoint.mjs');
+ const {createDurableRoomCapacityLedger}=await import('./durable-room-capacity-ledger.mjs');
+ const storage=fakeStorage(),clock=()=>40000;
+ const fence=createCrossRoomAccountFence({storage});
+ const store=createCombatCheckpointStore({storage,roomId,clock,requireAccountFence:true});
+ const ledger=createDurableRoomCapacityLedger({storage,roomId});
+ assert.ok((await store.acquireFence(0)).ok);
+ const grants=[],savedRows=[];
+ for(const [accountId,sessionId,downed] of [[X,A,false],[Y,B,true]]){
+  const identity={reservationId:'reservation_bound_'+sessionId,accountId,sessionId,roomId,roomEpoch:1};
+  const grant=(await fence.acquire(accountId,{roomId,roomEpoch:1,sessionId})).grant;
+  assert.ok((await ledger.reserve(identity)).ok);
+  const checkpoint={version:1,accountId,roomId,savedAtMs:40000,hp:downed?0:500,
+   downedAt:downed?40000:null,lastAttack:null,lastAttempt:null,
+   ...(downed?{deathId:'death_inventory_bound_0001'}:{}),
+   movement:{roomId,position:{x:200,y:0,z:20},stamina:200000,exhausted:false,downed}};
+  const saved=await store.saveBatch([{accountId,expectedRevision:0,checkpoint}],{
+   epoch:1,accountGrants:[grant],effect:tx=>ledger.activateInTransaction(tx,identity,grant)});
+  assert.ok(saved.ok);
+  grants.push(grant);
+  savedRows.push(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(roomId)+':'+accountId)));
+ }
+ const prior=await ledger.inspect();
+ assert.ok((await store.acquireFence(1)).ok);
+ const plan=[{accountId:X,sessionId:'session_bound_recovered_01',reservationId:'reservation_bound_recovered_01'},
+  {accountId:Y,sessionId:'session_bound_recovered_02',reservationId:'reservation_bound_recovered_02'}];
+ for(const requests of [plan,[...plan].reverse()]){
+  const result=await store.recoverActiveCapacityEpoch(1,2,requests,{includeUnboundDowned:true});
+  assert.equal(result.reason,'capacity-recovery-account-conflict');
+  assert.deepEqual((await ledger.inspect()).ledger,prior.ledger);
+  for(const [i,grant] of grants.entries()){
+   assert.equal(await storage.transaction(tx=>fence.checkInTransaction(tx,grant)),true);
+   assert.deepEqual(await storage.transaction(tx=>tx.get('game:combat:v1:'+encodeURIComponent(roomId)+':'+grant.accountId)),savedRows[i]);
+  }
+ }
+ assert.equal((await store.recoverActiveCapacityEpoch(1,2,plan,{includeUnboundDowned:'true'})).reason,'invalid-capacity-epoch-recovery');
+ assert.deepEqual((await ledger.inspect()).ledger,prior.ledger);
+});
+
+test('unclaimed inventory death loot survives private fenced room takeover and settles only once',async()=>{
+ const targetItem={id:'target_restart_bat_001',item:'baseball-bat',quantity:1};
+ let deathId=null,approveRespawn=false;
+ const f=await registeredWeaponFixture({enrollTarget:true,targetBackpack:[targetItem],
+  resolveDeath:(id,room,context)=>context?.accountId===Y?{
+   roomId:room,deathId:id,accountId:Y,actorType:'player',registered:true,verified:true,
+   ...context.transition,selectedStackIds:[targetItem.id]}:null,
+  resolveRespawn:(id,room)=>({roomId:room,deathId:id,accountId:Y,verified:approveRespawn&&id===deathId}),
+  resolveDeathClaim:(session,intentId,room,expected)=>expected?{
+   roomId:room,serverId:session,accountId:session===A?X:Y,deathId,intentId,revision:1,
+   position:expected.position,health:expected.health,safeMovement:true,observedAtMs:expected.observedAtMs}:null,
+  clearDeathLootPath:()=>true
+ });
+ const first=f.create(f.registered,false,true,0,true,true,true,true,true);
+ await joinTwo(first);
+ for(let i=0;i<7;i++){
+  f.at(40000+i*950);
+  assert.ok((await first.tick()).ok);
+  const hit=await first.attack(A,B);
+  assert.ok(hit.ok);
+  assert.equal(hit.downed,i===6);
+ }
+ const deathAt=f.clock();
+ const dead=await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B));
+ deathId=dead.deathId;
+ assert.ok(deathId);assert.equal(dead.deathAtMs,deathAt);assert.equal(dead.revision,1);
+ assert.equal((await f.registered.inspect(A)).backpack.stacks.some(s=>s.id===targetItem.id),false);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ f.at(deathAt+100);
+ const recovered=f.create(f.registered,false,true,1,true,true,true,true,true);
+ await joinTwo(recovered);
+ const down=(await recovered.readSnapshot(B)).snapshot;
+ assert.equal(down.health,0);assert.equal(down.respawnAtMs,deathAt+5000);
+ assert.deepEqual(await f.storage.transaction(tx=>f.registered.lifecycleSnapshotInTransaction(tx,B)),dead);
+ assert.equal((await first.claimDeathLoot(A,deathId,'old_room_pending_claim_01',1)).reason,'room-quarantined');
+ assert.ok((await recovered.tick()).ok);
+ const claims=await Promise.all([
+  recovered.claimDeathLoot(A,deathId,'restart_pending_claim_01',1),
+  recovered.claimDeathLoot(A,deathId,'restart_pending_claim_02',1)
+ ]);
+ assert.equal(claims.filter(r=>r.ok).length,1);
+ const owner=await f.registered.inspect(A);
+ assert.equal(owner.revision,2);
+ assert.deepEqual(owner.backpack.stacks.filter(s=>s.id===targetItem.id),[targetItem]);
+ approveRespawn=true;f.at(deathAt+5000);
+ assert.deepEqual((await recovered.tick()).respawned,[B]);
+ assert.deepEqual((await recovered.tick()).respawned,[]);
+ const final=f.create(f.registered,false,true,2,true,true,true,true,true);
+ await joinTwo(final);
+ assert.equal((await final.readSnapshot(B)).snapshot.health,500);
+ assert.deepEqual((await final.tick()).respawned,[]);
+ assert.equal((await final.claimDeathLoot(A,deathId,'restart_pending_claim_03',2)).ok,false);
+ assert.deepEqual((await f.registered.inspect(A)).backpack.stacks.filter(s=>s.id===targetItem.id),[targetItem]);
+ assert.deepEqual((await f.registered.inspect(B)).backpack.stacks,[]);
+ assert.equal((await f.registered.inspect(B)).revision,2);
+});
