@@ -939,6 +939,16 @@ jobs:
                 if(await tabs.evaluate(el=>getComputedStyle(el).position)!=='fixed')throw new Error('Swap mobile navigation must stay fixed at the bottom');
                 if(await swap.locator('.hero').isVisible()||await swap.locator('.ad-slot').first().isVisible())throw new Error('Swap mobile view must remove the tall hero and ad placeholder from the primary trading fold');
                 if(await swap.locator('html').getAttribute('data-climboria-swap-network')!=='base'||!await swap.locator('#getQuote').isDisabled())throw new Error('Compact Swap must default to Base');
+                const descriptions=await swap.evaluate(()=>{
+                  const expected={basePriceAvailability:['basePriceStatus'],basePriceSubmit:['basePriceStatus','basePriceNotice'],getQuote:['quoteStatus','quoteWarning'],prepareSwap:['quoteStatus','quoteWarning']};
+                  return Object.entries(expected).map(([id,ids])=>{
+                    const control=document.getElementById(id);
+                    const actual=(control?.getAttribute('aria-describedby')||'').trim().split(/\s+/);
+                    return {id,ok:actual.length===ids.length&&ids.every((target,i)=>target===actual[i]&&document.querySelectorAll('[id="'+target+'"]').length===1&&Boolean(document.getElementById(target)?.textContent.trim()))};
+                  });
+                });
+                if(descriptions.some(item=>!item.ok))throw new Error('Missing or invalid Swap quote accessibility descriptions at '+width+'px: '+JSON.stringify(descriptions));
+                if(await swap.locator('#quoteStatus').getAttribute('role')!=='status')throw new Error('Swap quote status must expose its status role');
                  await swap.locator('#chainSolana').tap();
                  const trade=swap.locator('.premium-trade-layout');
                 if(!await trade.locator('.card').isVisible())throw new Error('Swap should open directly on the compact swap form');
@@ -948,6 +958,12 @@ jobs:
                 await tabs.locator('[data-workspace-tab="chart"]').tap();
                 if(!await trade.locator('.selected-panel').isVisible()||await trade.locator('.card').isVisible())throw new Error('Chart tab should show only selected-asset chart workspace');
                 await tabs.locator('[data-workspace-tab="swap"]').tap();
+                for(const id of ['searchFrom','searchTo','getQuote']){
+                  const button=swap.locator('#'+id);
+                  if(!await button.isVisible())throw new Error('Missing mobile quote control '+id+' at '+width+'px');
+                  const bounds=await button.boundingBox();
+                  if(!bounds||bounds.height<44||bounds.width<44)throw new Error('Mobile quote control '+id+' below 44px touch target at '+width+'px: '+JSON.stringify(bounds));
+                }
                 const swapMetrics=await swap.evaluate(()=>({width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,navPosition:getComputedStyle(document.querySelector('#mobileWorkspaceTabs')).position}));
                 if(swapMetrics.scrollWidth>swapMetrics.width+1||swapMetrics.navPosition!=='fixed'||swapMetrics.scrollHeight>1600){
                   const layout=await swap.evaluate(()=>[...document.querySelectorAll('.top,.trade-layout .card,.trade-layout .card > *, .trade-layout .swap-sidebar > *')].map(el=>{const r=el.getBoundingClientRect();return {id:el.id||el.className,tag:el.tagName,y:Math.round(r.y),height:Math.round(r.height),width:Math.round(r.width),display:getComputedStyle(el).display}}).filter(x=>x.height>0));
