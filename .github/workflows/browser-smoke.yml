@@ -948,6 +948,12 @@ jobs:
                 await tabs.locator('[data-workspace-tab="chart"]').tap();
                 if(!await trade.locator('.selected-panel').isVisible()||await trade.locator('.card').isVisible())throw new Error('Chart tab should show only selected-asset chart workspace');
                 await tabs.locator('[data-workspace-tab="swap"]').tap();
+                for(const id of ['searchFrom','searchTo','getQuote']){
+                  const button=swap.locator('#'+id);
+                  if(!await button.isVisible())throw new Error('Missing mobile quote control '+id+' at '+width+'px');
+                  const bounds=await button.boundingBox();
+                  if(!bounds||bounds.height<44||bounds.width<44)throw new Error('Mobile quote control '+id+' below 44px touch target at '+width+'px: '+JSON.stringify(bounds));
+                }
                 const swapMetrics=await swap.evaluate(()=>({width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,navPosition:getComputedStyle(document.querySelector('#mobileWorkspaceTabs')).position}));
                 if(swapMetrics.scrollWidth>swapMetrics.width+1||swapMetrics.navPosition!=='fixed'||swapMetrics.scrollHeight>1600){
                   const layout=await swap.evaluate(()=>[...document.querySelectorAll('.top,.trade-layout .card,.trade-layout .card > *, .trade-layout .swap-sidebar > *')].map(el=>{const r=el.getBoundingClientRect();return {id:el.id||el.className,tag:el.tagName,y:Math.round(r.y),height:Math.round(r.height),width:Math.round(r.width),display:getComputedStyle(el).display}}).filter(x=>x.height>0));
