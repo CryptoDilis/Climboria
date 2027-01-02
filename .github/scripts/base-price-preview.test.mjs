@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BASE_PRICE_PREVIEW_ENABLED,BASE_PRICE_PREVIEW_ENDPOINT,previewIntent,parseBasePreviewAmount,previewLabels,initBasePricePreview,isPublicPricingReady,BASE_PRICE_HEALTH_ENDPOINT} from "../../dex/base-price-preview.mjs";
+import {BASE_PRICE_PREVIEW_ENABLED,BASE_PRICE_PREVIEW_ENDPOINT,previewIntent,parseBasePreviewAmount,previewLabels,initBasePricePreview,isPublicPricingReady,BASE_PRICE_HEALTH_ENDPOINT,BASE_PRICE_PREVIEW_MAX_AGE_MS} from "../../dex/base-price-preview.mjs";
 const intent=previewIntent("buy","0.1");
 const response={provider:"0x",chainId:8453,indicativeOnly:true,executable:false,sellToken:intent.sellToken,buyToken:intent.buyToken,requestedSellAmount:"100000",reportedSellAmount:"99850",estimatedBuyAmount:"29247834891471",providerMinBuyAmount:"28955356542556",fees:{zeroExFee:{amount:"150",token:intent.sellToken},integratorFee:null,gasFee:null},reportedNetworkFee:"1301007038488"};
 test("exact decimal amounts and both directions",()=>{
@@ -13,7 +13,7 @@ test("indicative response identifies exact tokens, raw input, fees, output and n
  for(const bad of [{chainId:1},{executable:true},{buyToken:intent.sellToken},{requestedSellAmount:"1"},{reportedSellAmount:"99849"},{providerMinBuyAmount:"9999999999999999"},{fees:{zeroExFee:null,integratorFee:null,gasFee:null}},{fees:{...response.fees,integratorFee:{amount:"1",token:intent.sellToken}}}])assert.throws(()=>previewLabels(intent,{...response,...bad}));
 });
 class El{constructor(){this.handlers={};this.value="";this.children=[];this.textContent="";this.disabled=false;}addEventListener(k,f){this.handlers[k]=f;}replaceChildren(){this.children=[];}append(n){this.children.push(n);}}
-function fixture(options,network){const nodes=Object.fromEntries(["Form","Direction","Amount","Status","Result","Submit","Availability"].map(x=>["basePrice"+x,new El()]));const handlers={};const doc={getElementById:id=>nodes[id],createElement:()=>new El(),documentElement:{dataset:network===undefined?{}:{climboriaSwapNetwork:network}},addEventListener:(name,fn)=>{handlers[name]=fn;}};nodes.basePriceDirection.value="buy";initBasePricePreview(doc,options);nodes.switchNetwork=chain=>{doc.documentElement.dataset.climboriaSwapNetwork=chain;handlers["climboria:managed-provider-pair-change"]?.();};return nodes;}
+function fixture(options,network,view){const nodes=Object.fromEntries(["Form","Direction","Amount","Status","Result","Submit","Availability"].map(x=>["basePrice"+x,new El()]));const handlers={};const doc={defaultView:view,visibilityState:"visible",getElementById:id=>nodes[id],createElement:()=>new El(),documentElement:{dataset:network===undefined?{}:{climboriaSwapNetwork:network}},addEventListener:(name,fn)=>{handlers[name]=fn;}};nodes.basePriceDirection.value="buy";initBasePricePreview(doc,options);nodes.switchNetwork=chain=>{doc.documentElement.dataset.climboriaSwapNetwork=chain;handlers["climboria:managed-provider-pair-change"]?.();};nodes.visibilityReturn=()=>handlers.visibilitychange?.();return nodes;}
 test("source defaults off and rejects unsafe endpoints",async()=>{
  assert.equal(BASE_PRICE_PREVIEW_ENABLED,false);assert.equal(BASE_PRICE_PREVIEW_ENDPOINT,null);
  let calls=0;for(const options of [{},{enabled:true,endpoint:"https://evil.example/v1/base/indicative-price"},{enabled:true,endpoint:"https://fakeclimboria.fun/v1/base/indicative-price"},{enabled:true,endpoint:"https://candidate.climboria.fun/v1/base/indicative-price"}]){
@@ -26,6 +26,12 @@ test("mocked approved endpoint uses only GET and ignores stale results",async()=
  n.basePriceAmount.value="0.1";const pending=n.basePriceForm.handlers.submit({preventDefault(){}});n.basePriceAmount.handlers.input();resume(new Response(JSON.stringify(response)));await pending;assert.equal(n.basePriceResult.children.length,0);
  const next=n.basePriceForm.handlers.submit({preventDefault(){}});resume(new Response(JSON.stringify(response)));await next;
  assert.ok(n.basePriceResult.children.some(x=>x.textContent==="Provider fee: 0.00015 USDC"));
+ const receiptRows=n.basePriceResult.children.filter(x=>x.textContent.startsWith("Received locally (UTC): "));
+ assert.equal(receiptRows.length,1);
+ const receiptMatch=/^Received locally \(UTC\): (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) — not a provider update time\.$/.exec(receiptRows[0].textContent);
+ assert.ok(receiptMatch);
+ assert.ok(Math.abs(Date.now()-Date.parse(receiptMatch[1]))<5000);
+
  assert.deepEqual(Object.fromEntries(new URL(urls[0]).searchParams),{chainId:"8453",sellToken:intent.sellToken,buyToken:intent.buyToken,sellAmount:"100000"});
  n.basePriceDirection.handlers.change();assert.equal(n.basePriceAmount.value,"");assert.equal(n.basePriceResult.children.length,0);
 });
@@ -109,4 +115,22 @@ test("leaving Base fences a pending pricing request and blocks hidden requests",
  assert.equal(n.basePriceResult.children.length,0);assert.equal(n.basePriceSubmit.disabled,true);
  await n.basePriceForm.handlers.submit({preventDefault(){}});assert.equal(calls.length,3);
  n.switchNetwork("base");assert.equal(n.basePriceSubmit.disabled,true);
+});
+
+test("local expiry clears validated estimate without refresh and stale timer cannot erase a newer result",async()=>{
+ let time=100000,calls=0,sequence=0;
+ const timers=new Map(),events={};
+ const view={setTimeout(fn,delay){assert.equal(delay,BASE_PRICE_PREVIEW_MAX_AGE_MS);timers.set(++sequence,fn);return sequence;},clearTimeout(id){timers.delete(id);},addEventListener(name,fn){events[name]=fn;}};
+ const n=fixture({enabled:true,endpoint:"https://base-price.climboria.fun/v1/base/indicative-price",now:()=>time,fetchImpl:async()=>{calls++;return new Response(JSON.stringify(response));}},"base",view);
+ const submit=()=>n.basePriceForm.handlers.submit({preventDefault(){}});
+ n.basePriceAmount.value="0.1";await submit();
+ assert.ok(n.basePriceResult.children.length>0);assert.equal(timers.size,1);
+ const stale=[...timers.values()][0];
+ time+=29999;events.focus();assert.ok(n.basePriceResult.children.length>0);
+ time++;n.visibilityReturn();assert.equal(n.basePriceResult.children.length,0);assert.match(n.basePriceStatus.textContent,/Request a fresh indicative price manually/);assert.equal(calls,1);assert.equal(n.basePriceSubmit.disabled,false);assert.equal(timers.size,0);
+ await submit();stale();assert.ok(n.basePriceResult.children.length>0);
+ time+=30000;[...timers.values()][0]();assert.equal(n.basePriceResult.children.length,0);assert.equal(calls,2);
+ await submit();time+=30000;events.pageshow();assert.equal(n.basePriceResult.children.length,0);assert.equal(calls,3);
+ await submit();n.basePriceAmount.handlers.input();assert.equal(timers.size,0);assert.equal(n.basePriceResult.children.length,0);
+ await submit();n.switchNetwork("solana");assert.equal(timers.size,0);assert.equal(n.basePriceResult.children.length,0);assert.equal(n.basePriceSubmit.disabled,true);assert.equal(calls,5);
 });
