@@ -265,3 +265,25 @@ test('stale movement refresh has a bounded retry window and no repeated movement
  assert.equal(f.sent.filter(p=>p.type==='input').length,2);
  assert.equal(f.ui.read().position,null);
 });
+
+test('denied cast invalidates position and stamina until a fresh read; never repeats the cast',()=>{
+ const f=fixture(true);sprintReady(f);
+ assert.equal(f.ui.act('begin').ok,true);
+ f.frame(400);assert.deepEqual(f.sent.at(-1),{type:'begin'});
+ f.reply({ok:false,reason:'unverified-fishing-contact'});f.frame(500);
+ assert.equal(f.ui.read().position,null);assert.equal(f.ui.read().stamina,null);
+ assert.equal(f.ui.read().error,'unverified-fishing-contact');
+ assert.equal(f.ui.read().canMove,false);assert.deepEqual(f.ui.read().actions,[]);
+ assert.equal(f.ui.act('begin').ok,false);
+ assert.deepEqual(f.sent.at(-1),{type:'status'});
+ f.reply({ok:true,phase:'idle'});f.frame(700);
+ assert.deepEqual(f.sent.at(-1),{type:'position'});
+ f.reply({ok:true,position:joined.snapshot.position,observedAtMs:1500,stamina:200,sprintExhausted:false});
+ f.frame(800);
+ assert.deepEqual(f.ui.read().position,joined.snapshot.position);
+ assert.equal(f.ui.read().stamina.stamina,200);
+ assert.equal(f.ui.read().canMove,true);
+ assert.equal(f.sent.filter(p=>p.type==='begin').length,1);
+ assert.equal(f.ui.act('begin').ok,true);
+ f.frame(900);assert.equal(f.sent.filter(p=>p.type==='begin').length,2);
+});

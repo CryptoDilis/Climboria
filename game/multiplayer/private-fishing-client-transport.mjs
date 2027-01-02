@@ -77,7 +77,12 @@ export function attachPrivateFishingClientTransport(socket,joined,{clock=()=>per
   if(!p.ok){
    if(typeof p.reason!=='string'||p.reason.length>128){close();return}
    lastError=p.reason;
-   if(job.type==='position'){confirmedPosition=null;confirmedStamina=null;}
+   // A denied cast contact is not evidence of the last displayed position.
+   // Invalidate only the display projection; keep monotonic history intact.
+   // The movement-enabled controls can request a fresh read, never replay cast.
+   if(job.type==='position'||job.type==='begin'&&p.reason==='unverified-fishing-contact'){
+    confirmedPosition=null;confirmedStamina=null;
+   }
    if(terminal.has(p.reason)){close();return}
    if(job.type==='reel'&&p.pending===true){
     if(!idOk(p.completionId)){close();return}
